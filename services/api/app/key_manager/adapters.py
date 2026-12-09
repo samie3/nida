@@ -25,6 +25,8 @@ class ProviderInfo:
     # Extra non-secret settings this provider needs (shown as inputs in the dashboard).
     config_fields: tuple[str, ...] = field(default_factory=tuple)
     note: str = ""
+    # Optional per-key overrides, e.g. which model this key should use (blank = provider default).
+    optional_fields: tuple[str, ...] = field(default_factory=tuple)
 
     @property
     def test_supported(self) -> bool:
@@ -68,16 +70,18 @@ PROVIDERS: dict[str, ProviderInfo] = {
         ProviderInfo(
             "gemini",
             "Google Gemini",
-            ("realtime", "llm"),
+            ("realtime", "llm", "tts", "embedding"),
             "https://aistudio.google.com/app/apikey",
             test=_get("https://generativelanguage.googleapis.com/v1beta/models", params=lambda k: {"key": k}),
+            optional_fields=("model", "realtime_model", "tts_model", "embedding_model"),
         ),
         ProviderInfo(
             "openai",
             "OpenAI",
-            ("realtime", "llm", "stt", "tts"),
+            ("realtime", "llm", "stt", "tts", "embedding"),
             "https://platform.openai.com/api-keys",
             test=_get("https://api.openai.com/v1/models", headers=_bearer),
+            optional_fields=("model", "realtime_model", "tts_model", "embedding_model"),
         ),
         ProviderInfo(
             "groq",
@@ -85,6 +89,7 @@ PROVIDERS: dict[str, ProviderInfo] = {
             ("llm", "stt"),
             "https://console.groq.com/keys",
             test=_get("https://api.groq.com/openai/v1/models", headers=_bearer),
+            optional_fields=("model", "stt_model"),
         ),
         ProviderInfo(
             "openrouter",
@@ -92,6 +97,7 @@ PROVIDERS: dict[str, ProviderInfo] = {
             ("llm",),
             "https://openrouter.ai/keys",
             test=_get("https://openrouter.ai/api/v1/key", headers=_bearer),
+            optional_fields=("model",),
         ),
         ProviderInfo(
             "elevenlabs",
@@ -99,6 +105,7 @@ PROVIDERS: dict[str, ProviderInfo] = {
             ("tts", "stt"),
             "https://elevenlabs.io/app/settings/api-keys",
             test=_get("https://api.elevenlabs.io/v1/user", headers=lambda k: {"xi-api-key": k}),
+            optional_fields=("tts_model",),
         ),
         ProviderInfo(
             "cartesia",
@@ -109,6 +116,7 @@ PROVIDERS: dict[str, ProviderInfo] = {
                 "https://api.cartesia.ai/voices",
                 headers=lambda k: {"X-API-Key": k, "Cartesia-Version": "2024-06-10"},
             ),
+            optional_fields=("tts_model",),
         ),
         ProviderInfo(
             "fish",
@@ -116,6 +124,7 @@ PROVIDERS: dict[str, ProviderInfo] = {
             ("tts",),
             "https://fish.audio/app/api-keys",
             test=_get("https://api.fish.audio/model", headers=_bearer, params=lambda k: {"page_size": 1}),
+            optional_fields=("tts_model",),
         ),
         ProviderInfo(
             "azure",
@@ -125,10 +134,15 @@ PROVIDERS: dict[str, ProviderInfo] = {
             test=_azure_test,
             config_fields=("region",),
         ),
-        # No public check endpoint we can call safely yet: keys are stored and rotated,
-        # and the first real call in step 1.5 reports health. Marked clearly in the UI.
+        # MiniMax has real TTS calls (step 1.5) but no side-effect-free "test key" call: the first
+        # real call reports health. SILMA has no public API yet: keys are stored, calls are a stub.
         ProviderInfo(
-            "minimax", "MiniMax", ("tts",), "https://www.minimax.io", config_fields=("group_id",), note="stub"
+            "minimax",
+            "MiniMax",
+            ("tts",),
+            "https://www.minimax.io",
+            config_fields=("group_id",),
+            optional_fields=("tts_model",),
         ),
         ProviderInfo("silma", "SILMA (Arabic TTS)", ("tts",), "https://silma.ai", note="stub"),
     ]

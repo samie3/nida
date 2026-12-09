@@ -57,19 +57,36 @@ def create_app() -> FastAPI:
 
 def _feature_routers():
     from app.routers import (
+        agents,
         auth,
         crm,
         dashboard,
         imports,
         integrations,
+        internal,
         knowledge,
         platform,
         settings,
         users,
+        voice,
         workspace,
     )
 
-    modules = [auth, platform, users, settings, workspace, knowledge, crm, imports, dashboard, integrations]
+    modules = [
+        auth,
+        platform,
+        users,
+        settings,
+        workspace,
+        knowledge,
+        crm,
+        imports,
+        dashboard,
+        integrations,
+        agents,
+        voice,
+        internal,
+    ]
     return [m.router for m in modules]
 
 

@@ -1,20 +1,23 @@
-"""Knowledge documents: upload, extract text, chunk (embeddings come with step 1.5)."""
+"""Knowledge documents: upload, extract text, chunk, embed (pgvector) and search."""
 
 import os
 import re
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
 from app.audit import audit
 from app.config import get_settings
+from app.db import SessionLocal
 from app.deps import CanAdmin, CanView, TenantContext
 from app.models import KnowledgeChunk, KnowledgeDoc
 from app.schemas import ORM, clean
+from app.services import embeddings
 from app.services.extract import SUPPORTED, chunk_text, extract_text
+from app.tenancy import scope_session
 
 router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 
@@ -30,6 +33,7 @@ class DocOut(ORM):
     error: str | None
     created_at: datetime
     chunks: int = 0
+    embedded: int = 0
 
 
 class ChunkOut(ORM):
@@ -61,13 +65,26 @@ def _store_chunks(ctx: TenantContext, doc: KnowledgeDoc, text: str) -> None:
 def _with_counts(ctx: TenantContext, docs: list[KnowledgeDoc]) -> list[DocOut]:
     from sqlalchemy import func
 
-    counts = dict(
-        ctx.db.execute(select(KnowledgeChunk.doc_id, func.count()).group_by(KnowledgeChunk.doc_id)).all()
-    )
+    rows = ctx.db.execute(
+        select(KnowledgeChunk.doc_id, func.count(), func.count(KnowledgeChunk.embedding)).group_by(
+            KnowledgeChunk.doc_id
+        )
+    ).all()
+    counts = {doc_id: (total, embedded) for doc_id, total, embedded in rows}
     return [
-        DocOut(**DocOut.model_validate(d).model_dump(exclude={"chunks"}), chunks=counts.get(d.id, 0))
+        DocOut(
+            **DocOut.model_validate(d).model_dump(exclude={"chunks", "embedded"}),
+            chunks=counts.get(d.id, (0, 0))[0],
+            embedded=counts.get(d.id, (0, 0))[1],
+        )
         for d in docs
     ]
+
+
+def index_in_background(org_id: uuid.UUID, doc_id: uuid.UUID | None) -> None:
+    """Embed new chunks after the response is sent. A missing key just leaves them for later."""
+    with scope_session(SessionLocal(), org_id) as db:
+        embeddings.index_missing(db, doc_id)
 
 
 @router.get("", response_model=list[DocOut])
@@ -77,7 +94,12 @@ def list_docs(ctx: TenantContext = CanView):
 
 
 @router.post("", response_model=DocOut, status_code=201)
-async def upload_doc(file: UploadFile = File(...), title: str = Form(""), ctx: TenantContext = CanAdmin):
+async def upload_doc(
+    background: BackgroundTasks,
+    file: UploadFile = File(...),
+    title: str = Form(""),
+    ctx: TenantContext = CanAdmin,
+):
     s = get_settings()
     data = await file.read(s.max_upload_mb * 1024 * 1024 + 1)
     if len(data) > s.max_upload_mb * 1024 * 1024:
@@ -110,11 +132,13 @@ async def upload_doc(file: UploadFile = File(...), title: str = Form(""), ctx: T
             doc.status, doc.error = "failed", type(exc).__name__
     audit(ctx.db, ctx, "knowledge.uploaded", "knowledge_doc", doc.id, status=doc.status)
     ctx.db.commit()
+    if doc.status == "extracted":
+        background.add_task(index_in_background, ctx.org_id, doc.id)
     return _with_counts(ctx, [doc])[0]
 
 
 @router.post("/note", response_model=DocOut, status_code=201)
-def add_note(body: NoteIn, ctx: TenantContext = CanAdmin):
+def add_note(body: NoteIn, background: BackgroundTasks, ctx: TenantContext = CanAdmin):
     """Paste text directly (FAQ, policy, script notes)."""
     doc = KnowledgeDoc(
         title=clean(body.title) or "Note",
@@ -127,7 +151,32 @@ def add_note(body: NoteIn, ctx: TenantContext = CanAdmin):
     _store_chunks(ctx, doc, body.text)
     audit(ctx.db, ctx, "knowledge.note_added", "knowledge_doc", doc.id)
     ctx.db.commit()
+    background.add_task(index_in_background, ctx.org_id, doc.id)
     return _with_counts(ctx, [doc])[0]
+
+
+@router.get("/search")
+def search(
+    q: str = Query(min_length=1, max_length=500), k: int = Query(5, ge=1, le=10), ctx: TenantContext = CanView
+):
+    """What the agent would find for a question (vector search, keyword fallback)."""
+    found = embeddings.search(ctx.db, q, k=k)
+    return {
+        "mode": found["mode"],
+        "results": [
+            {"doc_id": r["doc_id"], "title": r["title"], "snippet": r["content"][:400], "score": r["score"]}
+            for r in found["results"]
+        ],
+    }
+
+
+@router.post("/reindex")
+def reindex(ctx: TenantContext = CanAdmin) -> dict:
+    """Embed every chunk that has no embedding yet (e.g. after adding the first AI key)."""
+    result = embeddings.index_missing(ctx.db)
+    audit(ctx.db, ctx, "knowledge.reindexed", "knowledge_doc", None, embedded=result["embedded"])
+    ctx.db.commit()
+    return result
 
 
 @router.get("/{doc_id}/chunks", response_model=list[ChunkOut])

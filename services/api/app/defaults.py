@@ -20,4 +20,24 @@ DEFAULT_PROVIDER_ORDER = {
     "llm": ["gemini", "groq", "openrouter", "openai"],
     "stt": ["groq", "azure", "openai"],
     "tts": ["silma", "cartesia", "elevenlabs", "fish", "minimax", "azure"],
+    "embedding": ["gemini", "openai"],
+}
+
+# Starter wording for a new agent, in the org's language. Every line is editable in Agent Studio.
+# Placeholders: {agent_name}, {business_name}, {contact_name}.
+DEFAULT_AGENT_TEXT = {
+    "ar": {
+        "name": "سارة",
+        "greeting": "السلام عليكم، معك {agent_name} من {business_name}.",
+        "disclosure_line": "أنا مساعدة ذكية تعمل بالذكاء الاصطناعي.",
+        "recording_line": "للعلم، قد تُسجَّل المكالمة لضمان الجودة.",
+        "polite_close": "شكرًا جزيلًا على وقتك، يومك سعيد!",
+    },
+    "en": {
+        "name": "Sara",
+        "greeting": "Hello, this is {agent_name} from {business_name}.",
+        "disclosure_line": "I'm an AI assistant.",
+        "recording_line": "Just so you know, this call may be recorded for quality.",
+        "polite_close": "Thank you so much for your time. Have a great day!",
+    },
 }

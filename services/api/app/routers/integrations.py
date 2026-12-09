@@ -18,7 +18,7 @@ from app.models import ApiKey, ProviderSetting, UsageCost
 from app.schemas import ORM, clean
 
 router = APIRouter(prefix="/integrations", tags=["integrations"])
-CAPABILITIES = ("realtime", "llm", "stt", "tts")
+CAPABILITIES = ("realtime", "llm", "stt", "tts", "embedding")
 
 
 class KeyIn(BaseModel):
@@ -86,8 +86,10 @@ def _key_out(k: ApiKey) -> KeyOut:
 
 
 def _config_for(provider: str, config: dict[str, str]) -> dict[str, str]:
-    allowed = PROVIDERS[provider].config_fields
-    return {k: (clean(v) or "")[:120] for k, v in config.items() if k in allowed}
+    info = PROVIDERS[provider]
+    allowed = set(info.config_fields) | set(info.optional_fields)
+    out = {k: (clean(v) or "")[:120] for k, v in config.items() if k in allowed}
+    return {k: v for k, v in out.items() if v or k in info.config_fields}
 
 
 def _get_key(ctx: TenantContext, key_id: uuid.UUID) -> ApiKey:
@@ -112,6 +114,7 @@ def providers(ctx: TenantContext = CanView) -> list[dict]:
             "docs_url": p.docs_url,
             "test_supported": p.test_supported,
             "config_fields": list(p.config_fields),
+            "optional_fields": list(p.optional_fields),
             "stub": p.note == "stub",
             "keys": len(by_provider.get(p.key, [])),
             "health": provider_health(by_provider.get(p.key, [])),

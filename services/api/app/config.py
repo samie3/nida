@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     upload_dir: str = "/data/uploads"
     max_upload_mb: int = 20
 
+    # Voice worker (step 1.5). The worker calls the API's /internal endpoints with this shared
+    # token to lease provider keys and report usage; empty = internal endpoints are switched off.
+    internal_api_token: str = ""
+    # Where the *browser* reaches the voice worker for "Talk to it" (WebSocket).
+    voice_worker_public_url: str = "ws://localhost:8100"
+    voice_ticket_seconds: int = 120
+
     # Key manager defaults (can be overridden per call).
     provider_timeout_seconds: float = 20.0
     key_cooldown_seconds: int = 60

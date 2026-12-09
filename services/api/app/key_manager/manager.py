@@ -151,16 +151,49 @@ class KeyManager:
 
     # ---------- the main loop ----------
     def _plan(self, capability: str, providers: list[str] | None):
-        order = providers or self.provider_order(capability)
+        """Providers in order (the org's fallback order, or an explicit list), then their usable keys.
+
+        An explicit `providers` list is used for calls that must stay with one provider, e.g. a voice
+        preview (a voice id only exists at its own provider) or a TTS fallback chain built from the
+        voices an agent has for each provider.
+        """
+        order = providers if providers is not None else self.provider_order(capability)
         for provider in order:
             for key in self.candidate_keys(provider):
                 yield provider, key
 
+    # ---------- leasing (used by the voice worker through /internal) ----------
+    def lease(
+        self, capability: str, exclude: set | None = None, providers: list[str] | None = None
+    ) -> ApiKey | None:
+        """Next usable key for a capability, skipping keys already tried in this attempt chain."""
+        skip = {str(x) for x in (exclude or ())}
+        for _provider, key in self._plan(capability, providers):
+            if str(key.id) not in skip:
+                return key
+        return None
+
+    def report_success(
+        self, key: ApiKey, capability: str, operation: str, result: CallResult, latency_ms: int
+    ) -> None:
+        self._success(key, capability, operation, result, latency_ms)
+        self.db.commit()
+
+    def report_failure(
+        self, key: ApiKey, capability: str, operation: str, err: ProviderError, latency_ms: int
+    ) -> None:
+        self._failure(key, capability, operation, err, latency_ms)
+        self.db.commit()
+
     def run(
-        self, capability: str, call: Callable[[str, str, dict], CallResult], operation: str = ""
+        self,
+        capability: str,
+        call: Callable[[str, str, dict], CallResult],
+        operation: str = "",
+        providers: list[str] | None = None,
     ) -> CallResult:
         attempts: list[dict] = []
-        for provider, key in self._plan(capability, None):
+        for provider, key in self._plan(capability, providers):
             start = time.monotonic()
             try:
                 result = call(provider, decrypt(key.encrypted_key), key.config or {})
@@ -178,11 +211,15 @@ class KeyManager:
         raise AllProvidersFailed(capability, attempts)
 
     async def arun(
-        self, capability: str, call: Callable[[str, str, dict], Awaitable[CallResult]], operation: str = ""
+        self,
+        capability: str,
+        call: Callable[[str, str, dict], Awaitable[CallResult]],
+        operation: str = "",
+        providers: list[str] | None = None,
     ) -> CallResult:
         """Async twin of `run` for the voice worker / jobs."""
         attempts: list[dict] = []
-        for provider, key in self._plan(capability, None):
+        for provider, key in self._plan(capability, providers):
             start = time.monotonic()
             try:
                 result = await asyncio.wait_for(
