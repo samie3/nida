@@ -5,7 +5,8 @@ _Last updated: 2026-12-09 (by Hark, during Phase 1 build)_
 ## Status
 - Phase 1 in progress on branch `phase-1`.
 - **1.1 Skeleton: done.** apps/web (Next.js 16, next-intl AR/EN + RTL, Tailwind 4, dark/light, PWA manifest, login/setup/health pages, dashboard shell), services/api (FastAPI, SQLAlchemy 2, Alembic, full Phase-1 schema migration), services/jobs (arq worker placeholder), services/voice-worker (health + adapter interfaces), docker-compose.yml, GitHub Actions CI.
-- 1.2 Auth + multi-tenancy: in progress.
+- **1.2 Auth + multi-tenancy: done.** Argon2id passwords, signed httpOnly session cookie, roles owner/admin/agent/viewer, login rate limit, first-run setup page, platform-owner CLI, automatic org_id filter on every query (`services/api/app/tenancy.py`) with tests proving org A cannot read or modify org B.
+- 1.3 Business Workspace + CRM + Import: in progress.
 
 ## Key decisions so far
 - Product is **multi-company SaaS**, sold to many sectors, not built only for the owner.
@@ -21,7 +22,7 @@ _Last updated: 2026-12-09 (by Hark, during Phase 1 build)_
 - GitHub: https://github.com/samie3/nida
 
 ## Next step
-- **Phase 1, Step 1.2:** auth, roles, tenant isolation test.
+- **Phase 1, Step 1.3:** Business Workspace, CRM base, Import.
 
 ## Open questions for the owner
 - Product name (Nida AI is a placeholder).

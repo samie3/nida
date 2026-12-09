@@ -1,5 +1,7 @@
 """FastAPI application factory."""
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -11,8 +13,13 @@ from app.tenancy import TenantViolation
 
 def create_app() -> FastAPI:
     s = get_settings()
-    if s.is_production and (s.secret_key == "change-me" or len(s.secret_key) < 32 or not s.encryption_key):
-        raise RuntimeError("Set a strong SECRET_KEY (32+ chars) and ENCRYPTION_KEY before running in production")
+    weak = s.secret_key.startswith("change-me") or len(s.secret_key) < 32  # noqa: S105
+    if s.is_production and (weak or not s.encryption_key or s.encryption_key.startswith("change-me")):
+        raise RuntimeError(
+            "Set a strong SECRET_KEY (32+ chars) and ENCRYPTION_KEY before running in production"
+        )
+    if weak:
+        logging.getLogger("nida").warning("SECRET_KEY is a placeholder. Change it in .env before real use.")
     app = FastAPI(
         title="Nida AI API",
         version="0.1.0",
