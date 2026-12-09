@@ -1,0 +1,97 @@
+# One command to start everything (Windows Docker Desktop, macOS or Linux):
+#   docker compose up --build
+# Then open http://localhost:3000
+
+name: nida
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  db:
+    <<: *restart
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nida}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nida}
+      POSTGRES_DB: ${POSTGRES_DB:-nida}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nida} -d ${POSTGRES_DB:-nida}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *restart
+    build: ./services/api
+    env_file: .env
+    environment:
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:8000:8000"   # local only; the browser goes through the web app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  jobs:
+    <<: *restart
+    build: ./services/jobs
+    env_file: .env
+    depends_on:
+      redis: { condition: service_healthy }
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "arq", "--check", "jobs.worker.WorkerSettings"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  voice-worker:
+    <<: *restart
+    build: ./services/voice-worker
+    env_file: .env
+    depends_on:
+      redis: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:8100:8100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  web:
+    <<: *restart
+    build: ./apps/web
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:

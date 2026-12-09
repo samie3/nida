@@ -1,10 +1,11 @@
 # HANDOVER — current state
 
-_Last updated: 2026-12-09 (by Hark)_
+_Last updated: 2026-12-09 (by Hark, during Phase 1 build)_
 
 ## Status
-- Phase: **0, Planning complete.** No code yet.
-- Specs written: README, AGENTS, MASTER_SPEC, ARCHITECTURE, ROADMAP, COMPLIANCE, VIBE_CODING_PROMPTS.
+- Phase 1 in progress on branch `phase-1`.
+- **1.1 Skeleton: done.** apps/web (Next.js 16, next-intl AR/EN + RTL, Tailwind 4, dark/light, PWA manifest, login/setup/health pages, dashboard shell), services/api (FastAPI, SQLAlchemy 2, Alembic, full Phase-1 schema migration), services/jobs (arq worker placeholder), services/voice-worker (health + adapter interfaces), docker-compose.yml, GitHub Actions CI.
+- 1.2 Auth + multi-tenancy: in progress.
 
 ## Key decisions so far
 - Product is **multi-company SaaS**, sold to many sectors, not built only for the owner.
@@ -20,7 +21,7 @@ _Last updated: 2026-12-09 (by Hark)_
 - GitHub: https://github.com/samie3/nida
 
 ## Next step
-- **Phase 1, Step 1.1:** create the monorepo skeleton (see `docs/VIBE_CODING_PROMPTS.md`, Prompt 1).
+- **Phase 1, Step 1.2:** auth, roles, tenant isolation test.
 
 ## Open questions for the owner
 - Product name (Nida AI is a placeholder).
