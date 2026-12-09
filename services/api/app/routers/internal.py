@@ -70,6 +70,7 @@ def resolve_ticket(body: ResolveIn) -> dict:
         compiled["session_id"] = claims.get("jti", "")
         compiled["llm_order"] = KeyManager(db).provider_order("llm")
         compiled["tts_order"] = KeyManager(db).provider_order("tts")
+        compiled["realtime_order"] = KeyManager(db).provider_order("realtime")
         return compiled
 
 
