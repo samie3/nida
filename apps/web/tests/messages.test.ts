@@ -9,7 +9,19 @@ function keys(obj: Record<string, unknown>, prefix = ""): string[] {
   );
 }
 
-const load = (l: string) => JSON.parse(readFileSync(new URL(`../messages/${l}.json`, import.meta.url), "utf8"));
+const read = (f: string) => JSON.parse(readFileSync(new URL(`../messages/${f}.json`, import.meta.url), "utf8"));
+/** Message files per area (merged at runtime in src/i18n/request.ts). */
+const FILES = ["", "site/", "account/"];
+const load = (l: string) => Object.assign({}, ...FILES.map((dir) => read(`${dir}${l}`)));
+
+test("each area file has the same keys in ar and en", () => {
+  for (const dir of FILES) {
+    const ar = new Set(keys(read(`${dir}ar`)));
+    const en = new Set(keys(read(`${dir}en`)));
+    assert.deepEqual([...ar].filter((k) => !en.has(k)), [], `${dir}: missing in en`);
+    assert.deepEqual([...en].filter((k) => !ar.has(k)), [], `${dir}: missing in ar`);
+  }
+});
 
 test("ar and en have the same message keys", () => {
   const ar = new Set(keys(load("ar")));

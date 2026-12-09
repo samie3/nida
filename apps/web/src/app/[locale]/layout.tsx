@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Providers } from "@/components/providers/providers";
+import { brand, brandName } from "@/config/brand";
 import { dirFor, routing } from "@/i18n/routing";
 import "../globals.css";
 
@@ -13,8 +14,11 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "common" });
+  const name = brandName(locale);
   return {
-    title: { default: t("appName"), template: `%s · ${t("appName")}` },
+    metadataBase: new URL(brand.siteUrl),
+    applicationName: name,
+    title: { default: name, template: `%s · ${name}` },
     description: t("tagline"),
     manifest: "/manifest.webmanifest",
     icons: { icon: "/icon.svg", apple: "/icons/apple-touch-icon.png" },
@@ -44,6 +48,10 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
   return (
     <html lang={locale} dir={dirFor(locale)} suppressHydrationWarning>
+      <head>
+        {/* Brand colours from src/config/brand.ts (single place to rebrand). */}
+        <style>{`:root{--accent:${brand.colors.accentLight};--brand-from:${brand.colors.gradientFrom};--brand-to:${brand.colors.gradientTo}}.dark{--accent:${brand.colors.accentDark}}`}</style>
+      </head>
       <body className="min-h-dvh">
         <NextIntlClientProvider>
           <Providers>{children}</Providers>
