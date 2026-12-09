@@ -1,4 +1,16 @@
 # DECISIONS log (newest first)
+- 2026-12-09: Browser never calls the API directly: the web app proxies `/api/*` to FastAPI. Keeps the session cookie first-party + httpOnly and lets CORS stay strict.
+- 2026-12-09: Sessions = signed JWT (HS256) in an httpOnly SameSite=Lax cookie, revocable via `users.token_version`. Passwords = Argon2id (argon2-cffi, MIT).
+- 2026-12-09: Tenant isolation is automatic: SQLAlchemy `do_orm_execute` + `before_flush` hooks (`app/tenancy.py`) add `org_id` filters and block cross-org writes. Raw SQL is not allowed in routers.
+- 2026-12-09: One email = one login across the platform (a person in two companies uses two emails). Simplest safe rule for now.
+- 2026-12-09: First account is created on a one-time `/setup` page (closed once any user exists), plus a CLI (`python -m app.cli create-platform-owner`). No default password is ever shipped.
+- 2026-12-09: Import is stateless (preview and commit both receive the file) so nothing half-imported is stored. Merge rule = "fill blanks only": never overwrite what the team typed. Duplicates are matched by phone (E.164, default country SA) then email.
+- 2026-12-09: Phone numbers are validated with `phonenumbers` (Apache-2.0). Unallocated Saudi prefixes (e.g. 052) count as invalid; the lead is still imported if it has an email.
+- 2026-12-09: Knowledge embeddings column is `vector` without a fixed dimension; the embedding model (and its dimension/index) is chosen in step 1.5.
+- 2026-12-09: Login rate limit is in-process memory (one API container in Phase 1). Move to Redis when scaling to several API replicas.
+- 2026-12-09: Web stack = Next.js 16 + React 19 + Tailwind 4 + next-intl 4 + own small shadcn-style components (cva, clsx, tailwind-merge, lucide-react). TypeScript pinned to 5.x (Next's supported line). System fonts (SF Arabic / Segoe UI / Noto Arabic) so the build needs no font download.
+- 2026-12-09: Jobs worker uses arq (MIT) on Redis.
+- 2026-12-09: MiniMax and SILMA adapters are registered but marked "stub" (keys can be stored and ordered; no safe public test endpoint yet). Real calls come with step 1.5.
 - 2026-12-09: No n8n/Twenty/EspoCRM inside the product (licenses block SaaS resale); build own CRM + automation engine.
 - 2026-12-09: No LiteLLM; own key_manager module.
 - 2026-12-09: Dialect mirror default OFF (may offend callers).

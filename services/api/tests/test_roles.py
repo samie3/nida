@@ -54,3 +54,13 @@ def test_default_feature_flags():
     flags = {f["key"]: f["enabled"] for f in login("owner@a.com").get("/settings/features").json()}
     assert flags["dialect_mirror"] is False
     assert flags["ai_disclosure"] is True
+
+
+def test_org_settings_validate_timezone():
+    make_org("Org A", "owner@a.com")
+    c = login("owner@a.com")
+    assert (
+        c.patch("/settings/org", json={"timezone": "Asia/Riyadh", "name": "New name"}).json()["name"]
+        == "New name"
+    )
+    assert c.patch("/settings/org", json={"timezone": "Mars/Base"}).status_code == 422

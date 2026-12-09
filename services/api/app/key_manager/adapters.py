@@ -1,0 +1,160 @@
+"""Provider registry: what each provider can do, and a cheap "test key" call.
+
+Real streaming/voice calls are added per capability in later steps (1.5+);
+each one raises `ProviderError` so the KeyManager can rotate and fall back.
+Providers without a public, side-effect-free check are marked `test_supported=False`.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import httpx
+
+from app.key_manager.errors import ProviderError
+
+TestFn = Callable[[httpx.Client, str, dict], None]
+
+
+@dataclass(frozen=True)
+class ProviderInfo:
+    key: str
+    name: str
+    capabilities: tuple[str, ...]
+    docs_url: str
+    test: TestFn | None = None
+    # Extra non-secret settings this provider needs (shown as inputs in the dashboard).
+    config_fields: tuple[str, ...] = field(default_factory=tuple)
+    note: str = ""
+
+    @property
+    def test_supported(self) -> bool:
+        return self.test is not None
+
+
+def _check(resp: httpx.Response) -> None:
+    if resp.status_code >= 400:
+        retry = resp.headers.get("retry-after")
+        raise ProviderError.from_status(
+            resp.status_code,
+            f"HTTP {resp.status_code}",
+            retry_after=float(retry) if retry and retry.isdigit() else None,
+        )
+
+
+def _get(url: str, headers: Callable[[str], dict] | None = None, params: Callable[[str], dict] | None = None):
+    def run(client: httpx.Client, key: str, config: dict) -> None:  # noqa: ARG001
+        _check(
+            client.get(url, headers=headers(key) if headers else None, params=params(key) if params else None)
+        )
+
+    return run
+
+
+def _bearer(key: str) -> dict:
+    return {"Authorization": f"Bearer {key}"}
+
+
+def _azure_test(client: httpx.Client, key: str, config: dict) -> None:
+    region = (config or {}).get("region", "").strip()
+    if not region or not region.replace("-", "").isalnum():
+        raise ProviderError("bad_request", "Azure needs a region, e.g. uaenorth")
+    url = f"https://{region}.api.cognitive.microsoft.com/sts/v1.0/issueToken"
+    _check(client.post(url, headers={"Ocp-Apim-Subscription-Key": key, "Content-Length": "0"}))
+
+
+PROVIDERS: dict[str, ProviderInfo] = {
+    p.key: p
+    for p in [
+        ProviderInfo(
+            "gemini",
+            "Google Gemini",
+            ("realtime", "llm"),
+            "https://aistudio.google.com/app/apikey",
+            test=_get("https://generativelanguage.googleapis.com/v1beta/models", params=lambda k: {"key": k}),
+        ),
+        ProviderInfo(
+            "openai",
+            "OpenAI",
+            ("realtime", "llm", "stt", "tts"),
+            "https://platform.openai.com/api-keys",
+            test=_get("https://api.openai.com/v1/models", headers=_bearer),
+        ),
+        ProviderInfo(
+            "groq",
+            "Groq",
+            ("llm", "stt"),
+            "https://console.groq.com/keys",
+            test=_get("https://api.groq.com/openai/v1/models", headers=_bearer),
+        ),
+        ProviderInfo(
+            "openrouter",
+            "OpenRouter",
+            ("llm",),
+            "https://openrouter.ai/keys",
+            test=_get("https://openrouter.ai/api/v1/key", headers=_bearer),
+        ),
+        ProviderInfo(
+            "elevenlabs",
+            "ElevenLabs",
+            ("tts", "stt"),
+            "https://elevenlabs.io/app/settings/api-keys",
+            test=_get("https://api.elevenlabs.io/v1/user", headers=lambda k: {"xi-api-key": k}),
+        ),
+        ProviderInfo(
+            "cartesia",
+            "Cartesia",
+            ("tts",),
+            "https://play.cartesia.ai/keys",
+            test=_get(
+                "https://api.cartesia.ai/voices",
+                headers=lambda k: {"X-API-Key": k, "Cartesia-Version": "2024-06-10"},
+            ),
+        ),
+        ProviderInfo(
+            "fish",
+            "Fish Audio",
+            ("tts",),
+            "https://fish.audio/app/api-keys",
+            test=_get("https://api.fish.audio/model", headers=_bearer, params=lambda k: {"page_size": 1}),
+        ),
+        ProviderInfo(
+            "azure",
+            "Azure Speech (ar-SA)",
+            ("tts", "stt"),
+            "https://portal.azure.com",
+            test=_azure_test,
+            config_fields=("region",),
+        ),
+        # No public check endpoint we can call safely yet: keys are stored and rotated,
+        # and the first real call in step 1.5 reports health. Marked clearly in the UI.
+        ProviderInfo(
+            "minimax", "MiniMax", ("tts",), "https://www.minimax.io", config_fields=("group_id",), note="stub"
+        ),
+        ProviderInfo("silma", "SILMA (Arabic TTS)", ("tts",), "https://silma.ai", note="stub"),
+    ]
+}
+
+
+def get_provider(key: str) -> ProviderInfo | None:
+    return PROVIDERS.get(key)
+
+
+def test_key(
+    provider: str,
+    api_key: str,
+    config: dict | None = None,
+    *,
+    timeout: float = 10.0,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """Raise ProviderError if the key does not work. `transport` lets tests fake the network."""
+    info = PROVIDERS[provider]
+    if info.test is None:
+        raise ProviderError("unsupported", "no test call for this provider yet")
+    try:
+        with httpx.Client(timeout=timeout, transport=transport) as client:
+            info.test(client, api_key, config or {})
+    except httpx.TimeoutException as exc:
+        raise ProviderError("timeout", "timed out") from exc
+    except httpx.HTTPError as exc:
+        raise ProviderError("network", type(exc).__name__) from exc

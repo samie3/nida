@@ -155,7 +155,10 @@
     "cannot_disable_self": "You can't disable your own account.",
     "invalid_credentials": "Current password is incorrect.",
     "duplicate": "This contact already exists.",
-    "not_authenticated": "Please sign in again."
+    "not_authenticated": "Please sign in again.",
+    "invalid_timezone": "That time zone isn't recognised. Example: Asia/Riyadh",
+    "invalid_key": "The key can't contain spaces.",
+    "invalid_provider_order": "That order isn't valid for this capability."
   },
   "home": {
     "morning": "Good morning",
@@ -590,6 +593,95 @@
       "ownerEmail": "Owner email",
       "tempPassword": "Temporary password",
       "tempPasswordHint": "At least 10 characters. Share it privately."
+    }
+  },
+  "integrations": {
+    "title": "Integrations & Keys",
+    "subtitle": "Connect AI providers with as many keys as you like. If one fails or hits its limit, Nida switches to the next automatically.",
+    "tabs": {
+      "providers": "AI providers",
+      "order": "Fallback order",
+      "usage": "Usage & cost"
+    },
+    "caps": {
+      "realtime": "Live voice",
+      "llm": "Language model",
+      "stt": "Speech-to-text",
+      "tts": "Text-to-speech"
+    },
+    "capsHelp": {
+      "realtime": "Speech-to-speech for natural calls. Tried top to bottom.",
+      "llm": "Thinks and writes replies. Tried top to bottom.",
+      "stt": "Turns the caller's voice into text.",
+      "tts": "Speaks the AI's replies in a natural voice."
+    },
+    "health": {
+      "green": "Healthy",
+      "yellow": "Degraded, using backup",
+      "red": "Not working",
+      "unknown": "No keys"
+    },
+    "stub": "Preview",
+    "stubHint": "This provider's live connection arrives in step 1.5. You can save its key now; it will be used as soon as the connection is ready.",
+    "noKeys": "No keys yet. Add one to use this provider.",
+    "addKey": "Add key",
+    "addKeyFor": "Add {name} key",
+    "addKeyHint": "Keys are encrypted before they're saved. Nobody, including you, can view them again.",
+    "keyLabel": "Name",
+    "keyLabelHint": "So you can tell keys apart.",
+    "keyLabelPlaceholder": "e.g. Main account",
+    "apiKey": "API key",
+    "apiKeyHint": "Paste the key exactly as the provider shows it.",
+    "config": {
+      "region": "Region",
+      "group_id": "Group ID"
+    },
+    "configHint": {
+      "region": "e.g. uaenorth or westeurope",
+      "group_id": "Shown in your MiniMax account settings"
+    },
+    "saveKey": "Save key",
+    "keyAdded": "Key saved and encrypted",
+    "keyOn": "Key turned on",
+    "keyOff": "Key turned off. Backup keys take over.",
+    "enabled": "On",
+    "test": "Test key",
+    "testOk": "Key works ({ms} ms)",
+    "testUnsupported": "This provider can't be tested yet; it will be checked on first use.",
+    "testFail": {
+      "auth": "The provider rejected this key. Check it or create a new one.",
+      "rate_limit": "This key hit its limit. It will cool down and retry automatically.",
+      "server": "The provider is having problems. Try again shortly.",
+      "timeout": "The provider didn't answer in time.",
+      "network": "Couldn't reach the provider. Check the internet connection.",
+      "bad_request": "The provider didn't accept the request. Check the region/settings.",
+      "generic": "The test failed."
+    },
+    "reset": "Clear cooldown",
+    "coolingUntil": "resting until {time}",
+    "usedAgo": "used {when}",
+    "getKey": "Where do I get a key?",
+    "otherTitle": "Other connections",
+    "otherBody": "Email, WhatsApp and Google Workspace connect in Phase 3.",
+    "other": {
+      "google": "Google Workspace",
+      "whatsapp": "WhatsApp Cloud API",
+      "smtp": "Email (SMTP)"
+    },
+    "phase3": "Phase 3",
+    "noKeyShort": "No key",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "usage": {
+      "calls": "Calls",
+      "cost": "Cost",
+      "failures": "Failures",
+      "latency": "Avg. speed",
+      "provider": "Provider",
+      "period": "Period",
+      "days": "Last {n} days",
+      "emptyTitle": "No usage yet",
+      "emptyBody": "Calls made through your keys and their cost will appear here."
     }
   }
 }

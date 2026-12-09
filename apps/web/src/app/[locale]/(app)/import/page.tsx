@@ -34,6 +34,7 @@ type Job = { id: string; source: string; filename: string; stats: Partial<Result
 
 function Steps({ step }: { step: number }) {
   const t = useTranslations("import.steps");
+  const f = useFormat();
   return (
     <ol className="mb-6 flex items-center gap-2 text-sm">
       {["source", "match", "done"].map((s, i) => (
@@ -44,7 +45,7 @@ function Steps({ step }: { step: number }) {
               i < step ? "bg-success text-white" : i === step ? "bg-accent text-accent-fg" : "bg-surface-muted text-subtle",
             )}
           >
-            {i < step ? <CheckCircle2 className="size-4" /> : i + 1}
+            {i < step ? <CheckCircle2 className="size-4" /> : f.number(i + 1)}
           </span>
           <span className={cn("hidden sm:inline", i === step ? "font-medium" : "text-muted")}>{t(s)}</span>
           {i < 2 && <span className="h-px flex-1 bg-border" />}

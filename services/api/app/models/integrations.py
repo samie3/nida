@@ -4,7 +4,18 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, IdMixin, OrgScoped, TimestampMixin
@@ -15,6 +26,8 @@ class ApiKey(IdMixin, TimestampMixin, OrgScoped, Base):
     provider: Mapped[str] = mapped_column(String(32), index=True)
     label: Mapped[str] = mapped_column(String(120), default="")
     encrypted_key: Mapped[str] = mapped_column(Text)  # Fernet token, never the raw key
+    # Non-secret provider settings, e.g. {"region": "uaenorth"} for Azure or {"group_id": "..."} for MiniMax.
+    config: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
     key_hint: Mapped[str] = mapped_column(String(16), default="")  # e.g. "…a1b2"
     priority: Mapped[int] = mapped_column(Integer, default=0)  # lower = tried first
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)

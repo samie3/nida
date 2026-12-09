@@ -1,9 +1,10 @@
 """Org settings, feature switches and the audit log."""
 
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
 from app.audit import audit
@@ -27,6 +28,17 @@ class OrgPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     locale: str | None = Field(default=None, pattern="^(ar|en)$")
     timezone: str | None = Field(default=None, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError("invalid_timezone") from exc
+        return v
 
 
 class AuditOut(ORM):

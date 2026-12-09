@@ -50,22 +50,27 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "not_found"}, status_code=404)
 
     app.include_router(health.router)
-    for router in _feature_routers():
+    for router in _feature_routers():  # every feature router enforces auth + tenant scope itself
         app.include_router(router)
     return app
 
 
 def _feature_routers():
-    from app.routers import auth, crm, dashboard, imports, knowledge, platform, settings, users, workspace
+    from app.routers import (
+        auth,
+        crm,
+        dashboard,
+        imports,
+        integrations,
+        knowledge,
+        platform,
+        settings,
+        users,
+        workspace,
+    )
 
-    routers = [auth, platform, users, settings, workspace, knowledge, crm, imports, dashboard]
-    try:  # key manager routes arrive in step 1.4
-        from app.routers import integrations
-
-        routers.append(integrations)
-    except ImportError:
-        pass
-    return [r.router for r in routers]
+    modules = [auth, platform, users, settings, workspace, knowledge, crm, imports, dashboard, integrations]
+    return [m.router for m in modules]
 
 
 app = create_app()

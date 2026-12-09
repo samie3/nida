@@ -12,6 +12,19 @@ export class ApiError extends Error {
 
 type Options = Omit<RequestInit, "body"> & { body?: unknown; form?: FormData };
 
+/** Pull a short error code out of FastAPI's error shapes. */
+function errorCode(data: unknown, status: number): string {
+  const d = (data as { detail?: unknown } | null)?.detail;
+  if (typeof d === "string") return d;
+  if (d && typeof d === "object" && "code" in d && typeof (d as { code: unknown }).code === "string") return (d as { code: string }).code;
+  if (Array.isArray(d) && typeof d[0]?.msg === "string") {
+    // Pydantic: "Value error, invalid_phone" -> "invalid_phone"
+    const m = /Value error, ([a-z_]+)/.exec(d[0].msg);
+    if (m) return m[1];
+  }
+  return status === 422 ? "invalid_input" : "error";
+}
+
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
   const { body, form, headers, ...rest } = opts;
   const init: RequestInit = {
@@ -29,7 +42,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const detail = typeof data?.detail === "string" ? data.detail : res.status === 422 ? "invalid_input" : "error";
+    const detail = errorCode(data, res.status);
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
       const locale = window.location.pathname.split("/")[1] || "ar";
       // Full reload on purpose: clears any cached data from the previous session.

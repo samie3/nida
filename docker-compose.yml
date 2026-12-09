@@ -40,6 +40,9 @@ services:
     build: ./services/api
     env_file: .env
     environment:
+      # Built from the POSTGRES_* values so the two can never disagree.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-nida}:${POSTGRES_PASSWORD:-nida}@db:5432/${POSTGRES_DB:-nida}
+      REDIS_URL: redis://redis:6379/0
       UPLOAD_DIR: /data/uploads
     volumes:
       - uploads:/data/uploads
@@ -58,6 +61,8 @@ services:
     <<: *restart
     build: ./services/jobs
     env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       redis: { condition: service_healthy }
       api: { condition: service_healthy }
