@@ -56,28 +56,16 @@ def create_app() -> FastAPI:
 
 
 def _feature_routers():
-    """Feature routers are imported lazily so health works even mid-refactor."""
-    import importlib
+    from app.routers import auth, crm, dashboard, imports, knowledge, platform, settings, users, workspace
 
-    names = [
-        "auth",
-        "platform",
-        "users",
-        "settings",
-        "workspace",
-        "knowledge",
-        "crm",
-        "imports",
-        "integrations",
-    ]
-    for name in names:
-        try:
-            module = importlib.import_module(f"app.routers.{name}")
-        except ModuleNotFoundError as exc:
-            if exc.name == f"app.routers.{name}":
-                continue  # router not built yet in this phase
-            raise
-        yield module.router
+    routers = [auth, platform, users, settings, workspace, knowledge, crm, imports, dashboard]
+    try:  # key manager routes arrive in step 1.4
+        from app.routers import integrations
+
+        routers.append(integrations)
+    except ImportError:
+        pass
+    return [r.router for r in routers]
 
 
 app = create_app()
