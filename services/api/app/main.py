@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.billing.limits import LimitExceeded, SubscriptionInactive
 from app.config import get_settings
 from app.routers import health
 from app.tenancy import TenantViolation
@@ -18,6 +19,8 @@ def create_app() -> FastAPI:
         raise RuntimeError(
             "Set a strong SECRET_KEY (32+ chars) and ENCRYPTION_KEY before running in production"
         )
+    if s.is_production and s.billing_provider == "fake":
+        logging.getLogger("nida").warning("BILLING_PROVIDER=fake in production: payments are disabled.")
     if weak:
         logging.getLogger("nida").warning("SECRET_KEY is a placeholder. Change it in .env before real use.")
     app = FastAPI(
@@ -45,6 +48,17 @@ def create_app() -> FastAPI:
         response.headers.setdefault("Cache-Control", "no-store")
         return response
 
+    @app.exception_handler(LimitExceeded)
+    async def limit_exceeded(_: Request, exc: LimitExceeded):
+        detail = {"code": "plan_limit_reached", "metric": exc.metric, "limit": exc.limit, "used": exc.used}
+        return JSONResponse({"detail": detail}, status_code=402)
+
+    @app.exception_handler(SubscriptionInactive)
+    async def subscription_inactive(_: Request, exc: SubscriptionInactive):
+        return JSONResponse(
+            {"detail": {"code": "subscription_inactive", "status": exc.status}}, status_code=402
+        )
+
     @app.exception_handler(TenantViolation)
     async def tenant_violation(_: Request, __: TenantViolation):
         return JSONResponse({"detail": "not_found"}, status_code=404)
@@ -58,18 +72,25 @@ def create_app() -> FastAPI:
 def _feature_routers():
     from app.routers import (
         auth,
+        billing,
         crm,
         dashboard,
         imports,
         integrations,
+        internal,
         knowledge,
+        onboarding,
         platform,
+        public,
         settings,
+        signup,
         users,
         workspace,
     )
 
     modules = [auth, platform, users, settings, workspace, knowledge, crm, imports, dashboard, integrations]
+    # Phase 5: sign-up, onboarding, billing, public landing data, service-to-service usage.
+    modules += [signup, onboarding, billing, public, internal]
     return [m.router for m in modules]
 
 

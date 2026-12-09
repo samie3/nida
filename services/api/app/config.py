@@ -46,6 +46,35 @@ class Settings(BaseSettings):
     provider_timeout_seconds: float = 20.0
     key_cooldown_seconds: int = 60
 
+    # --- Phase 5: sign-up, email, billing -------------------------------------------------
+    brand_name: str = "Nida AI"  # used in emails; the web brand lives in apps/web/src/config/brand.ts
+    signup_enabled: bool = True
+    signup_max_per_ip_hour: int = 5
+    verify_token_hours: int = 48
+    # Transactional email (verification, receipts). console = print to log; fake = in-memory (tests).
+    mailer: str = "console"  # console | smtp | fake
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "Nida AI <no-reply@example.com>"
+    smtp_starttls: bool = True
+
+    # Billing. The provider is the platform's own merchant account (not per org).
+    billing_provider: str = "fake"  # fake | moyasar | tap | stripe
+    billing_currency: str = "SAR"
+    vat_percent: int = 15
+    signup_plan: str = "trial"  # plan code every self-serve sign-up starts on
+    invoice_prefix: str = "NIDA"
+    fake_webhook_secret: str = "fake-webhook-secret"  # noqa: S105 - dev/test only adapter
+    moyasar_secret_key: str = ""
+    moyasar_webhook_secret: str = ""
+    tap_secret_key: str = ""
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    # Shared token other services (voice-worker, jobs) use to report usage. Empty = endpoint disabled.
+    internal_api_token: str = ""
+
     @field_validator("database_url")
     @classmethod
     def _psycopg_driver(cls, v: str) -> str:

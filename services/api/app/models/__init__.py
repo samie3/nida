@@ -1,6 +1,18 @@
 """All ORM models, imported here so Alembic and the app see one metadata."""
 
 from app.models.base import Base, OrgScoped
+from app.models.billing import (
+    DemoRequest,
+    EmailToken,
+    Invoice,
+    InvoiceStatus,
+    Metric,
+    PaymentEvent,
+    Plan,
+    Subscription,
+    SubStatus,
+    UsageRecord,
+)
 from app.models.core import ROLE_RANK, AuditLog, FeatureFlag, Org, Role, User
 from app.models.crm import (
     Company,
@@ -26,6 +38,16 @@ from app.models.workspace import (
 )
 
 __all__ = [
+    "UsageRecord",
+    "SubStatus",
+    "Subscription",
+    "Plan",
+    "PaymentEvent",
+    "Metric",
+    "InvoiceStatus",
+    "Invoice",
+    "EmailToken",
+    "DemoRequest",
     "ROLE_RANK",
     "ApiKey",
     "AuditLog",

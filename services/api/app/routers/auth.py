@@ -106,6 +106,9 @@ def login(body: LoginIn, request: Request, response: Response) -> MeOut:
         user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
         ok = verify_password(body.password, user.password_hash if user else None)
         org = db.get(Org, user.org_id) if user else None
+        if ok and user is not None and user.is_active and org is not None and not org.is_active:
+            # Right password, but the platform owner suspended this company: say so plainly.
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "org_suspended")
         if not ok or user is None or not user.is_active or org is None or not org.is_active:
             login_limiter.hit(email)
             ip_limiter.hit(ip)

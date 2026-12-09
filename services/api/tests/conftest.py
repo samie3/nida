@@ -13,6 +13,9 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only-0123456789"
 os.environ.setdefault("ENCRYPTION_KEY", "test-encryption-passphrase")
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("UPLOAD_DIR", "/tmp/nida-test-uploads")
+os.environ.setdefault("MAILER", "fake")  # emails are captured in memory, never sent
+os.environ.setdefault("BILLING_PROVIDER", "fake")
+os.environ.setdefault("INTERNAL_API_TOKEN", "test-internal-token")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -38,6 +41,7 @@ def migrated_db():
 
 @pytest.fixture(autouse=True)
 def clean_tables():
+    _reset_phase5_state()
     yield
     names = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     with get_engine().begin() as conn:
@@ -56,3 +60,14 @@ def client():
         login_limiter.clear()
     with TestClient(create_app()) as c:
         yield c
+
+
+def _reset_phase5_state():
+    """Phase 5: in-memory rate limiters and the fake mailer outbox start empty in every test."""
+    from app.mailer import fake_outbox
+    from app.routers.public import demo_limiter
+    from app.routers.signup import resend_limiter, signup_limiter
+
+    for limiter in (signup_limiter, resend_limiter, demo_limiter):
+        limiter.clear()
+    fake_outbox().clear()

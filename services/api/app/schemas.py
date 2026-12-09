@@ -33,6 +33,7 @@ class UserOut(ORM):
     is_active: bool
     locale: str | None
     last_login_at: datetime | None = None
+    email_verified_at: datetime | None = None
 
 
 class OrgOut(ORM):
@@ -42,6 +43,8 @@ class OrgOut(ORM):
     locale: str
     timezone: str
     is_active: bool
+    sector: str = ""
+    onboarding_completed_at: datetime | None = None
 
 
 class MeOut(BaseModel):
