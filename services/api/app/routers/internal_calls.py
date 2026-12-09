@@ -45,9 +45,9 @@ from app.tenancy import scope_session
 
 
 def require_internal(x_internal_token: str = Header(default="")) -> None:
-    expected = app_settings().internal_token
+    expected = app_settings().internal_api_token
     if not expected:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "internal_disabled")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "internal_api_disabled")
     if not hmac.compare_digest(x_internal_token.encode(), expected.encode()):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "bad_internal_token")
 

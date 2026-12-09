@@ -14,7 +14,7 @@ os.environ.setdefault("ENCRYPTION_KEY", "test-encryption-passphrase")
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("UPLOAD_DIR", "/tmp/nida-test-uploads")
 os.environ.setdefault("RECORDINGS_DIR", "/tmp/nida-test-recordings")
-os.environ.setdefault("INTERNAL_TOKEN", "test-internal-token")
+os.environ.setdefault("INTERNAL_API_TOKEN", "test-internal-token")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

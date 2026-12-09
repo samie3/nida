@@ -62,7 +62,7 @@ def get_dispatcher() -> Dispatcher:
     if _override is not None:
         return _override
     s = get_settings()
-    return HttpDispatcher(s.voice_worker_url, s.internal_token)
+    return HttpDispatcher(s.voice_worker_url, s.internal_api_token)
 
 
 def set_dispatcher(d: Dispatcher | None) -> None:

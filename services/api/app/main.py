@@ -65,7 +65,7 @@ def _feature_routers():
         dashboard,
         imports,
         integrations,
-        internal,
+        internal_calls,
         knowledge,
         lines,
         platform,
@@ -76,7 +76,7 @@ def _feature_routers():
 
     modules = [auth, platform, users, settings, workspace, knowledge, crm, imports, dashboard, integrations]
     # Phase 2: phone lines, campaigns, calls, call rules, and service-to-service endpoints.
-    modules += [lines, campaigns, calls, compliance, internal]
+    modules += [lines, campaigns, calls, compliance, internal_calls]
     return [m.router for m in modules]
 
 
