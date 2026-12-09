@@ -1,0 +1,32 @@
+# HANDOVER — current state
+
+_Last updated: 2026-12-09 (by Hark)_
+
+## Status
+- Phase: **0, Planning complete.** No code yet.
+- Specs written: README, AGENTS, MASTER_SPEC, ARCHITECTURE, ROADMAP, COMPLIANCE, VIBE_CODING_PROMPTS.
+
+## Key decisions so far
+- Product is **multi-company SaaS**, sold to many sectors, not built only for the owner.
+- Telephony: owner's own SIM cards via **Quectel EC25-EUX** USB modems (STC VoLTE SIM tested first) → Asterisk + chan_quectel. No Twilio.
+- The phone part runs on a small **"SIM Box"** (x86 mini PC, Linux, hidden). The app itself runs in Docker (owner's Windows PC for development, a cloud server for customers).
+- Voice: Gemini Live primary. Fallbacks: OpenAI Realtime → pipeline (Groq STT + LLM via OpenRouter/Groq/Gemini + TTS from SILMA / Cartesia / ElevenLabs / Fish / MiniMax / Azure ar-SA).
+- Own lightweight `key_manager` for key rotation and fallbacks (no LiteLLM).
+- Own built-in CRM and automation engine (no n8n/Twenty, due to licenses).
+- Dialect mirror = feature switch, **default OFF**.
+- Per-contact memory + callback scheduling ("call me in 10 minutes / tomorrow").
+
+## Repo
+- GitHub: https://github.com/samie3/nida
+
+## Next step
+- **Phase 1, Step 1.1:** create the monorepo skeleton (see `docs/VIBE_CODING_PROMPTS.md`, Prompt 1).
+
+## Open questions for the owner
+- Product name (Nida AI is a placeholder).
+- Does the owner have a Commercial Registration (CR)? Needed for official business numbers and for selling.
+- Which SIM operator for the first test (STC recommended).
+
+## Known risks
+- EC25 VoLTE on Mobily/Zain is unverified; STC has a firmware profile.
+- Carriers may block SIMs doing bulk automated calls; legality of GSM gateways in KSA is unverified. Ask CST/a lawyer before selling the SIM Box.
