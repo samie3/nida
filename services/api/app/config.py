@@ -42,6 +42,16 @@ class Settings(BaseSettings):
     upload_dir: str = "/data/uploads"
     max_upload_mb: int = 20
 
+    # Phase 2: calls. The jobs worker and voice-worker call /internal/* with this shared token.
+    # Empty = internal endpoints are switched off.
+    internal_token: str = ""
+    voice_worker_url: str = "http://voice-worker:8100"
+    recordings_dir: str = "/data/recordings"
+    max_recording_mb: int = 200
+    # A call stuck in "dialing" longer than this is marked failed so its line is freed.
+    stale_dial_seconds: int = 120
+    max_call_minutes: int = 30
+
     # Key manager defaults (can be overridden per call).
     provider_timeout_seconds: float = 20.0
     key_cooldown_seconds: int = 60

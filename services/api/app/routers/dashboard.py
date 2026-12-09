@@ -1,14 +1,18 @@
 """Home screen numbers."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
+from app import clock
+from app.calls.dialer import local_day_start
 from app.deps import CanView, TenantContext
 from app.models import (
     ApiKey,
     BusinessProfile,
+    Call,
+    Callback,
     Consent,
     Contact,
     DncEntry,
@@ -28,7 +32,8 @@ def summary(ctx: TenantContext = CanView) -> dict:
     def count(model, *where) -> int:
         return db.execute(select(func.count()).select_from(model).where(*where)).scalar_one()
 
-    week_ago = datetime.now(UTC) - timedelta(days=7)
+    week_ago = clock.now() - timedelta(days=7)
+    day_start = local_day_start(ctx.org, clock.now())
     stages = db.execute(
         select(PipelineStage.id, PipelineStage.name, PipelineStage.position, func.count(Contact.id))
         .outerjoin(Contact, Contact.stage_id == PipelineStage.id)
@@ -54,7 +59,8 @@ def summary(ctx: TenantContext = CanView) -> dict:
         "dnc": count(DncEntry),
         "stages": [{"id": str(s), "name": n, "count": c} for s, n, _, c in stages],
         "checklist": checklist,
-        # Phase 2+ numbers; shown as "—" in the UI until calls exist.
-        "calls_today": None,
-        "meetings_booked": None,
+        "calls_today": count(Call, Call.created_at >= day_start),
+        "answered_today": count(Call, Call.created_at >= day_start, Call.answered_at.is_not(None)),
+        "meetings_booked": count(Call, Call.created_at >= day_start, Call.outcome == "meeting"),
+        "callbacks_pending": count(Callback, Callback.status == "pending"),
     }

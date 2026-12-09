@@ -13,6 +13,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest-only-0123456789"
 os.environ.setdefault("ENCRYPTION_KEY", "test-encryption-passphrase")
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("UPLOAD_DIR", "/tmp/nida-test-uploads")
+os.environ.setdefault("RECORDINGS_DIR", "/tmp/nida-test-recordings")
+os.environ.setdefault("INTERNAL_TOKEN", "test-internal-token")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -56,3 +58,7 @@ def client():
         login_limiter.clear()
     with TestClient(create_app()) as c:
         yield c
+
+
+# Phase 2 fixtures (fake voice-worker dispatcher, frozen clock).
+from tests.calls_helpers import at, dispatcher  # noqa: E402, F401
