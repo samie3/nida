@@ -1,8 +1,10 @@
 "use client";
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, OctagonX, PhoneCall, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Circle, PhoneCall, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import { CallingBanner, usePoll } from "@/components/calls/shared";
+import { StopAllButton } from "@/components/calls/stop-all";
+import type { LiveBoard } from "@/components/calls/types";
 import { StatusDot, type Health } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/components/shell/me-context";
@@ -53,6 +55,8 @@ export default function HomePage() {
   const locale = useLocale();
   const { data, loading } = useApi<Summary>("/dashboard/summary");
   const health = useApi<ProviderHealth>("/integrations/health");
+  const live = useApi<LiveBoard>("/calls/live");
+  usePoll(live.reload, 15000);
   const Arrow = locale === "ar" ? ArrowLeft : ArrowRight;
 
   const hour = Number(new Intl.DateTimeFormat("en", { hour: "numeric", hourCycle: "h23", timeZone: me.org.timezone }).format(new Date()));
@@ -73,10 +77,14 @@ export default function HomePage() {
             {firstName && `${locale === "ar" ? "، " : ", "}${firstName}`}
           </h1>
         </div>
-        <Button variant="danger-soft" size="lg" disabled title={t("stopAllIdle")} className="self-start sm:self-auto">
-          <OctagonX /> {t("stopAll")}
-        </Button>
+        <StopAllButton status={live.data?.status} onChange={live.reload} className="self-start sm:self-auto" />
       </div>
+
+      {live.data && (live.data.status.paused || live.data.running_campaigns > 0 || live.data.calls.length > 0) && (
+        <Link href="/calls" className="animate-fade-in">
+          <CallingBanner status={live.data.status} />
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {loading || !data ? (
@@ -85,8 +93,19 @@ export default function HomePage() {
           <>
             <Stat label={t("leads")} value={f.number(data.contacts)} icon={Users} hint={t("newThisWeek", { n: f.number(data.new_this_week) })} />
             <Stat label={t("consented")} value={f.number(data.with_consent)} icon={ShieldCheck} hint={t("dnc", { n: f.number(data.dnc) })} />
-            <Stat label={t("callsToday")} value="—" icon={PhoneCall} hint={t("phase2")} />
-            <Stat label={t("meetings")} value="—" icon={UserPlus} hint={t("phase2")} />
+            <Stat
+              label={t("callsToday")}
+              value={live.data ? f.number(live.data.today.calls) : "—"}
+              icon={PhoneCall}
+              hint={
+                live.data
+                  ? live.data.callbacks_due > 0
+                    ? t("callbacksDue", { n: f.number(live.data.callbacks_due) })
+                    : t("answeredToday", { n: f.number(live.data.today.answered) })
+                  : undefined
+              }
+            />
+            <Stat label={t("meetings")} value="—" icon={UserPlus} hint={t("meetingsSoon")} />
           </>
         )}
       </div>
