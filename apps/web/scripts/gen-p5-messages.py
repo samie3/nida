@@ -260,6 +260,7 @@ site = {
         "popular": ("الأكثر طلبًا", "Most popular"),
         "minutes": ("{n} دقيقة مكالمات شهريًا", "{n} call minutes / month"),
         "lines": ("{n} خط هاتف", "{n} phone lines"),
+        "oneLine": ("خط هاتف واحد", "1 phone line"),
         "seats": ("{n} مستخدمين", "{n} team seats"),
         "unlimitedMinutes": ("دقائق حسب الاتفاق", "Custom minutes"),
         "unlimitedLines": ("خطوط حسب الحاجة", "Lines as needed"),

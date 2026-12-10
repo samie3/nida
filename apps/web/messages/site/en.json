@@ -198,6 +198,7 @@
       "popular": "Most popular",
       "minutes": "{n} call minutes / month",
       "lines": "{n} phone lines",
+      "oneLine": "1 phone line",
       "seats": "{n} team seats",
       "unlimitedMinutes": "Custom minutes",
       "unlimitedLines": "Lines as needed",
