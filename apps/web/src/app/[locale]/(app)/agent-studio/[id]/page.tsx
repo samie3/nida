@@ -183,7 +183,7 @@ function EditorInner() {
           </div>
         </div>
         <div className="lg:sticky lg:top-6">
-          <TestPanel agentId={data.id} greeting={data.greeting} dirty={dirty} />
+          <TestPanel agentId={data.id} version={data.version} dirty={dirty} />
           <p className="mt-2 flex items-center gap-1.5 px-2 text-xs text-subtle">
             <MessagesSquare className="size-3.5" /> {t("test.sameAsCall")}
           </p>

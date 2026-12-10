@@ -63,7 +63,7 @@ class ApiKeySource:
         self.org_id = org_id
         self.base_url = base_url.rstrip("/")
         self.headers = {"X-Internal-Token": token}
-        self.client = client or httpx.AsyncClient(timeout=5.0)
+        self.client = client or httpx.AsyncClient(timeout=5.0, trust_env=False)
 
     async def lease(self, capability: str, exclude: list[str], providers: list[str] | None) -> Lease | None:
         r = await self.client.post(

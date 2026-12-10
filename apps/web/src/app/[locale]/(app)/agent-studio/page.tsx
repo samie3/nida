@@ -3,7 +3,7 @@ import { Bot, ChevronLeft, Languages, Plus, RefreshCw, Sparkles } from "lucide-r
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { ROLES, type Agent } from "@/components/agents/types";
-import { useCan } from "@/components/shell/me-context";
+import { useCan, useMe } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -27,6 +27,9 @@ export default function AgentStudioPage() {
   const toast = useToast();
   const errorText = useErrorText();
   const router = useRouter();
+  const me = useMe();
+  // Show the greeting the way callers hear it (placeholders filled in).
+  const spoken = (a: Agent) => a.greeting.replaceAll("{agent_name}", a.name).replaceAll("{business_name}", me.org.name).replaceAll("{contact_name}", "…");
   const { data, error, loading, reload } = useApi<Agent[]>("/agents");
   const [creating, setCreating] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -100,7 +103,7 @@ export default function AgentStudioPage() {
                   </div>
                   <ChevronLeft className="size-5 text-subtle transition-transform group-hover:-translate-x-0.5 ltr:rotate-180 ltr:group-hover:translate-x-0.5" />
                 </div>
-                <p className="line-clamp-2 min-h-10 text-sm text-muted">{a.greeting}</p>
+                <p dir="auto" className="line-clamp-2 min-h-10 text-sm text-muted">“{spoken(a)}”</p>
                 <div className="mt-auto flex flex-wrap items-center gap-1.5">
                   <Badge tone="accent">
                     <Sparkles className="size-3" /> {t("versionN", { n: f.number(a.version) })}

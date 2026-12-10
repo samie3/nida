@@ -13,6 +13,7 @@ import { Link } from "@/i18n/navigation";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { useFormat } from "@/lib/format";
+import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
 import { VoiceSession, type SessionStatus, type VoiceEvent } from "@/lib/voice-session";
 
@@ -64,8 +65,11 @@ function useAutoscroll(dep: unknown) {
 }
 
 // ---------------------------------------------------------------- text
-function TextChat({ agentId, greeting, dirty }: { agentId: string; greeting: string; dirty: boolean }) {
+function TextChat({ agentId, version, dirty }: { agentId: string; version: number; dirty: boolean }) {
   const t = useTranslations("agents.test");
+  // The greeting exactly as callers hear it (placeholders filled from the business profile).
+  const compiled = useApi<{ greeting: string }>(`/agents/${agentId}/prompt?v=${version}`);
+  const greeting = compiled.data?.greeting ?? "";
   const toast = useToast();
   const errorText = useErrorText();
   const [msgs, setMsgs] = React.useState<Msg[]>([]);
@@ -101,7 +105,10 @@ function TextChat({ agentId, greeting, dirty }: { agentId: string; greeting: str
       {dirty && <p className="mx-4 mt-3 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning">{t("unsavedNote")}</p>}
       <div ref={ref} className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
         {msgs.length === 0 ? (
-          <EmptyState icon={Keyboard} title={t("textEmptyTitle")} description={t("textEmptyBody")} className="my-auto" />
+          <>
+            <EmptyState icon={Keyboard} title={t("textEmptyTitle")} description={t("textEmptyBody")} className="my-auto" />
+            {greeting && <Bubble m={{ role: "assistant", content: greeting }} />}
+          </>
         ) : (
           msgs.map((m, i) => <Bubble key={i} m={m} />)
         )}
@@ -269,7 +276,7 @@ function VoiceTalk({ agentId, dirty }: { agentId: string; dirty: boolean }) {
   );
 }
 
-export function TestPanel({ agentId, greeting, dirty }: { agentId: string; greeting: string; dirty: boolean }) {
+export function TestPanel({ agentId, version, dirty }: { agentId: string; version: number; dirty: boolean }) {
   const t = useTranslations("agents.test");
   const [tab, setTab] = React.useState<"voice" | "text">("voice");
   return (
@@ -286,7 +293,7 @@ export function TestPanel({ agentId, greeting, dirty }: { agentId: string; greet
           ]}
         />
       </div>
-      {tab === "voice" ? <VoiceTalk agentId={agentId} dirty={dirty} /> : <TextChat agentId={agentId} greeting={greeting} dirty={dirty} />}
+      {tab === "voice" ? <VoiceTalk agentId={agentId} dirty={dirty} /> : <TextChat agentId={agentId} version={version} dirty={dirty} />}
     </Card>
   );
 }

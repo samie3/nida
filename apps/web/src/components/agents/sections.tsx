@@ -62,7 +62,7 @@ export function PersonaSection({ draft, set, readOnly }: SectionProps) {
       <Section title={t("sections.identity")} description={t("sections.identityHint")}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("fields.name")} htmlFor="f-name" hint={t("hints.name")}>
-            <Input id="f-name" value={draft.name} maxLength={120} disabled={readOnly} onChange={(e) => set("name", e.target.value)} />
+            <Input dir="auto" id="f-name" value={draft.name} maxLength={120} disabled={readOnly} onChange={(e) => set("name", e.target.value)} />
           </Field>
           <Field label={t("fields.role")} htmlFor="f-role">
             <Select id="f-role" value={draft.role} disabled={readOnly} onChange={(e) => set("role", e.target.value)}>
@@ -128,7 +128,7 @@ export function ScriptSection({ draft, set, readOnly }: SectionProps) {
         {objections.length === 0 && <p className="rounded-2xl bg-surface-muted/70 p-4 text-sm text-subtle">{t("noObjections")}</p>}
         {objections.map((o, i) => (
           <div key={i} className="grid gap-2 rounded-2xl border border-border p-3 sm:grid-cols-[1fr_1.4fr_auto] sm:items-start">
-            <Input aria-label={t("fields.objection")} placeholder={t("placeholders.objection")} value={o.objection} disabled={readOnly} onChange={(e) => setObj(i, "objection", e.target.value)} />
+            <Input dir="auto" aria-label={t("fields.objection")} placeholder={t("placeholders.objection")} value={o.objection} disabled={readOnly} onChange={(e) => setObj(i, "objection", e.target.value)} />
             <Textarea aria-label={t("fields.answer")} className="min-h-10" rows={2} placeholder={t("placeholders.answer")} value={o.answer} disabled={readOnly} onChange={(e) => setObj(i, "answer", e.target.value)} />
             {!readOnly && (
               <Button variant="ghost" size="icon" aria-label={t("removeObjection")} onClick={() => set("objections", objections.filter((_, j) => j !== i))}>
@@ -194,13 +194,13 @@ export function BehaviourSection({ draft, set, readOnly }: SectionProps) {
         <ToggleRow label={t("fields.ai_disclosure")} hint={t("hints.ai_disclosure")} checked={draft.ai_disclosure} disabled={readOnly} onChange={(v) => set("ai_disclosure", v)} badge={<Badge tone="success">{t("recommended")}</Badge>} />
         {draft.ai_disclosure && (
           <Field label={t("fields.disclosure_line")} htmlFor="f-disc">
-            <Input id="f-disc" value={draft.disclosure_line} disabled={readOnly} onChange={(e) => set("disclosure_line", e.target.value)} />
+            <Input dir="auto" id="f-disc" value={draft.disclosure_line} disabled={readOnly} onChange={(e) => set("disclosure_line", e.target.value)} />
           </Field>
         )}
         <ToggleRow label={t("fields.recording_notice")} hint={t("hints.recording_notice")} checked={draft.recording_notice} disabled={readOnly} onChange={(v) => set("recording_notice", v)} />
         {draft.recording_notice && (
           <Field label={t("fields.recording_line")} htmlFor="f-rec">
-            <Input id="f-rec" value={draft.recording_line} disabled={readOnly} onChange={(e) => set("recording_line", e.target.value)} />
+            <Input dir="auto" id="f-rec" value={draft.recording_line} disabled={readOnly} onChange={(e) => set("recording_line", e.target.value)} />
           </Field>
         )}
         <ToggleRow label={t("fields.is_active")} hint={t("hints.is_active")} checked={draft.is_active} disabled={readOnly} onChange={(v) => set("is_active", v)} />

@@ -11,4 +11,5 @@ RUN useradd --create-home nida
 USER nida
 EXPOSE 8100
 # One process: sessions live in memory (single-use tickets, active sessions).
-CMD ["uvicorn", "voice_worker.main:app", "--host", "0.0.0.0", "--port", "8100", "--ws-max-size", "1048576"]
+# No access log: the talk URL carries a short-lived ticket that should not end up in logs.
+CMD ["uvicorn", "voice_worker.main:app", "--host", "0.0.0.0", "--port", "8100", "--ws-max-size", "1048576", "--no-access-log"]

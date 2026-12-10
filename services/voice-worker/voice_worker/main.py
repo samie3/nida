@@ -105,7 +105,8 @@ def create_app(
     app.state.used_tickets = UsedTickets()
     app.state.active_sessions = 0
     run_session = runner or _default_runner
-    make_client = http_client_factory or (lambda: httpx.AsyncClient(timeout=5.0))
+    # Internal network only: never route API calls through an HTTP(S)_PROXY from the environment.
+    make_client = http_client_factory or (lambda: httpx.AsyncClient(timeout=5.0, trust_env=False))
 
     @app.get("/health")
     def health() -> dict:
