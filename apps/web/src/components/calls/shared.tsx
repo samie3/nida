@@ -41,10 +41,18 @@ const OUTCOME_TONE: Record<string, Tone> = {
   wrong_number: "warning",
 };
 
+/** AI outcome ("interested"...) or, for leads, the last call result ("no_answer", "answered"...). */
 export function OutcomeBadge({ outcome }: { outcome: string | null }) {
-  const t = useTranslations("calls.outcome");
+  const t = useTranslations("calls");
   if (!outcome) return null;
-  return <Badge tone={OUTCOME_TONE[outcome] ?? "neutral"}>{t.has(outcome) ? t(outcome) : outcome}</Badge>;
+  const label = t.has(`outcome.${outcome}`)
+    ? t(`outcome.${outcome}`)
+    : t.has(`status.${outcome}`)
+      ? t(`status.${outcome}`)
+      : outcome === "answered"
+        ? t("todayAnswered")
+        : outcome;
+  return <Badge tone={OUTCOME_TONE[outcome] ?? (outcome === "failed" ? "danger" : "neutral")}>{label}</Badge>;
 }
 
 export function DirectionIcon({ direction, className }: { direction: "in" | "out"; className?: string }) {

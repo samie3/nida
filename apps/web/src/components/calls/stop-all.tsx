@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
+import { useFormat } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { OrgCallStatus } from "./types";
 
@@ -28,6 +29,7 @@ export function StopAllButton({
   const canAdmin = useCan("admin");
   const toast = useToast();
   const errorText = useErrorText();
+  const f = useFormat();
   const [armed, setArmed] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
@@ -78,7 +80,7 @@ export function StopAllButton({
         setBusy(true);
         try {
           const r = await api<{ calls_ended: number; campaigns_paused: number }>("/calls/stop-all", { method: "POST" });
-          toast(t("stoppedToast", { calls: r.calls_ended, campaigns: r.campaigns_paused }));
+          toast(t("stoppedToast", { calls: f.number(r.calls_ended), campaigns: f.number(r.campaigns_paused) }));
           onChange();
         } catch (e) {
           toast(errorText(e), "error");

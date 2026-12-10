@@ -67,7 +67,7 @@ function LineCard({ line, onEdit, onTest, canEdit }: { line: Line; onEdit: () =>
           </span>
           {rate !== null && (
             <span>
-              {t("answerRate")}: <span className="tabular text-fg">{f.number(rate)}%</span>
+              {t("answerRate")}: <span className="tabular text-fg">{f.percent(rate / 100)}</span>
             </span>
           )}
         </div>
