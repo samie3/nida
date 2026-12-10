@@ -6,5 +6,5 @@ RUN pip install -r requirements.txt
 COPY . .
 RUN useradd --create-home nida
 USER nida
-EXPOSE 8100
+EXPOSE 8100 9092
 CMD ["uvicorn", "voice_worker.main:app", "--host", "0.0.0.0", "--port", "8100"]

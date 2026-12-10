@@ -7,8 +7,10 @@ from fastapi import FastAPI
 
 from voice_worker.adapters import registry
 from voice_worker.adapters.registry import CAPABILITIES
+from voice_worker.telephony import install as install_telephony
 
 app = FastAPI(title="Nida voice-worker", version="0.1.0", docs_url=None, redoc_url=None)
+install_telephony(app)  # phone bridge (Phase 2): /telephony/* + AudioSocket server
 
 
 @app.get("/health")
