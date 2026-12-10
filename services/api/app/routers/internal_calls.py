@@ -1,0 +1,392 @@
+"""Service-to-service endpoints for the jobs worker, the voice-worker and the SIM Box reporter.
+
+Protected by the shared token (`INTERNAL_API_TOKEN`, header `X-Internal-Token`). Never exposed to the
+browser: the web proxy only forwards to public routes, and production keeps the API port private.
+Every endpoint looks up the org that owns the row first, then works on a tenant-scoped session.
+"""
+
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from app import clock
+from app.calls import recordings
+from app.calls.after_call import memory_for_call, process_pending
+from app.calls.dialer import run_tick
+from app.calls.lifecycle import ENDED, advance, finish_call
+from app.compliance.engine import (
+    Rules,
+    agent_flags,
+    apply_opt_out,
+    check_contact,
+    check_time,
+    get_settings,
+)
+from app.config import get_settings as app_settings
+from app.db import SessionLocal
+from app.models import (
+    BusinessProfile,
+    Call,
+    Campaign,
+    Contact,
+    ContactEvent,
+    Org,
+    PipelineStage,
+    SimLine,
+    TeamMember,
+)
+from app.routers.internal import require_internal
+from app.services.phone import normalize_phone
+from app.tenancy import scope_session
+
+router = APIRouter(
+    prefix="/internal", tags=["internal"], include_in_schema=False, dependencies=[Depends(require_internal)]
+)
+
+
+def _now() -> datetime:
+    return clock.now()
+
+
+def _call_session(call_id: uuid.UUID):
+    with SessionLocal() as raw:
+        org_id = raw.execute(select(Call.org_id).where(Call.id == call_id)).scalar_one_or_none()
+    if org_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+    db = scope_session(SessionLocal(), org_id)
+    return db, db.get(Org, org_id), db.get(Call, call_id)
+
+
+# ---------------- background ticks ----------------
+@router.post("/dialer/tick")
+def dialer_tick() -> dict:
+    results = run_tick()
+    return {
+        "orgs": len(results),
+        "placed": sum(len(r.placed) for r in results),
+        "failed": sum(r.failed for r in results),
+        "gates": {r.org_id: r.gate for r in results if r.gate != "ok"},
+    }
+
+
+@router.post("/after-call/run")
+def after_call_run() -> dict:
+    return process_pending()
+
+
+# ---------------- call context ----------------
+STATEMENTS = {
+    "ar": {
+        "ai_disclosure": "معك المساعد الرقمي لـ{company}.",
+        "company_and_reason": "أتصل من {company} بخصوص {reason}.",
+        "recording_notice": "للعلم، هذه المكالمة مسجلة لضمان الجودة.",
+        "opt_out_ack": "أبشر، لن نتصل بك مرة أخرى. شكراً لوقتك.",
+    },
+    "en": {
+        "ai_disclosure": "This is the digital assistant of {company}.",
+        "company_and_reason": "I'm calling from {company} about {reason}.",
+        "recording_notice": "Just so you know, this call is recorded for quality.",
+        "opt_out_ack": "Of course, we won't call you again. Thank you for your time.",
+    },
+}
+
+
+def build_context(db, org: Org, call: Call) -> dict:
+    contact = db.get(Contact, call.contact_id) if call.contact_id else None
+    camp = db.get(Campaign, call.campaign_id) if call.campaign_id else None
+    profile = db.execute(select(BusinessProfile)).scalar_one_or_none()
+    company = (profile.name if profile else "") or org.name
+    flags = call.flags or agent_flags(db, org, company=company, reason=camp.reason if camp else "")
+    transfer_to = db.execute(
+        select(TeamMember.id, TeamMember.name)
+        .where(TeamMember.accepts_transfers.is_(True), TeamMember.phone != "")
+        .order_by(TeamMember.created_at)
+    ).all()
+    return {
+        "call_id": str(call.id),
+        "org_id": str(org.id),
+        "direction": call.direction,
+        "language": org.locale or "ar",
+        "timezone": org.timezone,
+        "agent_id": str(call.agent_id) if call.agent_id else None,
+        "remote_number": call.remote_number,
+        "company": company,
+        "contact": (
+            {
+                "id": str(contact.id),
+                "name": contact.full_name,
+                "phone": contact.phone,
+                "city": contact.city,
+                "known": True,
+            }
+            if contact
+            else {"known": False}
+        ),
+        "campaign": (
+            {"id": str(camp.id), "name": camp.name, "purpose": camp.purpose, "reason": camp.reason}
+            if camp
+            else None
+        ),
+        "flags": flags,
+        "statements": {
+            lang: {k: v.format(company=company, reason=flags.get("call_reason") or "") for k, v in s.items()}
+            for lang, s in STATEMENTS.items()
+        },
+        "memory": memory_for_call(db, call.contact_id),
+        "transfer_targets": [{"id": str(i), "name": n} for i, n in transfer_to],
+        # The agent must wait for the other side to speak first on outbound calls ("ألو").
+        "wait_for_greeting": call.direction == "out",
+    }
+
+
+@router.get("/calls/{call_id}/context")
+def call_context(call_id: uuid.UUID) -> dict:
+    """Last check right before dialing (DNC and Stop All are honored even if they changed a second ago)."""
+    db, org, call = _call_session(call_id)
+    with db:
+        now = _now()
+        if call.status in ENDED:
+            return {"allowed": False, "reason": "ended"}
+        if call.direction == "out":
+            rules = Rules.load(db, org)
+            gate = check_time(rules, now)
+            reason = None if gate.allowed else gate.reason
+            if reason is None and call.contact_id:
+                contact = db.get(Contact, call.contact_id)
+                camp = db.get(Campaign, call.campaign_id) if call.campaign_id else None
+                d = check_contact(
+                    db,
+                    contact,
+                    purpose=camp.purpose if camp else "service",
+                    requested_callback=call.callback_id is not None,
+                )
+                reason = None if d.allowed else d.reason
+            if reason:
+                finish_call(
+                    db,
+                    call,
+                    status="canceled" if reason in ("stopped", "prayer", "outside_hours") else "failed",
+                    end_reason=reason,
+                    hangup_by="system",
+                    now=now,
+                )
+                db.commit()
+                return {"allowed": False, "reason": reason}
+        ctx = build_context(db, org, call)
+        db.commit()
+        return {"allowed": True, **ctx}
+
+
+class CallEvent(BaseModel):
+    status: Literal[
+        "dialing",
+        "ringing",
+        "in_progress",
+        "completed",
+        "no_answer",
+        "busy",
+        "voicemail",
+        "failed",
+        "canceled",
+    ]
+    end_reason: str | None = Field(default=None, max_length=32)
+    hangup_by: Literal["ai", "customer", "system"] | None = None
+    duration: int | None = Field(default=None, ge=0, le=6 * 3600)
+    transcript: list[dict] | None = None
+    transferred_to: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/calls/{call_id}/events")
+def call_event(call_id: uuid.UUID, body: CallEvent) -> dict:
+    db, org, call = _call_session(call_id)
+    with db:
+        now = _now()
+        if body.transcript is not None:
+            call.transcript = [
+                {"role": str(t.get("role", ""))[:16], "text": str(t.get("text", ""))[:4000]}
+                for t in body.transcript[:500]
+                if isinstance(t, dict)
+            ]
+        if body.transferred_to:
+            call.transferred_to = body.transferred_to
+        if body.status in ("dialing", "ringing", "in_progress"):
+            advance(call, body.status, now)
+        else:
+            if body.status == "completed" and call.answered_at is None:
+                call.answered_at = now  # answered without an explicit in_progress event
+            finish_call(
+                db,
+                call,
+                status=body.status,
+                end_reason=body.end_reason or body.status,
+                hangup_by=body.hangup_by,
+                now=now,
+                duration=body.duration,
+            )
+        db.commit()
+        return {"ok": True, "status": call.status}
+
+
+@router.put("/calls/{call_id}/recording")
+async def upload_recording(call_id: uuid.UUID, request: Request) -> dict:
+    limit = app_settings().max_recording_mb * 1024 * 1024
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > limit:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "too_large")
+    if not recordings.is_wav(bytes(data)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "not_wav")
+    db, org, call = _call_session(call_id)
+    with db:
+        if not get_settings(db).recording_enabled:
+            return {"ok": False, "reason": "recording_disabled"}
+        rel, size = recordings.save(org.id, call.id, bytes(data), call.created_at or _now())
+        call.recording_path, call.recording_bytes = rel, size
+        db.commit()
+        return {"ok": True, "bytes": size}
+
+
+class TransferIn(BaseModel):
+    member_id: uuid.UUID | None = None
+
+
+@router.post("/calls/{call_id}/transfer")
+def transfer(call_id: uuid.UUID, body: TransferIn) -> dict:
+    """The agent wants a human. Returns who to dial; the SIM Box bridges the call after the AI leaves."""
+    db, org, call = _call_session(call_id)
+    with db:
+        q = select(TeamMember).where(TeamMember.accepts_transfers.is_(True), TeamMember.phone != "")
+        if body.member_id:
+            q = q.where(TeamMember.id == body.member_id)
+        member = db.execute(q.order_by(TeamMember.created_at)).scalars().first()
+        if member is None:
+            return {"ok": False, "reason": "no_one_available"}
+        number = normalize_phone(member.phone) or member.phone
+        call.transferred_to = f"{member.name} {number}"[:200]
+        if call.contact_id:
+            db.add(
+                ContactEvent(
+                    contact_id=call.contact_id,
+                    kind="call_transfer",
+                    title=member.name,
+                    meta={"call_id": str(call.id), "by": "ai"},
+                )
+            )
+        db.commit()
+        return {"ok": True, "name": member.name, "number": number}
+
+
+@router.post("/calls/{call_id}/opt-out")
+def opt_out(call_id: uuid.UUID) -> dict:
+    """Customer said "don't call me" during the call: added to Do-Not-Call immediately."""
+    db, org, call = _call_session(call_id)
+    with db:
+        if not call.remote_number:
+            return {"ok": False}
+        apply_opt_out(db, call.remote_number, source="call", reason="customer asked during call", by="ai")
+        db.commit()
+        return {"ok": True}
+
+
+class InboundIn(BaseModel):
+    box: str = Field(default="main", max_length=64)
+    device: str = Field(max_length=64)
+    from_number: str = Field(default="", max_length=40)
+
+
+@router.post("/calls/inbound")
+def inbound(body: InboundIn) -> dict:
+    """A customer is calling one of our SIMs. Decide who answers and create the call + lead."""
+    with SessionLocal() as raw:
+        line = raw.execute(
+            select(SimLine).where(SimLine.box == body.box, SimLine.device == body.device)
+        ).scalar_one_or_none()
+        org_id = line.org_id if line else None
+    if org_id is None:
+        return {"action": "reject", "reason": "unknown_line"}
+    with scope_session(SessionLocal(), org_id) as db:
+        org = db.get(Org, org_id)
+        line = db.execute(
+            select(SimLine).where(SimLine.box == body.box, SimLine.device == body.device)
+        ).scalar_one()
+        if not line.enabled or line.direction == "outbound":
+            return {"action": "reject", "reason": "line_not_inbound"}
+        if get_settings(db).calls_paused:
+            return {"action": "reject", "reason": "stopped"}
+        phone = normalize_phone(body.from_number) if body.from_number else None
+        contact = (
+            db.execute(select(Contact).where(Contact.phone == phone)).scalar_one_or_none() if phone else None
+        )
+        if contact is None and phone:
+            first = db.execute(select(PipelineStage).order_by(PipelineStage.position)).scalars().first()
+            contact = Contact(phone=phone, source="inbound_call", stage_id=first.id if first else None)
+            db.add(contact)
+            db.flush()
+            db.add(
+                ContactEvent(contact_id=contact.id, kind="created", title="inbound_call", meta={"by": "ai"})
+            )
+        call = Call(
+            direction="in",
+            status="ringing",
+            contact_id=contact.id if contact else None,
+            line_id=line.id,
+            agent_id=line.inbound_agent_id,
+            remote_number=phone or body.from_number,
+            started_at=_now(),
+        )
+        db.add(call)
+        db.flush()
+        call.flags = agent_flags(db, org, company="", reason="")
+        ctx = build_context(db, org, call)
+        db.commit()
+        return {"action": "answer", "call_id": str(call.id), "context": ctx}
+
+
+class DeviceStatus(BaseModel):
+    device: str = Field(max_length=64)
+    status: Literal["online", "offline", "busy", "error", "unknown"] = "unknown"
+    signal: int | None = Field(default=None, ge=0, le=100)
+    volte: bool | None = None
+    operator: str | None = Field(default=None, max_length=64)
+    phone_number: str | None = Field(default=None, max_length=32)
+    error: str | None = Field(default=None, max_length=500)
+
+
+class Heartbeat(BaseModel):
+    box: str = Field(default="main", max_length=64)
+    devices: list[DeviceStatus] = Field(default_factory=list, max_length=64)
+
+
+@router.post("/lines/heartbeat")
+def lines_heartbeat(body: Heartbeat) -> dict:
+    """The SIM Box reports each modem's state every ~30 s (services/simbox/health_reporter.py)."""
+    now = _now()
+    updated, unknown = 0, []
+    for dev in body.devices:
+        with SessionLocal() as raw:
+            org_id = raw.execute(
+                select(SimLine.org_id).where(SimLine.box == body.box, SimLine.device == dev.device)
+            ).scalar_one_or_none()
+        if org_id is None:
+            unknown.append(dev.device)
+            continue
+        with scope_session(SessionLocal(), org_id) as db:
+            line = db.execute(
+                select(SimLine).where(SimLine.box == body.box, SimLine.device == dev.device)
+            ).scalar_one()
+            # "busy" is a modem state; our own call table decides line occupancy.
+            line.status = "online" if dev.status == "busy" else dev.status
+            line.signal, line.volte, line.last_seen_at = dev.signal, dev.volte, now
+            line.last_error = dev.error
+            if dev.operator:
+                line.operator = dev.operator
+            if dev.phone_number and not line.phone_number:
+                line.phone_number = dev.phone_number
+            db.commit()
+            updated += 1
+    return {"updated": updated, "unknown": unknown}

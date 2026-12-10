@@ -8,7 +8,8 @@ import type { NextRequest } from "next/server";
 export const dynamic = "force-dynamic";
 
 const API = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
-const FORWARD_REQ = ["content-type", "cookie", "accept", "accept-language", "user-agent"];
+// range/if-range: lets the browser seek inside call recordings (206 Partial Content).
+const FORWARD_REQ = ["content-type", "cookie", "accept", "accept-language", "user-agent", "range", "if-range"];
 const DROP_RES = new Set(["content-encoding", "content-length", "transfer-encoding", "connection"]);
 
 async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
@@ -44,6 +45,10 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
     res.headers.forEach((v, k) => {
       if (!DROP_RES.has(k) && k !== "set-cookie") out.set(k, v);
     });
+    // fetch() decompresses bodies, so a length is only trustworthy for uncompressed responses
+    // (e.g. audio): keep it there, the player needs it to seek.
+    const len = res.headers.get("content-length");
+    if (len && !res.headers.get("content-encoding")) out.set("content-length", len);
     for (const c of res.headers.getSetCookie()) out.append("set-cookie", c);
     return new Response(res.body, { status: res.status, headers: out });
   } catch {

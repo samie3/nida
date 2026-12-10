@@ -30,8 +30,8 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "leads", href: "/leads", icon: Users },
       { key: "import", href: "/import", icon: Upload },
-      { key: "campaigns", href: "/campaigns", icon: Megaphone, phase: "2" },
-      { key: "calls", href: "/calls", icon: PhoneCall, phase: "2" },
+      { key: "campaigns", href: "/campaigns", icon: Megaphone },
+      { key: "calls", href: "/calls", icon: PhoneCall },
       { key: "inbox", href: "/inbox", icon: Inbox, phase: "3" },
       { key: "calendar", href: "/calendar", icon: CalendarDays, phase: "3" },
     ],
@@ -48,7 +48,7 @@ export const NAV: NavGroup[] = [
     key: "setup",
     items: [
       { key: "workspace", href: "/workspace", icon: Building2 },
-      { key: "phones", href: "/phones", icon: Smartphone, phase: "2" },
+      { key: "phones", href: "/phones", icon: Smartphone },
       { key: "integrations", href: "/integrations", icon: KeyRound },
       { key: "settings", href: "/settings", icon: Settings },
     ],

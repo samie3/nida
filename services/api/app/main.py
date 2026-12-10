@@ -59,12 +59,17 @@ def _feature_routers():
     from app.routers import (
         agents,
         auth,
+        calls,
+        campaigns,
+        compliance,
         crm,
         dashboard,
         imports,
         integrations,
         internal,
+        internal_calls,
         knowledge,
+        lines,
         platform,
         settings,
         users,
@@ -87,6 +92,8 @@ def _feature_routers():
         voice,
         internal,
     ]
+    # Phase 2: phone lines, campaigns, calls, call rules, and service-to-service endpoints.
+    modules += [lines, campaigns, calls, compliance, internal_calls]
     return [m.router for m in modules]
 
 

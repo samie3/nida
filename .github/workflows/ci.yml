@@ -45,11 +45,11 @@ jobs:
       - run: pytest
 
   workers:
-    name: jobs + voice-worker (ruff + pytest)
+    name: jobs + voice-worker + simbox reporter (ruff + pytest)
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [jobs, voice-worker]
+        service: [jobs, voice-worker, simbox]
     defaults:
       run:
         working-directory: services/${{ matrix.service }}
@@ -60,6 +60,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
+      - run: ruff format --check .
       - run: pytest
 
   web:

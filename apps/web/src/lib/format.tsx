@@ -8,6 +8,7 @@ export function useFormat() {
   return React.useMemo(() => {
     const tag = locale === "ar" ? "ar-SA" : "en-GB";
     const num = new Intl.NumberFormat(tag);
+    const pct = new Intl.NumberFormat(tag, { style: "percent", maximumFractionDigits: 0 });
     const sar = new Intl.NumberFormat(tag, { style: "currency", currency: "SAR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
     const date = new Intl.DateTimeFormat(tag, {
       dateStyle: "medium",
@@ -27,6 +28,7 @@ export function useFormat() {
     const rel = new Intl.RelativeTimeFormat(tag, { numeric: "auto" });
     return {
       number: (n: number) => num.format(n),
+      percent: (ratio: number) => pct.format(ratio),
       sar: (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : sar.format(Number(v))),
       date: (iso: string) => date.format(new Date(iso)),
       dateTime: (iso: string) => dateTime.format(new Date(iso)),

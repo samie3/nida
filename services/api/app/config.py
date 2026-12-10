@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     # Where the *browser* reaches the voice worker for "Talk to it" (WebSocket).
     voice_worker_public_url: str = "ws://localhost:8100"
     voice_ticket_seconds: int = 120
+    # Phase 2: calls. The jobs worker, voice-worker and SIM Box reporter also call /internal/* with
+    # the same shared `internal_api_token`.
+    voice_worker_url: str = "http://voice-worker:8100"
+    recordings_dir: str = "/data/recordings"
+    max_recording_mb: int = 200
+    # A call stuck in "dialing" longer than this is marked failed so its line is freed.
+    stale_dial_seconds: int = 120
+    max_call_minutes: int = 30
 
     # Key manager defaults (can be overridden per call).
     provider_timeout_seconds: float = 20.0

@@ -10,6 +10,7 @@ import {
   Mail,
   MessageSquareText,
   PhoneCall,
+  PhoneForwarded,
   Plus,
   ShieldCheck,
   ShieldOff,
@@ -21,6 +22,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import * as React from "react";
+import { ContactCalls } from "@/components/calls/contact-calls";
 import { type ContactDetail, type Stage, type Tag, stageTone } from "@/components/leads/types";
 import { useCan } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
@@ -47,12 +49,17 @@ const EVENT_ICON: Record<string, typeof CircleDot> = {
   consent_revoked: ShieldOff,
   stage_changed: CircleDot,
   dnc_added: Ban,
+  call: PhoneCall,
+  call_summary: Sparkles,
+  call_transfer: PhoneForwarded,
 };
 
 export default function ContactPage() {
   const { id } = useParams<{ id: string }>();
   const t = useTranslations("contact");
   const tc = useTranslations("common");
+  const te = useTranslations("contactEvents");
+  const tcs = useTranslations("calls");
   const f = useFormat();
   const locale = useLocale();
   const router = useRouter();
@@ -180,12 +187,19 @@ export default function ContactPage() {
                 </Button>
               </div>
             )}
-            <div className="rounded-xl border border-dashed border-border-strong p-3 text-xs text-muted">
-              <Sparkles className="me-1 inline size-3.5 text-accent" /> {t("timelineSoon")}
-            </div>
             <ol className="relative flex flex-col gap-4 before:absolute before:inset-y-2 before:start-[15px] before:w-px before:bg-border">
               {c.events.map((ev) => {
                 const Icon = EVENT_ICON[ev.kind] ?? CircleDot;
+                const callId = typeof ev.meta.call_id === "string" ? ev.meta.call_id : null;
+                const label = t.has(`events.${ev.kind}`) ? t(`events.${ev.kind}`) : te.has(ev.kind) ? te(ev.kind) : ev.kind;
+                // "call" events are titled "<direction>:<status>", call summaries by outcome.
+                const [dir, st] = ev.kind === "call" && ev.title?.includes(":") ? ev.title.split(":") : [null, null];
+                const title =
+                  ev.kind === "call" && dir && st
+                    ? `${tcs.has(`direction.${dir}`) ? tcs(`direction.${dir}`) : dir} · ${tcs.has(`status.${st}`) ? tcs(`status.${st}`) : st}`
+                    : ev.kind === "call_summary" && ev.title && tcs.has(`outcome.${ev.title}`)
+                      ? tcs(`outcome.${ev.title}`)
+                      : ev.title;
                 return (
                   <li key={ev.id} className="relative flex gap-3 animate-fade-in">
                     <div className="z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-solid text-muted">
@@ -193,8 +207,14 @@ export default function ContactPage() {
                     </div>
                     <div className="min-w-0 flex-1 pt-1">
                       <p className="text-sm">
-                        <span className="font-medium">{t.has(`events.${ev.kind}`) ? t(`events.${ev.kind}`) : ev.kind}</span>
-                        {ev.title && <span className="text-muted"> · {ev.title}</span>}
+                        {callId ? (
+                          <Link href={`/calls/${callId}`} className="font-medium hover:underline">
+                            {label}
+                          </Link>
+                        ) : (
+                          <span className="font-medium">{label}</span>
+                        )}
+                        {title && <span className="text-muted"> · {title}</span>}
                       </p>
                       {ev.body && <p className="mt-1 whitespace-pre-wrap rounded-xl bg-surface-muted p-3 text-sm">{ev.body}</p>}
                       <p className="mt-1 text-xs text-subtle" title={f.dateTime(ev.created_at)}>
@@ -210,6 +230,8 @@ export default function ContactPage() {
         </Card>
 
         <div className="flex flex-col gap-5">
+          <ContactCalls contactId={c.id} />
+
           {/* Memory */}
           <Card>
             <CardHeader>

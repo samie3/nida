@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.audit import audit
+from app.compliance.engine import cancel_pending_for_contact
 from app.crud import crud_router
 from app.deps import CanAdmin, CanEdit, CanView, TenantContext
 from app.models import (
@@ -534,6 +535,8 @@ def add_dnc(body: DncIn, ctx: TenantContext = CanEdit):
     contact = ctx.db.execute(select(Contact).where(Contact.phone == phone)).scalar_one_or_none()
     if contact:
         add_event(ctx, contact.id, "dnc_added", entry.reason)
+        # Honored immediately: queued campaign leads and callbacks for this person are cancelled.
+        cancel_pending_for_contact(ctx.db, contact.id, "dnc")
     audit(ctx.db, ctx, "dnc.added", "dnc", phone)
     ctx.db.commit()
     return entry
