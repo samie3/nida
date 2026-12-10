@@ -44,8 +44,10 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-nida}:${POSTGRES_PASSWORD:-nida}@db:5432/${POSTGRES_DB:-nida}
       REDIS_URL: redis://redis:6379/0
       UPLOAD_DIR: /data/uploads
+      RECORDINGS_DIR: /data/recordings
     volumes:
       - uploads:/data/uploads
+      - recordings:/data/recordings
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -76,10 +78,15 @@ services:
     <<: *restart
     build: ./services/voice-worker
     env_file: .env
+    environment:
+      API_INTERNAL_URL: http://api:8000
     depends_on:
       redis: { condition: service_healthy }
     ports:
       - "127.0.0.1:8100:8100"
+      # AudioSocket: the SIM Box sends call audio here. Local only by default; for a SIM Box on
+      # another machine set AUDIOSOCKET_BIND to this server's Tailscale IP (docs/SIMBOX_SETUP.md).
+      - "${AUDIOSOCKET_BIND:-127.0.0.1}:9092:9092"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]
       interval: 10s
@@ -96,7 +103,31 @@ services:
     ports:
       - "3000:3000"
 
+  # SIM Box (Asterisk + chan_quectel, GPL, separate service). Only starts with:
+  #   docker compose --profile simbox up -d --build
+  # Needs the EC25 modem plugged in (USB). See docs/SIMBOX_SETUP.md.
+  simbox:
+    <<: *restart
+    profiles: ["simbox"]
+    build: ./services/simbox
+    env_file: .env
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      NIDA_VOICE_HOST: voice-worker:9092
+      NIDA_VOICE_HTTP: http://voice-worker:8100
+    devices:
+      # EC25 = 4 serial ports. ttyUSB1 = voice, ttyUSB2 = AT commands. Add ttyUSB4.. for a 2nd modem.
+      - /dev/ttyUSB0:/dev/ttyUSB0
+      - /dev/ttyUSB1:/dev/ttyUSB1
+      - /dev/ttyUSB2:/dev/ttyUSB2
+      - /dev/ttyUSB3:/dev/ttyUSB3
+    ports:
+      - "127.0.0.1:8088:8088"   # ARI, local only
+    depends_on:
+      - voice-worker
+
 volumes:
+  recordings:
   pgdata:
   redisdata:
   uploads:

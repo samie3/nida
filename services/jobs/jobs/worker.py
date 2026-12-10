@@ -1,17 +1,52 @@
 """Background worker (arq on Redis).
 
-Phase 1 placeholder: it only proves the queue works (heartbeat + echo task).
-Phase 2 adds the campaign scheduler, follow-ups and callbacks here.
+Timed tasks:
+  * heartbeat            every minute: proves the worker is alive (dashboard light).
+  * dialer_tick          every DIALER_TICK_SECONDS (default 10 s): the API places due calls
+                         (callbacks first, then campaign leads) on free SIM lines.
+  * after_call_run       every AFTER_CALL_SECONDS (default 30 s): the API writes transcript, summary,
+                         callbacks, opt-outs and contact memory for finished calls.
+Both call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
+API (one place, one set of tests); the worker only keeps time. If the token is empty, phone calling
+is switched off and the timed tasks do nothing.
 Run:  arq jobs.worker.WorkerSettings
 """
 
+import logging
 import os
 from datetime import UTC, datetime
 
+import httpx
 from arq import cron
 from arq.connections import RedisSettings
 
+log = logging.getLogger("nida.jobs")
 HEARTBEAT_KEY = "nida:jobs:heartbeat"
+LAST_TICK_KEY = "nida:jobs:dialer:last"
+
+
+def _every(seconds: int) -> set[int]:
+    """Seconds-of-the-minute for an arq cron that runs every N seconds (N between 1 and 60)."""
+    seconds = max(1, min(60, int(seconds)))
+    return set(range(0, 60, seconds))
+
+
+def api_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        base_url=os.environ.get("API_INTERNAL_URL", "http://api:8000").rstrip("/"),
+        headers={"X-Internal-Token": os.environ.get("INTERNAL_API_TOKEN", "")},
+        timeout=float(os.environ.get("JOBS_API_TIMEOUT_SECONDS", "60")),
+        transport=transport,
+    )
+
+
+async def startup(ctx: dict) -> None:
+    ctx["http"] = api_client()
+
+
+async def shutdown(ctx: dict) -> None:
+    if ctx.get("http"):
+        await ctx["http"].aclose()
 
 
 async def heartbeat(ctx: dict) -> str:
@@ -26,9 +61,54 @@ async def echo(ctx: dict, payload: dict) -> dict:  # noqa: ARG001 - ctx is requi
     return {"ok": True, "payload": payload}
 
 
+async def _call_api(ctx: dict, path: str) -> dict:
+    if not os.environ.get("INTERNAL_API_TOKEN"):
+        return {"skipped": "internal_api_token_not_set"}
+    client: httpx.AsyncClient = ctx.get("http") or api_client()
+    try:
+        r = await client.post(path)
+    except httpx.HTTPError as exc:
+        log.warning("%s: api unreachable (%s)", path, type(exc).__name__)
+        return {"error": "api_unreachable"}
+    finally:
+        if "http" not in ctx:
+            await client.aclose()
+    if r.status_code >= 400:
+        log.warning("%s: api said %s", path, r.status_code)
+        return {"error": f"http_{r.status_code}"}
+    return r.json()
+
+
+async def dialer_tick(ctx: dict) -> dict:
+    res = await _call_api(ctx, "/internal/dialer/tick")
+    if "error" not in res and "skipped" not in res and ctx.get("redis") is not None:
+        await ctx["redis"].set(LAST_TICK_KEY, datetime.now(UTC).isoformat(), ex=600)
+    return res
+
+
+async def after_call_run(ctx: dict) -> dict:
+    return await _call_api(ctx, "/internal/after-call/run")
+
+
+DIALER_TICK_SECONDS = int(os.environ.get("DIALER_TICK_SECONDS", "10"))
+AFTER_CALL_SECONDS = int(os.environ.get("AFTER_CALL_SECONDS", "30"))
+
+
 class WorkerSettings:
-    functions = [echo, heartbeat]
-    cron_jobs = [cron(heartbeat, second={0}, run_at_startup=True)]
+    functions = [echo, heartbeat, dialer_tick, after_call_run]
+    on_startup = startup
+    on_shutdown = shutdown
+    cron_jobs = [
+        cron(heartbeat, second={0}, run_at_startup=True),
+        # unique=True (default): a slow tick is never run twice at the same time.
+        cron(dialer_tick, second=_every(DIALER_TICK_SECONDS), timeout=55, max_tries=1),
+        cron(
+            after_call_run,
+            second={(s + 5) % 60 for s in _every(AFTER_CALL_SECONDS)},
+            timeout=300,
+            max_tries=1,
+        ),
+    ]
     redis_settings = RedisSettings.from_dsn(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
     max_jobs = 10
     health_check_interval = 30

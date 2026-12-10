@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY . .
-RUN useradd --create-home nida && mkdir -p /data/uploads && chown -R nida /data
+RUN useradd --create-home nida && mkdir -p /data/uploads /data/recordings && chown -R nida /data
 USER nida
 EXPOSE 8000
 # Apply database migrations, then start the API.

@@ -24,3 +24,72 @@ def test_echo():
 def test_worker_registers_functions():
     names = {f.__name__ for f in WorkerSettings.functions}
     assert {"echo", "heartbeat"} <= names
+
+
+# ---------------- Phase 2: timed calls to the API ----------------
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+
+from jobs import worker  # noqa: E402
+
+
+def mock_api(seen: list, status: int = 200, body: dict | None = None):
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(status, json=body or {"orgs": 1, "placed": 2})
+
+    return httpx.MockTransport(handler)
+
+
+@pytest.fixture
+def token(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "tok")
+    monkeypatch.setenv("API_INTERNAL_URL", "http://api:8000")
+
+
+def test_dialer_tick_posts_with_token_and_records_last_tick(token):
+    seen, r = [], FakeRedis()
+    ctx = {"http": worker.api_client(mock_api(seen)), "redis": r}
+    res = asyncio.run(worker.dialer_tick(ctx))
+    assert res == {"orgs": 1, "placed": 2}
+    req = seen[0]
+    assert req.method == "POST" and str(req.url) == "http://api:8000/internal/dialer/tick"
+    assert req.headers["X-Internal-Token"] == "tok"
+    assert worker.LAST_TICK_KEY in r.data
+
+
+def test_after_call_run_posts(token):
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen, body={"processed": 3}))}
+    assert asyncio.run(worker.after_call_run(ctx)) == {"processed": 3}
+    assert seen[0].url.path == "/internal/after-call/run"
+
+
+def test_api_errors_never_crash_the_worker(token):
+    seen, r = [], FakeRedis()
+    ctx = {"http": worker.api_client(mock_api(seen, status=503)), "redis": r}
+    assert asyncio.run(worker.dialer_tick(ctx)) == {"error": "http_503"}
+    assert worker.LAST_TICK_KEY not in r.data
+
+    def boom(request):
+        raise httpx.ConnectError("down")
+
+    ctx = {"http": worker.api_client(httpx.MockTransport(boom))}
+    assert asyncio.run(worker.after_call_run(ctx)) == {"error": "api_unreachable"}
+
+
+def test_switched_off_without_token(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "")
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen))}
+    assert asyncio.run(worker.dialer_tick(ctx)) == {"skipped": "internal_api_token_not_set"}
+    assert seen == []
+
+
+def test_schedule():
+    assert worker._every(10) == {0, 10, 20, 30, 40, 50}
+    assert worker._every(0) == set(range(60))
+    assert worker._every(90) == {0}
+    names = {c.name for c in worker.WorkerSettings.cron_jobs}
+    assert any("dialer_tick" in n for n in names) and any("after_call_run" in n for n in names)
+    assert {f.__name__ for f in worker.WorkerSettings.functions} >= {"dialer_tick", "after_call_run"}
