@@ -188,3 +188,29 @@ def test_migration_marks_existing_companies_onboarded():
         assert row[0] is not None and row[1]["step"] == "done"
     finally:
         command.upgrade(cfg, "head")
+
+
+def test_admin_made_accounts_are_verified_and_cli_platform_org_skips_wizard(monkeypatch):
+    from app.cli import main
+    from tests.helpers import login
+
+    make_org("By admin", "adm2@x.sa")
+    assert login("adm2@x.sa").get("/auth/me").json()["account"]["email_verified"] is True
+    monkeypatch.setenv("NIDA_OWNER_PASSWORD", "platform pass 123")
+    assert main(["create-platform-owner", "--email", "boss@x.sa", "--org", "HQ"]) == 0
+    acc = login("boss@x.sa", "platform pass 123").get("/auth/me").json()["account"]
+    assert acc["needs_onboarding"] is False and acc["email_verified"] is True
+
+
+def test_two_payment_links_for_the_same_days_never_lose_paid_time():
+    c = signup_verified("two@x.sa", "Two")
+    a = c.post("/billing/checkout", json={"plan_code": "growth"}).json()["invoice_id"]
+    b = c.post("/billing/checkout", json={"plan_code": "growth"}).json()["invoice_id"]
+    assert c.post("/billing/fake-pay", json={"invoice_id": b}).json()["outcome"] == "paid"
+    statuses = {i["id"]: i["status"] for i in c.get("/billing/invoices").json()}
+    assert statuses[a] == "void" and statuses[b] == "paid"  # the other unpaid link is voided
+    end1 = datetime.fromisoformat(c.get("/billing/summary").json()["current_period_end"])
+    # The customer still pays the old link at the provider: they get another period, not nothing.
+    assert c.post("/billing/fake-pay", json={"invoice_id": a}).json()["outcome"] == "paid"
+    end2 = datetime.fromisoformat(c.get("/billing/summary").json()["current_period_end"])
+    assert 27 <= (end2 - end1).days <= 31

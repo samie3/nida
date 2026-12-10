@@ -5,6 +5,7 @@ import * as React from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Link, usePathname } from "@/i18n/navigation";
 import { api, ApiError, ROLE_RANK, type Me } from "@/lib/api";
+import { useFormat } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Tone = "accent" | "warning" | "danger";
@@ -69,6 +70,7 @@ export function AccountBanners({ me }: { me: Me }) {
   const t = useTranslations("banners");
   const tc = useTranslations("common");
   const pathname = usePathname();
+  const fmt = useFormat();
   const acc = me.account;
   const isAdmin = ROLE_RANK[me.user.role] >= ROLE_RANK.admin;
   const [sent, setSent] = React.useState<"idle" | "busy" | "sent" | "limited">("idle");
@@ -127,7 +129,7 @@ export function AccountBanners({ me }: { me: Me }) {
   else if (acc.subscription_status === "trialing" && acc.trial_days_left !== null && acc.trial_days_left <= 7 && !trialHidden)
     banners.push(
       <Banner key="trial" tone="warning" icon={Clock} action={planLink} onDismiss={hideTrial} dismissLabel={tc("close")}>
-        {t("trial", { days: acc.trial_days_left })}
+        {t("trial", { days: fmt.number(acc.trial_days_left) })}
       </Banner>,
     );
   if (acc.needs_onboarding && isAdmin && !onbHidden && !pathname.startsWith("/onboarding"))

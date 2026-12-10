@@ -111,7 +111,7 @@ export default function OnboardingPage() {
 
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-5 pb-16 pt-4">
         <div className="flex flex-col gap-4 animate-slide-up">
-          <p className="text-sm font-medium text-accent">{t("step", { n: step })}</p>
+          <p className="text-sm font-medium text-accent">{t("step", { n: fmt.number(step) })}</p>
           <div className="flex gap-2" aria-hidden>
             {[1, 2, 3].map((i) => (
               <span key={i} className={cn("h-1.5 flex-1 rounded-full transition-colors duration-500", i <= step ? "bg-accent" : "bg-surface-muted")} />
@@ -205,6 +205,7 @@ export default function OnboardingPage() {
                   <Package className="size-4 text-accent" aria-hidden />
                   {t("services")}
                 </h2>
+                {state.services.length === 0 && <p className="text-sm text-muted">{t("emptyList")}</p>}
                 <ul className="flex flex-col divide-y divide-border">
                   {state.services.map((s) => (
                     <li key={s.id} className="flex items-center justify-between gap-3 py-3 text-sm">
@@ -222,6 +223,7 @@ export default function OnboardingPage() {
                   <ListChecks className="size-4 text-accent" aria-hidden />
                   {t("instructions")}
                 </h2>
+                {state.instructions.length === 0 && <p className="text-sm text-muted">{t("emptyList")}</p>}
                 <ul className="flex flex-col gap-2.5">
                   {state.instructions.map((i) => (
                     <li key={i.id} className="flex items-start gap-3 text-sm">

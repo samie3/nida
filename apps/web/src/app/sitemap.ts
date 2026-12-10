@@ -11,7 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...SITE_SECTORS.map((s) => ({ path: `/sectors/${sectorSlug(s)}`, priority: 0.7, freq: "monthly" as const })),
     { path: "/signup", priority: 0.6, freq: "monthly" },
   ];
-  const now = new Date();
+  const now = new Date().toISOString();
   return paths.flatMap(({ path, priority, freq }) =>
     routing.locales.map((locale) => ({
       url: siteUrl(`/${locale}${path}`),

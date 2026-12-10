@@ -55,13 +55,14 @@ const STEPS: { n: string; icon: LucideIcon }[] = [
 ];
 
 const FEATURES: { key: string; icon: LucideIcon; wide?: boolean }[] = [
+  // Bento: three rows of four columns on desktop (wide cards take two).
   { key: "calls", icon: Headphones, wide: true },
   { key: "crm", icon: Database },
   { key: "channels", icon: MessageCircle },
   { key: "followups", icon: CalendarClock },
   { key: "prayer", icon: MoonStar },
-  { key: "live", icon: Ear },
-  { key: "memory", icon: Brain },
+  { key: "live", icon: Ear, wide: true },
+  { key: "memory", icon: Brain, wide: true },
   { key: "reports", icon: BarChart3, wide: true },
 ];
 
@@ -174,7 +175,7 @@ export default async function LandingPage({ params }: Props) {
       {/* Sectors */}
       <Section id="sectors">
         <SectionHead eyebrow={t("sectors.eyebrow")} title={t("sectors.title")} subtitle={t("sectors.subtitle")} />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {SITE_SECTORS.map((s) => {
             const Icon = SECTOR_ICONS[s];
             return (
@@ -197,6 +198,17 @@ export default async function LandingPage({ params }: Props) {
               </Link>
             );
           })}
+          <Link
+            href={{ pathname: "/signup", query: { sector: "general" } }}
+            className="reveal group flex flex-col gap-3 rounded-[1.5rem] border border-dashed border-border-strong p-6 transition hover:border-accent hover:bg-accent-soft"
+          >
+            <h3 className="text-lg font-semibold">{t("sectors.otherTitle")}</h3>
+            <p className="flex-1 text-pretty leading-relaxed text-muted">{t("sectors.otherBody")}</p>
+            <span className="inline-flex items-center gap-1 text-sm font-medium text-accent">
+              {t("sectors.otherCta")}
+              <Arrow className="size-4" />
+            </span>
+          </Link>
         </div>
       </Section>
 

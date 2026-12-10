@@ -88,7 +88,8 @@
       "ecommerce": "E-commerce",
       "restaurant": "Restaurant",
       "general": "General B2B"
-    }
+    },
+    "emptyList": "Nothing yet. Add items in Business Workspace any time."
   },
   "banners": {
     "verify": "Confirm {email} to unlock payments and secure your account.",

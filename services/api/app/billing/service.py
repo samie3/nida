@@ -202,6 +202,7 @@ def _mark_paid(db: Session, inv: Invoice) -> None:
     if sub is None:
         sub = Subscription(org_id=inv.org_id, plan_id=inv.plan_id, limit_overrides={})
         db.add(sub)
+    paid_until = sub.current_period_end if effective_status(sub, now) == SubStatus.active.value else None
     sub.plan_id = inv.plan_id or sub.plan_id
     sub.interval = inv.interval
     sub.status = SubStatus.active.value
@@ -209,11 +210,28 @@ def _mark_paid(db: Session, inv: Invoice) -> None:
     sub.cancel_at_period_end = False
     sub.provider = inv.provider
     start = inv.period_start or now
-    if sub.current_period_end and sub.current_period_end > now and start >= sub.current_period_end:
-        sub.current_period_end = inv.period_end  # prepaid next period: extend
+    if paid_until and paid_until > now:
+        # A paid period is running. A prepaid next period extends it; a payment for a period that is
+        # already paid (an older payment link) also extends it, so paid days are never lost.
+        sub.current_period_end = (
+            inv.period_end
+            if start >= paid_until and inv.period_end
+            else add_interval(paid_until, inv.interval)
+        )
     else:
         sub.current_period_start = start
         sub.current_period_end = inv.period_end or add_interval(start, inv.interval)
+    # One invoice per period: other unpaid invoices for days that are now paid are voided.
+    for other in db.execute(
+        select(Invoice).where(
+            Invoice.org_id == inv.org_id,
+            Invoice.id != inv.id,
+            Invoice.status == InvoiceStatus.open.value,
+            Invoice.period_start < sub.current_period_end,
+        )
+    ).scalars():
+        other.status = InvoiceStatus.void.value
+        other.failure_reason = "superseded"
 
 
 def sweep(db: Session) -> dict[str, int]:

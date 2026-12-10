@@ -111,6 +111,7 @@ def signup(body: SignupIn, request: Request, response: Response) -> MeOut:
                 full_name=clean(body.full_name) or "",
                 role=Role.owner,
                 platform_owner=False,
+                email_verified=False,
             )
             user.locale = body.locale
             user.last_login_at = datetime.now(UTC)

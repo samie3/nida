@@ -77,7 +77,10 @@
       "useCases": "What it does for you",
       "sample": "A sample call",
       "startWith": "Start with the {sector} template",
-      "others": "Other sectors"
+      "others": "Other sectors",
+      "otherTitle": "Don't see your sector?",
+      "otherBody": "Start with the general template and teach the assistant your services and FAQs in minutes.",
+      "otherCta": "Start with General"
     },
     "sector": {
       "clinic": {

@@ -595,6 +595,21 @@ account = {
     },
 }
 
+# --- Phase 5 finishing touches ----------------------------------------------------------------------
+site["sectors"].update(
+    otherTitle=("قطاعك غير موجود؟", "Don't see your sector?"),
+    otherBody=(
+        "ابدأ بالقالب العام وعلّم المساعد خدماتك وأسئلتك بنفسك خلال دقائق.",
+        "Start with the general template and teach the assistant your services and FAQs in minutes.",
+    ),
+    otherCta=("ابدأ بالقالب العام", "Start with General"),
+)
+
+account["onboarding"]["emptyList"] = (
+    "لا شيء بعد. أضفها من مساحة العمل متى شئت.",
+    "Nothing yet. Add items in Business Workspace any time.",
+)
+
 
 def split(node, idx):
     if isinstance(node, tuple):

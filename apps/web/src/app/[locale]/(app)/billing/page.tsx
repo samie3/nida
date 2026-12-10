@@ -190,7 +190,7 @@ function BillingInner() {
               <>
                 <p className="text-sm text-muted">
                   {s.status === "trialing" && s.trial_ends_at
-                    ? `${t("trialLeft", { days: s.trial_days_left ?? 0 })} · ${t("trialEnds", { date: fmt.date(s.trial_ends_at) })}`
+                    ? `${t("trialLeft", { days: fmt.number(s.trial_days_left ?? 0) })} · ${t("trialEnds", { date: fmt.date(s.trial_ends_at) })}`
                     : s.current_period_end
                       ? s.cancel_at_period_end
                         ? t("endsOn", { date: fmt.date(s.current_period_end) })
@@ -358,6 +358,11 @@ function BillingInner() {
           </div>
           {sandbox && "total" in sandbox && typeof sandbox.total === "number" && (
             <p className="text-3xl font-semibold tabular">{money(sandbox.total)}</p>
+          )}
+          {sandbox && "description" in sandbox && (
+            <p className="text-sm text-muted" dir="ltr">
+              {sandbox.number} · {sandbox.description}
+            </p>
           )}
         </div>
       </Sheet>

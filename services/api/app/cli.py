@@ -12,6 +12,7 @@ import argparse
 import getpass
 import os
 import sys
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 
@@ -34,6 +35,9 @@ def create_platform_owner(email: str, org_name: str, name: str) -> int:
             print(f"{email} already existed; it is now a platform owner.")
             return 0
         org = create_org(db, name=org_name)
+        # The platform's own workspace is not a customer: no sector wizard.
+        org.onboarding = {"step": "done"}
+        org.onboarding_completed_at = datetime.now(UTC)
         create_user(
             db, org=org, email=email, password=password, full_name=name, role=Role.owner, platform_owner=True
         )

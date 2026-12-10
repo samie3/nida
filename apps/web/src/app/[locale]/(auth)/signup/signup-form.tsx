@@ -78,11 +78,11 @@ export function SignupForm() {
         </ul>
       </div>
       <Card className="w-full p-6 sm:p-8 animate-slide-up">
-        <div className="mb-6 flex flex-col items-center gap-3 text-center lg:items-start lg:text-start">
+        <div className="mb-6 flex flex-col items-center gap-3 text-center lg:hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icon.svg" alt="" className="size-12 rounded-2xl shadow-card" />
           <div className="flex flex-col gap-1">
-            <h2 className="text-2xl font-semibold tracking-tight lg:text-xl">{t("title")}</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">{t("title")}</h2>
             <p className="text-sm text-muted">{t("subtitle")}</p>
           </div>
         </div>
