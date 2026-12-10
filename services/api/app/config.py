@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     vat_percent: int = 15
     signup_plan: str = "trial"  # plan code every self-serve sign-up starts on
     invoice_prefix: str = "NIDA"
+    renewal_days_before: int = 7  # renewal invoice is created this many days before a paid period ends
     fake_webhook_secret: str = "fake-webhook-secret"  # noqa: S105 - dev/test only adapter
     moyasar_secret_key: str = ""
     moyasar_webhook_secret: str = ""

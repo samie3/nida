@@ -116,6 +116,22 @@ _T = {
             "Confirm email",
         ),
     },
+    "renewal": {
+        "ar": (
+            "فاتورة تجديد اشتراكك في {brand}",
+            "مرحبًا {name}،\n\nاشتراكك في باقة {plan} ينتهي في {date}. فاتورة الفترة القادمة جاهزة "
+            "بمبلغ {amount} ر.س شاملة الضريبة. ادفعها من الرابط:\n{link}\n\n"
+            "إذا لم تدفع قبل نهاية الفترة يتوقف الاتصال الآلي حتى يتم الدفع.",
+            "دفع الفاتورة",
+        ),
+        "en": (
+            "Your {brand} renewal invoice",
+            "Hi {name},\n\nYour {plan} plan ends on {date}. The invoice for the next period is ready: "
+            "{amount} SAR including VAT. Pay it here:\n{link}\n\n"
+            "If it isn't paid before the period ends, AI calling pauses until it is.",
+            "Pay invoice",
+        ),
+    },
 }
 
 

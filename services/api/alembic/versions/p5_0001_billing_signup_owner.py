@@ -198,6 +198,11 @@ def upgrade() -> None:
     op.add_column("users", sa.Column("email_verified_at", sa.DateTime(timezone=True), nullable=True))
     # Accounts that existed before self-serve sign-up were created by an admin: treat them as verified.
     op.execute("UPDATE users SET email_verified_at = created_at")
+    # Companies that existed before the onboarding wizard are already set up: never show them the wizard.
+    op.execute(
+        "UPDATE orgs SET onboarding_completed_at = created_at, "
+        'onboarding = \'{"step": "done"}\' WHERE onboarding_completed_at IS NULL'
+    )
     # ### end Alembic commands ###
 
 

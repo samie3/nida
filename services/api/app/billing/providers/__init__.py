@@ -28,7 +28,11 @@ _overrides: dict[str, PaymentProvider] = {}
 
 
 def get_provider(name: str | None = None) -> PaymentProvider:
-    name = name or get_settings().billing_provider
+    settings = get_settings()
+    name = name or settings.billing_provider
+    if name == "fake" and settings.is_production:
+        # The fake adapter lets anyone "pay" without money. It must never run in production.
+        raise ProviderNotConfigured("the fake payment provider is refused in production")
     if name in _overrides:
         return _overrides[name]
     if name not in PROVIDERS:

@@ -15,11 +15,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import Invoice, InvoiceStatus, Org, PaymentEvent, Plan, Subscription, SubStatus, User
+from app.mailer import Mail, render, send_safely
+from app.models import (
+    Invoice,
+    InvoiceStatus,
+    Org,
+    PaymentEvent,
+    Plan,
+    Role,
+    Subscription,
+    SubStatus,
+    User,
+)
 
 from .limits import effective_status
 from .plans import get_plan
-from .providers import CheckoutRequest, WebhookEvent, get_provider
+from .providers import CheckoutRequest, ProviderError, WebhookEvent, get_provider
 
 
 class BillingError(Exception):
@@ -215,3 +226,122 @@ def sweep(db: Session) -> dict[str, int]:
             changed[status] += 1
     db.flush()
     return changed
+
+
+def _org_owner(db: Session, org_id) -> User | None:
+    return (
+        db.execute(
+            select(User)
+            .where(User.org_id == org_id, User.role == Role.owner.value, User.is_active.is_(True))
+            .order_by(User.created_at)
+        )
+        .scalars()
+        .first()
+    )
+
+
+def create_renewal_invoices(db: Session, now: datetime | None = None, days_before: int | None = None) -> dict:
+    """Open ONE invoice for the next period of every paid subscription that ends soon, and email the
+    owner the hosted payment link. Run daily (``python -m app.cli billing-renew``); safe to run often.
+
+    Skipped: trials, canceled-at-period-end, ended periods (they are past_due; the owner pays from the
+    billing screen), "contact sales" / zero-price plans, and periods that already have an open or paid
+    invoice (that also covers an owner who paid ahead from the billing screen). A failed invoice does not
+    block a new one, so the next run sends a fresh link. Must run on an UNSCOPED session.
+    """
+    s = get_settings()
+    now = now or now_utc()
+    horizon = now + timedelta(days=s.renewal_days_before if days_before is None else days_before)
+    counts = {"created": 0, "skipped": 0, "failed": 0}
+    subs = db.execute(
+        select(Subscription).where(
+            Subscription.status == SubStatus.active.value,
+            Subscription.cancel_at_period_end.is_(False),
+            Subscription.current_period_end.is_not(None),
+            Subscription.current_period_end > now,
+            Subscription.current_period_end <= horizon,
+        )
+    ).scalars()
+    provider = None
+    for sub in list(subs):
+        end = sub.current_period_end
+        already = db.execute(
+            select(Invoice.id).where(
+                Invoice.org_id == sub.org_id,
+                Invoice.status.in_([InvoiceStatus.open.value, InvoiceStatus.paid.value]),
+                Invoice.period_start >= end - timedelta(minutes=1),
+            )
+        ).first()
+        plan = db.get(Plan, sub.plan_id)
+        price = price_for(plan, sub.interval) if plan else None
+        org = db.get(Org, sub.org_id)
+        owner = _org_owner(db, sub.org_id)
+        if (
+            already
+            or plan is None
+            or not plan.is_active
+            or not price
+            or price <= 0
+            or org is None
+            or owner is None
+        ):
+            counts["skipped"] += 1
+            continue
+        provider = provider or get_provider()
+        vat = vat_for(price)
+        nested = db.begin_nested()
+        try:
+            inv = Invoice(
+                org_id=org.id,
+                number=_invoice_number(),
+                plan_id=plan.id,
+                interval=sub.interval,
+                status=InvoiceStatus.open.value,
+                currency=plan.currency or s.billing_currency,
+                subtotal=price,
+                vat=vat,
+                total=price + vat,
+                description=f"{s.brand_name} {plan.name_en} ({sub.interval}, renewal)",
+                provider=provider.name,
+                period_start=end,
+                period_end=add_interval(end, sub.interval),
+            )
+            db.add(inv)
+            db.flush()
+            locale = "ar" if (owner.locale or org.locale) == "ar" else "en"
+            base = s.app_url.rstrip("/")
+            result = provider.create_checkout(
+                CheckoutRequest(
+                    invoice_id=str(inv.id),
+                    invoice_number=inv.number,
+                    amount=inv.total,
+                    currency=inv.currency,
+                    description=inv.description,
+                    customer_email=owner.email,
+                    customer_name=owner.full_name or org.name,
+                    success_url=f"{base}/{locale}/billing?checkout=success&invoice={inv.id}",
+                    cancel_url=f"{base}/{locale}/billing?checkout=cancel&invoice={inv.id}",
+                    webhook_url=f"{base}/api/billing/webhooks/{provider.name}",
+                )
+            )
+            inv.provider_ref = result.provider_ref
+            inv.checkout_url = result.url
+            db.flush()
+            nested.commit()
+        except ProviderError:
+            nested.rollback()
+            counts["failed"] += 1
+            continue
+        subject, text, html = render(
+            "renewal",
+            locale,
+            result.url,
+            name=owner.full_name or owner.email,
+            plan=plan.name_ar if locale == "ar" else plan.name_en,
+            date=f"{end:%Y-%m-%d}",
+            amount=f"{inv.total / 100:,.2f}",
+        )
+        send_safely(Mail(to=owner.email, subject=subject, text=text, html=html, meta={"kind": "renewal"}))
+        counts["created"] += 1
+    db.flush()
+    return counts
