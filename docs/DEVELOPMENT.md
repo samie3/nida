@@ -5,7 +5,7 @@
 apps/web               Next.js 16 (App Router) + TypeScript + Tailwind 4 + next-intl (ar default, en) — dashboard
 services/api           FastAPI + SQLAlchemy 2 + Alembic — auth, tenancy, CRM, workspace, import, key_manager
 services/jobs          arq worker on Redis (placeholder: heartbeat + echo task)
-services/voice-worker  FastAPI health + provider adapter interfaces (Pipecat arrives in step 1.5)
+services/voice-worker  FastAPI + Pipecat 1.18: "Talk to it" WebSocket, conversation engine, provider adapters
 docker-compose.yml     db (Postgres 16 + pgvector), redis, api, jobs, voice-worker, web
 ```
 
@@ -54,3 +54,18 @@ enabled keys by priority, skipping keys in cooldown. 429 / 5xx / timeout / rejec
 "bad request" stops immediately. Every attempt is logged in `usage_costs`. `arun` is the async twin with a timeout.
 Adapters (`adapters.py`) declare capabilities and a cheap read-only "test key" call. MiniMax and SILMA are
 registered but marked `stub` (no public test endpoint yet).
+
+## Voice worker (services/voice-worker)
+- Run locally: `cd services/voice-worker && pip install -r requirements-dev.txt && INTERNAL_API_TOKEN=… API_INTERNAL_URL=http://localhost:8000 CORS_ORIGINS=http://localhost:3000 uvicorn voice_worker.main:app --port 8100 --no-access-log`.
+  The API needs the same `INTERNAL_API_TOKEN` and `VOICE_WORKER_PUBLIC_URL=ws://localhost:8100`.
+- Tests (`pytest`, no network, no audio device):
+  - `tests/test_engine.py` – wait-for-caller, greet-anyway, barge-in, goodbye not interruptible, silence → re-prompt → goodbye → hang-up,
+    live voice unavailable → pipeline, live voice drops mid-call → pipeline, primary TTS fails → next provider, LLM key rotation on 429,
+    everything down → apology + polite end, `[END_CALL]` ends the call.
+  - `tests/test_talk_ws.py` – `/ws/talk` origin check, missing/bad/reused ticket, not-configured, browser wire format, key leasing + reporting through the API, timeouts rotate.
+  - `tests/test_pipecat_session.py` – a full browser session through the real Pipecat pipeline (WebSocket transport + Silero VAD) with fake providers.
+- Fakes live in `tests/fakes.py` (`FakeProviders`, `FakeRealtime`, `FakeIO`, `MemoryKeySource`).
+- Browser wire format: binary = PCM16 mono (16 kHz up, 24 kHz down); text = JSON. Client → `{"type":"text","text":…}`, `{"type":"hangup"}`.
+  Server → `ready`, `state`, `transcript`, `mode`, `fallback`, `filler`, `sound`, `knowledge`, `interrupt`/`interrupted`, `error`, `ended`.
+  WebSocket close codes: 4401 bad/used ticket, 4403 origin not allowed, 4502 API unreachable, 4503 not configured.
+- Web: `apps/web/src/lib/voice-session.ts` (mic + playback), `src/lib/pcm.ts` (pure, tested in `tests/pcm.test.ts`).

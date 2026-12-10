@@ -30,6 +30,9 @@ git clone https://github.com/samie3/nida.git C:\nida
    - `SECRET_KEY=` → any 40+ random characters (letters and numbers).
    - `ENCRYPTION_KEY=` → any 40+ random characters (different from the one above).
    Keep a private copy of `ENCRYPTION_KEY`: if it changes later, saved provider keys must be entered again.
+5. To use **"Talk to it"** (talk to your AI agent with your microphone), also set:
+   - `INTERNAL_API_TOKEN=` → another 40+ random characters (different from both above).
+   Leave `VOICE_WORKER_PUBLIC_URL=ws://localhost:8100` as it is when you use Nida on this PC.
 
 ## 4. Start Nida (one command)
 1. Open **PowerShell** (Start menu → type `PowerShell`).

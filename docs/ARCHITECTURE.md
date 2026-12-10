@@ -47,3 +47,23 @@ orgs, users, roles, sectors, business_profile, products_services, instructions, 
 - Provider failure never means dead air: fallback, then a polite recorded message + callback scheduled.
 - Nightly backups (DB + recordings) to Google Drive/S3; restore tested monthly.
 - Staging and production environments; database migrations reviewed.
+
+
+## Voice worker and "Talk to it" (step 1.5)
+```
+Browser (Agent Studio)                      web (Next.js)            api (FastAPI)                voice-worker (FastAPI + Pipecat)
+  POST /api/agents/{id}/talk  ───────────►  proxy  ───────────────►  signs a 120 s ticket
+  WebSocket ws://…:8100/ws/talk?ticket=… ─────────────────────────────────────────────────────►  Origin check, single-use ticket
+                                                                     /internal/voice/resolve ◄──  compiled agent (prompt, voice, behaviour)
+                                                                     /internal/keys/lease    ◄──  one key per provider call
+                                                                     /internal/keys/report   ◄──  outcome → rotation, health, usage
+                                                                     /internal/knowledge/search ◄─ knowledge for each question
+  mic 16 kHz PCM16 ─────────────────────────────────────────────────────────────────────────►  Silero VAD → ConversationEngine
+  ◄──────────────── 24 kHz PCM16 + JSON events (state, transcript, mode, fallback, interrupt, ended)
+```
+- `voice_worker/engine/turns.py` – pure turn-taking state machine (wait-for-caller, barge-in, fillers, silence, polite close).
+- `voice_worker/engine/conversation.py` – one call: realtime mode (Gemini Live / OpenAI Realtime) or pipeline mode (STT → LLM → TTS, sentence by sentence), switching to the pipeline mid-call if live voice drops.
+- `voice_worker/keys.py` – `KeyedCaller`: every provider call leases a key from the API and reports back; retryable errors (429/5xx/timeout/bad key) move to the next key, then the next provider.
+- `voice_worker/pipecat_app.py` – Pipecat glue only (transport, VAD, pacing, interruption frames).
+- `/internal/*` endpoints require `INTERNAL_API_TOKEN` and are blocked by the web proxy; the API port is bound to 127.0.0.1.
+- Phase 2 reuses the same engine for phone calls (Asterisk AudioSocket → voice-worker).

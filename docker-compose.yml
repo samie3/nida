@@ -76,9 +76,14 @@ services:
     <<: *restart
     build: ./services/voice-worker
     env_file: .env
+    environment:
+      # The worker reaches the API over the internal Docker network (never through the web app).
+      API_INTERNAL_URL: http://api:8000
     depends_on:
       redis: { condition: service_healthy }
+      api: { condition: service_healthy }
     ports:
+      # The browser opens the "Talk to it" WebSocket here (VOICE_WORKER_PUBLIC_URL in .env).
       - "127.0.0.1:8100:8100"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]

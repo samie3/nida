@@ -17,6 +17,10 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   if (path.some((p) => p === ".." || p.includes("/") || p.includes("\\"))) {
     return Response.json({ detail: "bad_path" }, { status: 400 });
   }
+  // Worker-only endpoints (they hand out provider keys) are never reachable from a browser.
+  if (path[0]?.toLowerCase() === "internal") {
+    return Response.json({ detail: "not_found" }, { status: 404 });
+  }
   const target = `${API}/${path.map(encodeURIComponent).join("/")}${req.nextUrl.search}`;
 
   const headers = new Headers();

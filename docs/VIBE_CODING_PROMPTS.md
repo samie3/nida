@@ -2,7 +2,7 @@
 
 How to use: open the repo in **Claude Code** or **Cursor**. Paste one prompt. Wait until it says done and tests pass. Test it yourself as described. Then go to the next prompt. If something breaks, paste: _"Something is broken: [what you saw]. Read AGENTS.md and HANDOVER.md, find the cause, fix it with a test, and explain simply."_
 
-> **Status (2026-12-09):** Prompts 1–4 are **done** (Phase 1, steps 1.1–1.4 are on `main`). Start with **Prompt 5**.
+> **Status (2026-12-10):** Prompts 1–5 are **done** (Phase 1, steps 1.1–1.5 are on `main`). Phase 1 is complete; continue with the Phase 2 prompts.
 > Before Prompt 5, run Nida once on your PC with `docs/RUN_ON_WINDOWS.md` and check http://localhost:3000/ar/health is all green.
 
 ---
@@ -18,7 +18,7 @@ How to use: open the repo in **Claude Code** or **Cursor**. Paste one prompt. Wa
 **Prompt 4 (Step 1.4) — done**
 > Continue with Phase 1 Step 1.4: Integrations & Keys screen and our own small key_manager (no LiteLLM): many encrypted keys per provider, automatic rotation on 429/5xx/timeout, provider fallback order, health lights, usage/cost meter. Adapters for Gemini, Groq, OpenRouter, OpenAI, ElevenLabs, Cartesia, SILMA, Fish, MiniMax, Azure. Tests with fake providers. Update HANDOVER.md.
 
-**Prompt 5 (Step 1.5)**
+**Prompt 5 (Step 1.5) — done**
 > Read AGENTS.md, HANDOVER.md and docs/DEVELOPMENT.md. Continue with Phase 1 Step 1.5: Agent Studio and Voice Studio, plus a "Talk to it" browser test using Pipecat in services/voice-worker (Gemini Live primary, pipeline fallback). All provider calls must go through the existing key_manager (services/api/app/key_manager) so keys rotate and fall back. Use the Business Workspace data (profile, services, instructions, knowledge) in the agent prompt, and add embeddings + search for knowledge_chunks. Behaviors: wait for caller to speak first, barge-in, natural fillers, polite close, dialect mirror switch (feature flag `dialect_mirror`, default OFF), AI disclosure (flag `ai_disclosure`, default ON). Voice preview, voice cloning upload, MP3 background/hold sounds. Keep the same UI quality (Arabic RTL, empty states, skeletons). Tests. Update HANDOVER.md.
 
 _Prompts for Phase 2+ will be added to this file as we go._
