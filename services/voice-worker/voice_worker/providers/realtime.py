@@ -29,7 +29,10 @@ STOCK_DEFAULT_VOICE = {"gemini": "Kore", "openai": "marin"}
 TOOLS = [
     {
         "name": "search_knowledge",
-        "description": "Search the business knowledge base (prices, policies, services, FAQs) before answering a factual question.",
+        "description": (
+            "Search the business knowledge base (prices, policies, services, FAQs) "
+            "before answering a factual question."
+        ),
         "parameters": {
             "type": "object",
             "properties": {"query": {"type": "string", "description": "The caller's question"}},
@@ -127,7 +130,10 @@ class GeminiLiveSession:
             json.dumps(
                 {
                     "realtimeInput": {
-                        "audio": {"data": base64.b64encode(pcm16k).decode(), "mimeType": f"audio/pcm;rate={IN_RATE}"}
+                        "audio": {
+                            "data": base64.b64encode(pcm16k).decode(),
+                            "mimeType": f"audio/pcm;rate={IN_RATE}",
+                        }
                     }
                 }
             )
@@ -135,12 +141,21 @@ class GeminiLiveSession:
 
     async def send_text(self, text: str) -> None:
         await self.ws.send(
-            json.dumps({"clientContent": {"turns": [{"role": "user", "parts": [{"text": text}]}], "turnComplete": True}})
+            json.dumps(
+                {
+                    "clientContent": {
+                        "turns": [{"role": "user", "parts": [{"text": text}]}],
+                        "turnComplete": True,
+                    }
+                }
+            )
         )
 
     async def send_tool_result(self, call_id: str, name: str, result: dict) -> None:
         await self.ws.send(
-            json.dumps({"toolResponse": {"functionResponses": [{"id": call_id, "name": name, "response": result}]}})
+            json.dumps(
+                {"toolResponse": {"functionResponses": [{"id": call_id, "name": name, "response": result}]}}
+            )
         )
 
     async def interrupt(self) -> None:
@@ -164,7 +179,12 @@ class GeminiLiveSession:
                 if sc.get("turnComplete"):
                     yield RTEvent("turn_complete")
                 for fc in (msg.get("toolCall") or {}).get("functionCalls", []):
-                    yield RTEvent("tool_call", call_id=fc.get("id", ""), name=fc.get("name", ""), args=fc.get("args") or {})
+                    yield RTEvent(
+                        "tool_call",
+                        call_id=fc.get("id", ""),
+                        name=fc.get("name", ""),
+                        args=fc.get("args") or {},
+                    )
                 if "goAway" in msg:
                     break
         except WebSocketException:
@@ -231,14 +251,20 @@ class OpenAIRealtimeSession:
 
     async def send_audio(self, pcm16k: bytes) -> None:
         pcm = resample(pcm16k, IN_RATE, OUT_RATE)
-        await self.ws.send(json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(pcm).decode()}))
+        await self.ws.send(
+            json.dumps({"type": "input_audio_buffer.append", "audio": base64.b64encode(pcm).decode()})
+        )
 
     async def send_text(self, text: str) -> None:
         await self.ws.send(
             json.dumps(
                 {
                     "type": "conversation.item.create",
-                    "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]},
+                    "item": {
+                        "type": "message",
+                        "role": "user",
+                        "content": [{"type": "input_text", "text": text}],
+                    },
                 }
             )
         )
@@ -249,7 +275,11 @@ class OpenAIRealtimeSession:
             json.dumps(
                 {
                     "type": "conversation.item.create",
-                    "item": {"type": "function_call_output", "call_id": call_id, "output": json.dumps(result)},
+                    "item": {
+                        "type": "function_call_output",
+                        "call_id": call_id,
+                        "output": json.dumps(result),
+                    },
                 }
             )
         )
@@ -279,7 +309,9 @@ class OpenAIRealtimeSession:
                         args = json.loads(msg.get("arguments") or "{}")
                     except json.JSONDecodeError:
                         args = {}
-                    yield RTEvent("tool_call", call_id=msg.get("call_id", ""), name=msg.get("name", ""), args=args)
+                    yield RTEvent(
+                        "tool_call", call_id=msg.get("call_id", ""), name=msg.get("name", ""), args=args
+                    )
         except WebSocketException:
             pass
         yield RTEvent("closed")

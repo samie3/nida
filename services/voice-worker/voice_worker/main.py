@@ -1,20 +1,170 @@
-"""Voice worker service. Phase 1: health endpoint + adapter interfaces only.
+"""Voice worker service: health + the browser "Talk to it" WebSocket.
 
-Step 1.5 adds the Pipecat pipeline and the browser "Talk to it" WebSocket.
+Flow for one browser test:
+  1. The dashboard asks the API for a short-lived ticket (`POST /agents/{id}/talk`).
+  2. The browser opens `ws(s)://<worker>/ws/talk?ticket=...` (browsers can't set headers on WebSockets).
+  3. We check the page's Origin, use each ticket only once, and ask the API (internal network,
+     `X-Internal-Token`) for the compiled agent. The worker never sees the database or stores keys.
+  4. Pipecat runs the session; every provider call leases a key from the API's key_manager.
 """
 
-from fastapi import FastAPI
+import logging
+import time
+from collections.abc import Awaitable, Callable
+
+import httpx
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from voice_worker.adapters import registry
 from voice_worker.adapters.registry import CAPABILITIES
+from voice_worker.config import Settings, get_settings
+from voice_worker.keys import ApiKeySource, KeyedCaller
 
-app = FastAPI(title="Nida voice-worker", version="0.1.0", docs_url=None, redoc_url=None)
+log = logging.getLogger("nida.voice")
+
+# WebSocket close codes the browser understands (4000-4999 are application codes).
+CLOSE_BAD_ORIGIN = 4403
+CLOSE_BAD_TICKET = 4401
+CLOSE_NOT_CONFIGURED = 4503
+CLOSE_API_DOWN = 4502
 
 
-@app.get("/health")
-def health() -> dict:
-    return {
-        "status": "ok",
-        "service": "voice-worker",
-        "adapters": {cap: registry.names(cap) for cap in CAPABILITIES},
-    }
+class TicketError(Exception):
+    def __init__(self, code: int, reason: str):
+        super().__init__(reason)
+        self.code = code
+        self.reason = reason
+
+
+class ApiKnowledge:
+    """Knowledge search through the API (same tenant isolation and embeddings as the dashboard)."""
+
+    def __init__(self, client: httpx.AsyncClient, base_url: str, token: str, org_id: str, agent_id: str):
+        self.client, self.base_url, self.headers = client, base_url.rstrip("/"), {"X-Internal-Token": token}
+        self.org_id, self.agent_id = org_id, agent_id
+
+    async def search(self, query: str) -> dict:
+        r = await self.client.post(
+            f"{self.base_url}/internal/knowledge/search",
+            json={"org_id": self.org_id, "agent_id": self.agent_id or None, "query": query[:2000], "k": 4},
+            headers=self.headers,
+        )
+        r.raise_for_status()
+        return r.json()
+
+
+class UsedTickets:
+    """Each ticket opens one session. Kept in memory (tickets expire in ~2 minutes anyway)."""
+
+    def __init__(self, ttl: float = 600.0):
+        self.ttl = ttl
+        self._seen: dict[str, float] = {}
+
+    def claim(self, ticket: str) -> bool:
+        now = time.monotonic()
+        self._seen = {t: at for t, at in self._seen.items() if now - at < self.ttl}
+        if ticket in self._seen:
+            return False
+        self._seen[ticket] = now
+        return True
+
+
+async def resolve_ticket(settings: Settings, client: httpx.AsyncClient, ticket: str) -> dict:
+    try:
+        r = await client.post(
+            f"{settings.api_internal_url.rstrip('/')}/internal/voice/resolve",
+            json={"ticket": ticket},
+            headers={"X-Internal-Token": settings.internal_api_token},
+        )
+    except httpx.HTTPError as exc:
+        raise TicketError(CLOSE_API_DOWN, "api_unreachable") from exc
+    if r.status_code in (401, 404, 422):
+        raise TicketError(CLOSE_BAD_TICKET, "bad_ticket")
+    if r.status_code >= 400:
+        raise TicketError(CLOSE_API_DOWN, "api_error")
+    return r.json()
+
+
+def origin_allowed(origin: str, allowed: list[str]) -> bool:
+    origin = (origin or "").rstrip("/")
+    return bool(origin) and any(origin == a.rstrip("/") for a in allowed)
+
+
+async def _default_runner(websocket: WebSocket, engine_factory, max_minutes: int) -> None:
+    from voice_worker.pipecat_app import run_browser_session
+
+    await run_browser_session(websocket, engine_factory, max_minutes=max_minutes)
+
+
+def create_app(
+    settings_factory: Callable[[], Settings] = get_settings,
+    runner: Callable[[WebSocket, Callable, int], Awaitable[None]] | None = None,
+    http_client_factory: Callable[[], httpx.AsyncClient] | None = None,
+) -> FastAPI:
+    app = FastAPI(title="Nida voice-worker", version="0.2.0", docs_url=None, redoc_url=None)
+    app.state.used_tickets = UsedTickets()
+    app.state.active_sessions = 0
+    run_session = runner or _default_runner
+    make_client = http_client_factory or (lambda: httpx.AsyncClient(timeout=5.0))
+
+    @app.get("/health")
+    def health() -> dict:
+        s = settings_factory()
+        return {
+            "status": "ok",
+            "service": "voice-worker",
+            "talk_configured": bool(s.internal_api_token),
+            "active_sessions": app.state.active_sessions,
+            "adapters": {cap: registry.names(cap) for cap in CAPABILITIES},
+        }
+
+    @app.websocket("/ws/talk")
+    async def talk(websocket: WebSocket) -> None:
+        s = settings_factory()
+        # Accept first so the browser receives our close code + reason (a pre-accept close is a bare 403).
+        await websocket.accept()
+        if not origin_allowed(websocket.headers.get("origin", ""), s.allowed_origins):
+            await websocket.close(code=CLOSE_BAD_ORIGIN, reason="origin_not_allowed")
+            return
+        if not s.internal_api_token:
+            await websocket.close(code=CLOSE_NOT_CONFIGURED, reason="not_configured")
+            return
+        ticket = websocket.query_params.get("ticket", "")
+        if not (10 <= len(ticket) <= 4000) or not app.state.used_tickets.claim(ticket):
+            await websocket.close(code=CLOSE_BAD_TICKET, reason="bad_ticket")
+            return
+        client = make_client()
+        try:
+            try:
+                agent = await resolve_ticket(s, client, ticket)
+            except TicketError as exc:
+                await websocket.close(code=exc.code, reason=exc.reason)
+                return
+            agent.setdefault("max_session_seconds", s.max_session_minutes * 60)
+            keys = KeyedCaller(
+                ApiKeySource(agent["org_id"], s.api_internal_url, s.internal_api_token, client),
+                timeout=s.provider_timeout_seconds,
+            )
+            knowledge = ApiKnowledge(
+                client, s.api_internal_url, s.internal_api_token, agent["org_id"], agent.get("agent_id", "")
+            )
+
+            def engine_factory(io):
+                from voice_worker.engine.conversation import ConversationEngine
+
+                return ConversationEngine(agent, keys, io, knowledge=knowledge, playback_events=True)
+
+            app.state.active_sessions += 1
+            try:
+                await run_session(websocket, engine_factory, s.max_session_minutes)
+            except WebSocketDisconnect:
+                pass
+            finally:
+                app.state.active_sessions -= 1
+        finally:
+            await client.aclose()
+
+    return app
+
+
+app = create_app()

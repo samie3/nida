@@ -165,11 +165,21 @@ class ConversationEngine:
         return order or None
 
     async def start(self) -> None:
-        await self.io.event({"type": "ready", "agent": self.agent.get("agent_name", ""), "version": self.agent.get("version")})
+        await self.io.event(
+            {"type": "ready", "agent": self.agent.get("agent_name", ""), "version": self.agent.get("version")}
+        )
         if self.voice.get("mode", "auto") in ("auto", "realtime"):
             await self._connect_realtime()
         if self.mode == "pipeline":
-            await self.io.event({"type": "mode", "mode": "pipeline", "reason": "configured" if self.voice.get("mode") == "pipeline" else "realtime_unavailable"})
+            await self.io.event(
+                {
+                    "type": "mode",
+                    "mode": "pipeline",
+                    "reason": "configured"
+                    if self.voice.get("mode") == "pipeline"
+                    else "realtime_unavailable",
+                }
+            )
         await self._handle(self.turns.start())
         self._ticker = asyncio.create_task(self._tick_loop())
 
@@ -191,7 +201,9 @@ class ConversationEngine:
             log.info("realtime unavailable, using pipeline: %s", exc)
             return
         self.rt, self.rt_provider, self.mode = res.value, res.provider, "realtime"
-        await self.io.event({"type": "mode", "mode": "realtime", "provider": res.provider, "fallback": bool(res.attempts)})
+        await self.io.event(
+            {"type": "mode", "mode": "realtime", "provider": res.provider, "fallback": bool(res.attempts)}
+        )
         self._rt_task = asyncio.create_task(self._realtime_loop())
 
     # ------------------------------------------------------------------ inputs
@@ -278,7 +290,11 @@ class ConversationEngine:
             elif action == Action.REPROMPT:
                 self._spawn(self._utterance(random.choice(REPROMPTS[self.lang])))  # noqa: S311
             elif action == Action.CLOSE:
-                text = SILENCE_GOODBYE[self.lang] if self.turns.silence_prompts else self.agent.get("closing", "")
+                text = (
+                    SILENCE_GOODBYE[self.lang]
+                    if self.turns.silence_prompts
+                    else self.agent.get("closing", "")
+                )
                 self._spawn(self._utterance(text or SILENCE_GOODBYE[self.lang], slot="closing"))
             elif action == Action.HANG_UP:
                 self._spawn(self.hang_up("completed"))
@@ -430,7 +446,9 @@ class ConversationEngine:
             with contextlib.suppress(Exception):
                 found = await asyncio.wait_for(self.knowledge.search(text), 1.5)
             if found.get("results"):
-                await self.io.event({"type": "knowledge", "titles": [r.get("title", "") for r in found["results"]]})
+                await self.io.event(
+                    {"type": "knowledge", "titles": [r.get("title", "") for r in found["results"]]}
+                )
             system = self.agent.get("system_prompt", "")
             if found.get("block"):
                 system += "\n\n" + found["block"]
@@ -444,7 +462,9 @@ class ConversationEngine:
             end_call = chunker.saw_end
             reply = " ".join(spoken)
             self.history.append({"role": "assistant", "content": reply})
-            await self.io.event({"type": "transcript", "role": "assistant", "text": reply, "end_call": end_call})
+            await self.io.event(
+                {"type": "transcript", "role": "assistant", "text": reply, "end_call": end_call}
+            )
         except asyncio.CancelledError:
             cancelled = True
             if spoken:  # the caller interrupted: remember only what was actually said
@@ -468,7 +488,9 @@ class ConversationEngine:
             return
         if action == Action.GREET:
             if self.sounds.get("greeting"):
-                await self.io.event({"type": "sound", "slot": "greeting", "sound_id": self.sounds["greeting"]})
+                await self.io.event(
+                    {"type": "sound", "slot": "greeting", "sound_id": self.sounds["greeting"]}
+                )
             await rt.send_text("(The call is connected. Greet the caller now, exactly as instructed.)")
         elif action == Action.INTERRUPT:
             await self.io.flush()
@@ -477,7 +499,9 @@ class ConversationEngine:
         elif action == Action.FILLER and self.sounds.get("thinking"):
             await self.io.event({"type": "sound", "slot": "thinking", "sound_id": self.sounds["thinking"]})
         elif action == Action.REPROMPT:
-            await rt.send_text("(The caller has been silent. Gently check, in one short sentence, if they can hear you.)")
+            await rt.send_text(
+                "(The caller has been silent. Gently check, in one short sentence, if they can hear you.)"
+            )
         elif action == Action.CLOSE:
             await rt.send_text("(Say a short, polite goodbye now, then call end_call.)")
             self._spawn(self._hang_up_later(10))
@@ -515,8 +539,12 @@ class ConversationEngine:
                     if ev.name == "search_knowledge":
                         found = {"block": "", "results": []}
                         with contextlib.suppress(Exception):
-                            found = await asyncio.wait_for(self.knowledge.search(str(ev.args.get("query", ""))), 2)
-                        await rt.send_tool_result(ev.call_id, ev.name, {"result": found.get("block") or "No matching knowledge."})
+                            found = await asyncio.wait_for(
+                                self.knowledge.search(str(ev.args.get("query", ""))), 2
+                            )
+                        await rt.send_tool_result(
+                            ev.call_id, ev.name, {"result": found.get("block") or "No matching knowledge."}
+                        )
                     elif ev.name == "end_call":
                         self.turns.ending = True
                         await rt.send_tool_result(ev.call_id, ev.name, {"ok": True})

@@ -4,10 +4,16 @@ from voice_worker.engine.speech import pcm_to_wav
 from voice_worker.errors import ProviderError
 from voice_worker.providers.http import bearer, check, client, wrap
 
-DEFAULT_MODEL = {"groq": "whisper-large-v3-turbo", "openai": "gpt-4o-mini-transcribe", "elevenlabs": "scribe_v1"}
+DEFAULT_MODEL = {
+    "groq": "whisper-large-v3-turbo",
+    "openai": "gpt-4o-mini-transcribe",
+    "elevenlabs": "scribe_v1",
+}
 
 
-async def transcribe(provider: str, key: str, config: dict, pcm: bytes, sample_rate: int, language: str) -> str:
+async def transcribe(
+    provider: str, key: str, config: dict, pcm: bytes, sample_rate: int, language: str
+) -> str:
     """`language` is a hint ("ar"/"en"); empty = let the model detect it."""
     config = config or {}
     wav = pcm_to_wav(pcm, sample_rate)
@@ -15,7 +21,10 @@ async def transcribe(provider: str, key: str, config: dict, pcm: bytes, sample_r
         async with client(20.0) as c:
             if provider in ("groq", "openai"):
                 base = "https://api.groq.com/openai/v1" if provider == "groq" else "https://api.openai.com/v1"
-                data = {"model": config.get("stt_model") or DEFAULT_MODEL[provider], "response_format": "json"}
+                data = {
+                    "model": config.get("stt_model") or DEFAULT_MODEL[provider],
+                    "response_format": "json",
+                }
                 if language:
                     data["language"] = language
                 r = await c.post(

@@ -64,7 +64,11 @@ async def synthesize(
                         "transcript": text,
                         "voice": {"mode": "id", "id": voice},
                         "language": config.get("language", "ar"),
-                        "output_format": {"container": "raw", "encoding": "pcm_s16le", "sample_rate": sample_rate},
+                        "output_format": {
+                            "container": "raw",
+                            "encoding": "pcm_s16le",
+                            "sample_rate": sample_rate,
+                        },
                     },
                 ):
                     yield b
@@ -89,7 +93,13 @@ async def synthesize(
                     rate_in=24000,
                     rate_out=sample_rate,
                     headers=bearer(key),
-                    json={"model": model, "voice": voice, "input": text, "response_format": "pcm", "speed": speed},
+                    json={
+                        "model": model,
+                        "voice": voice,
+                        "input": text,
+                        "response_format": "pcm",
+                        "speed": speed,
+                    },
                 ):
                     yield b
             elif provider == "azure":

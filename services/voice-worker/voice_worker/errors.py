@@ -6,7 +6,9 @@ class ProviderError(Exception):
 
     RETRYABLE = {"rate_limit", "server", "timeout", "network", "auth"}
 
-    def __init__(self, kind: str, message: str = "", status: int | None = None, retry_after: float | None = None):
+    def __init__(
+        self, kind: str, message: str = "", status: int | None = None, retry_after: float | None = None
+    ):
         super().__init__(message or kind)
         self.kind = kind
         self.status = status

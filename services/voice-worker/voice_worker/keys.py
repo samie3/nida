@@ -68,7 +68,12 @@ class ApiKeySource:
     async def lease(self, capability: str, exclude: list[str], providers: list[str] | None) -> Lease | None:
         r = await self.client.post(
             f"{self.base_url}/internal/keys/lease",
-            json={"org_id": self.org_id, "capability": capability, "exclude": exclude, "providers": providers},
+            json={
+                "org_id": self.org_id,
+                "capability": capability,
+                "exclude": exclude,
+                "providers": providers,
+            },
             headers=self.headers,
         )
         if r.status_code == 404:
@@ -144,7 +149,9 @@ class MemoryKeySource:
     Mimics the API: tried keys are skipped, failed retryable keys cool down for this session.
     """
 
-    def __init__(self, keys: dict[str, list[tuple[str, str, str]]], order: dict[str, list[str]] | None = None):
+    def __init__(
+        self, keys: dict[str, list[tuple[str, str, str]]], order: dict[str, list[str]] | None = None
+    ):
         self.keys = keys
         self.order = order or {}
         self.cooling: set[str] = set()
