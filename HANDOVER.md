@@ -1,43 +1,77 @@
 # HANDOVER — current state
 
-_Last updated: 2026-12-09 (by Hark)_
+_Last updated: 2026-12-10 (by Hark)_
 
 ## Status
-- **Phase 1, steps 1.1–1.4: done** (branch `phase-1`, merged into `main`). All automated tests pass (see "How it was tested").
-- Next: **Phase 1, step 1.5** (Agent Studio + Voice Studio + "Talk to it" in the browser).
-- Hardware (EC25 modem / SIM Box) was not touched; the owner tests it in Phase 2.
+- **Phase 1, steps 1.1–1.4: done** (merged into `main`).
+- **Phase 2 (real phone calls): software done, hardware not yet tested** (branch `phase-2`, merged into `main`).
+  Everything works end-to-end with a *fake* phone line; the owner now tests the SIM Box (docs/SIMBOX_SETUP.md).
+- Phase 1.5 (Agent Studio + live AI voice) and Phase 5 (sign-up/billing) are being built in parallel on their own branches.
+- Next: **owner hardware test** (SIM Box steps 1–7), then plug the 1.5 voice engine into the phone bridge (`CALL_HANDLER=auto`).
 
-### What works now
-- **1.1 Skeleton:** `docker compose up --build -d` starts web (http://localhost:3000), api, jobs (arq worker), voice-worker (health + adapter interfaces), Postgres 16 + pgvector, Redis. Public health page `/ar/health`. GitHub Actions CI: ruff + pytest (api, jobs, voice-worker) and lint + typecheck + test + build (web).
-- **1.2 Auth + multi-tenancy:** first-run setup page, login/logout, roles owner/admin/agent/viewer, Argon2id passwords, httpOnly session cookie, login rate limit, change password (signs out other devices), platform owner can create companies (Settings → Platform), `python -m app.cli create-platform-owner`. Every table has `org_id`; isolation is automatic (`services/api/app/tenancy.py`) and proven by tests.
-- **1.3 Business Workspace + CRM + Import:** profile + weekly hours, services & prices (SAR, offers, FAQs), instructions (must say / never say / goal), knowledge upload (PDF/DOCX/TXT/MD/CSV text extraction → chunks table with pgvector column) and pasted notes, team for transfers. CRM: contacts, companies, tags, pipeline stages, deals (API), consents with proof, Do-Not-Call list, contact memory, timeline. Import from Excel/CSV/paste with Arabic+English column matching, +966 E.164 normalization (Arabic digits too), duplicate merge by phone/email, consent column, tag-all, import history. Screens: Home, Business Workspace, Leads, Contact page, Import, Integrations & Keys, Settings; other screens show a clean "coming in Phase X" page.
-- **1.4 Integrations & Keys:** many encrypted keys per provider per org, editable fallback order per capability (live voice / LLM / speech-to-text / text-to-speech), automatic rotation + cooldown on 429/5xx/timeout/rejected key, health lights (green/yellow/red), "Test key" button (read-only call) for Gemini, OpenAI, Groq, OpenRouter, ElevenLabs, Cartesia, Fish, Azure; MiniMax + SILMA registered as clearly-marked stubs. Usage & cost meter.
+### Phase 2 — what works now
+- **Phones screen:** add each SIM line (Box + Device), daily cap, rest time, direction; live status, signal bars, VoLTE,
+  calls today / answer rate (from the SIM Box heartbeat every 30 s); **Test call** button.
+- **Campaigns:** list with progress, 4-step wizard (basics → who → when → review) with a live "who can really be called"
+  preview (consent, Do-Not-Call, no phone), start / pause / delete, detail page with every lead's status and next try.
+- **Calls:** Live board (updates every 3 s, hang up a call), History with filters, Callbacks list, and a call page with
+  the **stereo recording player** (seekable), chat-style **transcript**, AI **summary + next step**, outcome, sentiment.
+- **Call rules** (Settings → Call rules): allowed hours with the 9am–10pm warning, calling days, prayer-time pause by city
+  (own Umm al-Qura calculation), Jumu'ah, Ramadan mode, recording on/off + retention, **today's prayer times**.
+- **Stop All** on Home and Calls: two-tap red button → every live call ends, every campaign pauses, incoming calls are
+  rejected; admins see **Resume calling**.
+- **Contact page:** calls and summaries in the timeline (click → call page), upcoming callbacks and recent calls.
+- **Backend (earlier Phase 2 session):** dialer (callbacks first, caps, rest, windows, concurrency), compliance engine
+  (hours, prayer, Friday, consent, DNC), after-call AI (summary, outcome, "call me in 10 minutes / بكرة" → exact callback
+  outside prayer/quiet hours, "don't call me" → DNC, contact memory).
+- **voice-worker phone bridge** (`services/voice-worker/voice_worker/telephony/`): `CallTransport` with `FakeTransport`
+  (default) and `AsteriskTransport` (ARI to dial out + AudioSocket server for the audio of every call), stereo recording
+  (left = customer, right = AI) uploaded after each call, then the final event; pluggable call handlers (`echo` test,
+  `silent`; the 1.5 engine registers `agent`); `/telephony/outbound|hangup|stop-all|status|asterisk/inbound`.
+- **jobs worker:** runs the dialer every 10 s and the after-call AI every 30 s through the API's `/internal/*`.
+- **SIM Box service** (`services/simbox/`, GPL, separate container, compose profile `simbox`): Ubuntu 24.04 + Asterisk 20
+  + chan_quectel (IchthysMaranatha fork), config templates, health reporter.
 
-### How it was tested (in the build sandbox)
-- API: `pytest` → **58 passed** against real PostgreSQL 17 + pgvector 0.8 (CI uses Postgres 16 + pgvector). Includes: org A cannot read/modify org B (users, settings, contacts, tags, stages, deals, products, knowledge, keys); 1,000 leads + 100 duplicates import → 1,000 contacts; key rotation, cooldown growth, provider fallback, "turning off a key shows yellow and the next key is used".
-- jobs: 3 passed. voice-worker: 2 passed. `ruff check` + `ruff format --check` clean.
-- Web: `npm run lint`, `npm run typecheck`, `npm test` (AR/EN message parity), `npm run build` all pass. Ran the production web server + API locally and checked every Phase-1 screen in Arabic/English, light/dark, desktop/phone with a headless browser.
-- **Not run in the sandbox:** `docker compose up` itself (no Docker there). Each service was run directly instead. First real Docker run is on the owner's PC (docs/RUN_ON_WINDOWS.md).
+### How to try Phase 2 without hardware
+Set `INTERNAL_API_TOKEN` (any long random text) in `.env`, keep `CALL_TRANSPORT=fake`, `docker compose up -d --build`.
+Add a line on Phones; it turns online when the SIM Box (or a test heartbeat) reports. Create a campaign → calls "ring" on
+the fake line. Developers answer them with `POST /telephony/fake/simulate {"call_id": "...", "outcome": "answer"}` on the
+voice-worker (internal token): the echo handler runs for `ECHO_MAX_SECONDS` and the call appears with its recording.
+
+### How it was tested (build sandbox, 2026-12-10)
+| Part | Result |
+|---|---|
+| API `pytest` (real PostgreSQL 17 + pgvector) | **136 passed** |
+| voice-worker `pytest` (fake line, real AudioSocket over TCP, mocked ARI) | **16 passed** |
+| jobs `pytest` | **8 passed** |
+| SIM Box health reporter `pytest` | **3 passed** |
+| `ruff check` + `ruff format --check` (api, jobs, voice-worker, simbox) | clean |
+| Web `npm run lint`, `typecheck`, `npm test` (AR/EN parity + proxy Range test), `npm run build` | pass |
+| End-to-end (API + voice-worker fake line + web) | dialer tick → voice-worker → last-second compliance check → ringing → answered → echo → stereo WAV uploaded → completed → after-call created the "بكرة بعد العصر" callback, shifted after the Asr pause; Stop All paused the campaign, Resume worked; recording seek = HTTP 206 through the web proxy |
+| Screens (headless browser) | Home, Campaigns (list, wizard, detail), Calls (live, history, callbacks, call page), Phones, Call rules, Contact — Arabic light, English dark, phone width |
+- **Not run in the sandbox:** Docker itself, the SIM Box image build, anything with a real modem/SIM.
 
 ## Next step
-**Phase 1, Step 1.5:** Agent Studio + Voice Studio + "Talk to it" browser test using Pipecat in `services/voice-worker` (Gemini Live primary, pipeline fallback through `key_manager`). Behaviours: wait for caller to speak first, barge-in, natural fillers, polite close, dialect mirror switch (default OFF, flag already exists). Voice preview, voice-clone upload, MP3 background/hold sounds. Also: generate embeddings for `knowledge_chunks` and add knowledge search. See `docs/VIBE_CODING_PROMPTS.md`, Prompt 5.
+1. **Owner:** follow `docs/SIMBOX_SETUP.md` (EC25 + STC VoLTE SIM, AT commands, `--profile simbox`, manual call, echo test in and out). Send the AI the output of any step that does not match.
+2. **Engineer (after 1.5 merges):** register the 1.5 conversation engine as the `agent` call handler (`voice_worker.telephony.register_handler("agent", fn)`): resample 8 kHz phone audio to the engine's 16 kHz in / 24 kHz out (`telephony/audio.resample`), feed VAD, write lines with `session.add_transcript`. Then `CALL_HANDLER=auto`.
+3. Phase 3 (SMS/WhatsApp/email + inbox, automations, calendar, live listen/whisper/take-over).
 
 ## Known issues / not done yet
-- `docker compose up` was not executed in the build sandbox (no Docker). Expect the first run on Windows to take 5–10 minutes. If a container fails, run `docker compose logs --tail 100` and paste the output to the AI.
-- Leads **kanban** view, deals screen and companies screen are not built yet (APIs exist; table view works).
-- Knowledge embeddings are not generated yet (column ready; step 1.5).
-- MiniMax and SILMA adapters are stubs (keys can be saved and ordered; no test call).
-- Login rate limit is per API process (fine for one container; move to Redis when scaling).
-- "Stop All" on Home is a disabled placeholder until calls exist (Phase 2).
-- Google Sheets / Google Contacts import: Phase 3.
-- CI uses actions/checkout@v4 & setup-*@v5 (GitHub shows a Node 20 deprecation warning; harmless for now).
+- **Hardware untested:** chan_quectel build in Docker, EC25 serial vs USB (UAC) audio, VoLTE detection in the heartbeat, STC dialing format (`SIMBOX_DIAL_FORMAT`). All marked ⚠️ in docs/SIMBOX_SETUP.md.
+- Outbound "busy" and "no answer" can't be told apart yet (the ARI channel just disappears); both show as **No answer**.
+- The AI voice engine is not wired to phone calls yet (step 1.5 builder; the hook is ready). Until then the `echo` handler answers.
+- Live listen / whisper / take over and warm transfer: Phase 3.4 (warm transfer needs a **second modem**).
+- SIM Box at the office ↔ Nida in the cloud: works over Tailscale, but a ready-made split compose file is still to do.
+- `docker compose up` was not executed in the sandbox (no Docker there).
+- Leads kanban, deals and companies screens; Google Sheets/Contacts import (Phase 3).
+- Login rate limit is per API process (move to Redis when scaling).
 
 ## Key decisions so far
 See `docs/DECISIONS.md` (newest first). Highlights: multi-company SaaS; own key_manager (no LiteLLM); own CRM (no n8n/Twenty/EspoCRM); automatic tenant isolation; web proxies the API; dialect mirror OFF by default; SIM Box via EC25-EUX + STC.
 
 ## Repo
-- GitHub: https://github.com/samie3/nida — `main` (stable) and `phase-1` (this work).
-- How to run: `docs/RUN_ON_WINDOWS.md`. How to develop/test: `docs/DEVELOPMENT.md`.
+- GitHub: https://github.com/samie3/nida — `main` (stable); `phase-2` (this work, merged).
+- How to run: `docs/RUN_ON_WINDOWS.md`. How to develop/test: `docs/DEVELOPMENT.md`. SIM Box: `docs/SIMBOX_SETUP.md`.
 
 ## Open questions for the owner
 - Product name (Nida AI is a placeholder).

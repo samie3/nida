@@ -7,11 +7,11 @@
 1.4 Integrations & Keys + key_manager + health lights. **Done when:** turning off a key shows yellow and the next key is used automatically (tested).
 1.5 Agent Studio + Voice Studio + "Talk to it" in browser. **Done when:** a natural Arabic conversation works in the browser, with interruption, fillers and polite close.
 
-## Phase 2, Real phone calls
-2.1 SIM Box: EC25 + STC SIM, VoLTE on, Asterisk + chan_quectel; manual in/out call works.
-2.2 Connect SIM Box to voice-worker. **Done when:** AI answers an inbound call and makes an outbound call, waits for "ألو", records, transcribes.
-2.3 Campaigns + scheduler + caps + allowed hours + prayer-time pause + DNC. **Done when:** a 20-lead daily campaign runs itself.
-2.4 After-call AI: summary, fields, score, memory, callbacks. **Done when:** "call me tomorrow" appears on tomorrow's list.
+## Phase 2, Real phone calls (software done 2026-12-10; owner hardware test pending)
+2.1 SIM Box: EC25 + STC SIM, VoLTE on, Asterisk + chan_quectel; manual in/out call works. _Status: service + owner checklist built (`services/simbox`, `docs/SIMBOX_SETUP.md`); hardware test pending._
+2.2 Connect SIM Box to voice-worker. **Done when:** AI answers an inbound call and makes an outbound call, waits for "ألو", records, transcribes. _Status: bridge built and tested on a fake line (echo handler); AI-agent hook ready for 1.5; hardware test pending._
+2.3 Campaigns + scheduler + caps + allowed hours + prayer-time pause + DNC. **Done when:** a 20-lead daily campaign runs itself. _Status: done (dialer + jobs worker + screens), proven on the fake line._
+2.4 After-call AI: summary, fields, score, memory, callbacks. **Done when:** "call me tomorrow" appears on tomorrow's list. _Status: done (tested)._
 
 ## Phase 3, Follow-ups and CRM depth
 3.1 SMS + email + WhatsApp (official API) + unified Inbox.

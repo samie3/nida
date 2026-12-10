@@ -1,4 +1,14 @@
 # DECISIONS log (newest first)
+- 2026-12-10: Prayer times use our **own Umm al-Qura calculation** (`services/api/app/compliance/prayer.py`), not a library: the usual prayer-time packages are LGPL/GPL (can't embed in a SaaS we sell) or unmaintained, and we only need Fajr 18.5°, Isha +90 min (+120 in Ramadan), Asr Shafi'i for Saudi cities.
+- 2026-12-10: A **callback the customer asked for counts as consent for that one call** (promo campaigns otherwise need proven opt-in). Do-Not-Call still wins over it.
+- 2026-12-10: **Stop All** pauses the company (no new outbound), pauses every running campaign, hangs up live calls **and rejects inbound calls** until an admin resumes. Campaigns stay paused after resume; each one is started again on purpose.
+- 2026-12-10: **Warm transfer needs a second modem**: one EC25 = one call. The customer stays on modem 1 while modem 2 calls the team member (Phase 3.4).
+- 2026-12-10: The voice-worker phone bridge lives in `voice_worker/telephony/`, apart from the 1.5 engine. The only link is a **handler registry** (`register_handler("agent", fn)`); `CALL_HANDLER=auto` uses the agent when registered, else the `echo` test handler. Two builders never edit the same files.
+- 2026-12-10: Telephony = **Asterisk ARI to originate** (`POST /channels`, `channelId` = Nida call id) + **AudioSocket** for audio (UUID = call id, 8 kHz slin). Inbound: the dialplan `CURL()`s `/telephony/asterisk/inbound` (token in the query string; private network only) and gets `answer <call_id>` / `reject <reason>`. Chosen over a full ARI/Stasis app: much less code and no WebSocket state.
+- 2026-12-10: **Recordings are made in the voice-worker**, not Asterisk: stereo WAV (left customer, right AI), uploaded before the final "completed" event so the after-call AI always finds it.
+- 2026-12-10: SIM Box image = Ubuntu 24.04 apt Asterisk 20.6 + chan_quectel built from source, in its own container (compose profile `simbox`). Product code never links GPL code; it talks HTTP/TCP only.
+- 2026-12-10: The jobs worker only keeps time (arq cron → `/internal/dialer/tick` every 10 s, `/internal/after-call/run` every 30 s); all logic stays in the API (one place to test). Empty `INTERNAL_API_TOKEN` = phone calling switched off everywhere.
+- 2026-12-10: The web proxy forwards `Range`/`If-Range` and keeps `Content-Length` for uncompressed responses so the recording player can seek (HTTP 206).
 - 2026-12-09: Browser never calls the API directly: the web app proxies `/api/*` to FastAPI. Keeps the session cookie first-party + httpOnly and lets CORS stay strict.
 - 2026-12-09: Sessions = signed JWT (HS256) in an httpOnly SameSite=Lax cookie, revocable via `users.token_version`. Passwords = Argon2id (argon2-cffi, MIT).
 - 2026-12-09: Tenant isolation is automatic: SQLAlchemy `do_orm_execute` + `before_flush` hooks (`app/tenancy.py`) add `org_id` filters and block cross-org writes. Raw SQL is not allowed in routers.
