@@ -12,6 +12,7 @@ import {
   Plug,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   XCircle,
   Zap,
@@ -38,12 +39,12 @@ import { useErrorText } from "@/lib/errors";
 import { useFormat } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 
-type Provider = { provider: string; name: string; capabilities: string[]; docs_url: string; test_supported: boolean; config_fields: string[]; stub: boolean; keys: number; health: Health };
+type Provider = { provider: string; name: string; capabilities: string[]; docs_url: string; test_supported: boolean; config_fields: string[]; optional_fields?: string[]; stub: boolean; keys: number; health: Health };
 type Key = { id: string; provider: string; label: string; key_hint: string; priority: number; enabled: boolean; config: Record<string, string>; cooldown_until: string | null; success_count: number; failure_count: number; last_error: string | null; last_used_at: string | null; health: Health };
 type Order = Record<string, { provider: string; enabled: boolean }[]>;
 type Usage = { days: number; items: { provider: string; calls: number; failures: number; cost_usd: number; avg_latency_ms: number }[]; total_calls: number; total_cost_usd: number };
 
-const CAPS = ["realtime", "llm", "stt", "tts"] as const;
+const CAPS = ["realtime", "llm", "stt", "tts", "embedding"] as const;
 
 function ProvidersTab() {
   const t = useTranslations("integrations");
@@ -55,6 +56,7 @@ function ProvidersTab() {
   const providers = useApi<Provider[]>("/integrations/providers");
   const keys = useApi<Key[]>("/integrations/keys");
   const [adding, setAdding] = React.useState<Provider | null>(null);
+  const [editing, setEditing] = React.useState<{ key: Key; provider: Provider } | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const reload = () => {
     providers.reload();
@@ -152,6 +154,11 @@ function ProvidersTab() {
                                 <RotateCcw />
                               </Button>
                             )}
+                            {(p.optional_fields?.length || p.config_fields.length) > 0 && (
+                              <Button size="sm" variant="ghost" aria-label={t("keySettings")} title={t("keySettings")} onClick={() => setEditing({ key: k, provider: p })}>
+                                <SlidersHorizontal />
+                              </Button>
+                            )}
                             <Switch checked={k.enabled} label={t("enabled")} onChange={(v) => act(k.id, () => api(`/integrations/keys/${k.id}`, { method: "PATCH", body: { enabled: v } }), v ? t("keyOn") : t("keyOff"))} />
                             <ConfirmButton size="sm" aria-label={tc("delete")} onConfirm={() => act(k.id, () => api(`/integrations/keys/${k.id}`, { method: "DELETE" }), tc("deleted"))}>
                               <Trash2 />
@@ -214,7 +221,7 @@ function ProvidersTab() {
               e.preventDefault();
               const fd = new FormData(e.currentTarget);
               const config: Record<string, string> = {};
-              adding.config_fields.forEach((cf) => (config[cf] = String(fd.get(cf) ?? "")));
+              [...adding.config_fields, ...(adding.optional_fields ?? [])].forEach((cf) => (config[cf] = String(fd.get(cf) ?? "").trim()));
               await act("add", () => api("/integrations/keys", { method: "POST", body: { provider: adding.provider, key: fd.get("key"), label: fd.get("label"), config } }), t("keyAdded"));
               setAdding(null);
             }}
@@ -230,9 +237,47 @@ function ProvidersTab() {
                 <Input id={`k-${cf}`} name={cf} required dir="ltr" />
               </Field>
             ))}
+            {!!adding.optional_fields?.length && (
+              <details className="group rounded-2xl bg-surface-muted/70 p-4">
+                <summary className="cursor-pointer select-none text-sm font-medium">{t("advanced")}</summary>
+                <p className="mt-1 text-xs text-subtle">{t("advancedHint")}</p>
+                <div className="mt-3 flex flex-col gap-3">
+                  {adding.optional_fields.map((cf) => (
+                    <Field key={cf} label={t(`config.${cf}`)} htmlFor={`k-${cf}`} hint={t(`configHint.${cf}`)}>
+                      <Input id={`k-${cf}`} name={cf} dir="ltr" maxLength={120} placeholder={t("providerDefault")} />
+                    </Field>
+                  ))}
+                </div>
+              </details>
+            )}
             {adding.stub && <p className="rounded-xl bg-warning-soft p-3 text-sm text-warning">{t("stubHint")}</p>}
             <Button type="submit" loading={busy === "add"}>
               <KeyRound /> {t("saveKey")}
+            </Button>
+          </form>
+        )}
+      </Sheet>
+
+      <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing ? t("keySettingsFor", { name: editing.key.label }) : ""} description={t("advancedHint")} closeLabel={tc("close")}>
+        {editing && (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              const config: Record<string, string> = {};
+              [...editing.provider.config_fields, ...(editing.provider.optional_fields ?? [])].forEach((cf) => (config[cf] = String(fd.get(cf) ?? "").trim()));
+              await act(editing.key.id, () => api(`/integrations/keys/${editing.key.id}`, { method: "PATCH", body: { config } }), tc("saved"));
+              setEditing(null);
+            }}
+          >
+            {[...editing.provider.config_fields, ...(editing.provider.optional_fields ?? [])].map((cf) => (
+              <Field key={cf} label={t(`config.${cf}`)} htmlFor={`e-${cf}`} hint={t(`configHint.${cf}`)}>
+                <Input id={`e-${cf}`} name={cf} dir="ltr" maxLength={120} defaultValue={editing.key.config?.[cf] ?? ""} required={editing.provider.config_fields.includes(cf)} placeholder={t("providerDefault")} />
+              </Field>
+            ))}
+            <Button type="submit" loading={busy === editing.key.id}>
+              {tc("save")}
             </Button>
           </form>
         )}

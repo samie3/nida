@@ -39,8 +39,8 @@ export const NAV: NavGroup[] = [
   {
     key: "ai",
     items: [
-      { key: "agentStudio", href: "/agent-studio", icon: Bot, phase: "1.5" },
-      { key: "voiceStudio", href: "/voice-studio", icon: AudioLines, phase: "1.5" },
+      { key: "agentStudio", href: "/agent-studio", icon: Bot },
+      { key: "voiceStudio", href: "/voice-studio", icon: AudioLines },
       { key: "reports", href: "/reports", icon: ChartNoAxesColumn, phase: "3" },
     ],
   },

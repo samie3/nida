@@ -59,3 +59,19 @@ export type Me = {
 };
 export type Role = "owner" | "admin" | "agent" | "viewer";
 export const ROLE_RANK: Record<Role, number> = { viewer: 0, agent: 1, admin: 2, owner: 3 };
+
+/** POST JSON and get audio back (voice previews). Returns an object URL; revoke it when done. */
+export async function fetchAudio(path: string, body: unknown): Promise<string> {
+  const res = await fetch(`/api${path}`, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", Accept: "audio/*,application/json", "X-Requested-With": "nida" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, errorCode(data, res.status), data);
+  }
+  return URL.createObjectURL(await res.blob());
+}
