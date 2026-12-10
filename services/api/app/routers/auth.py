@@ -5,14 +5,15 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, text
+from sqlalchemy.orm import object_session
 
 from app.config import get_settings
 from app.db import SessionLocal
 from app.deps import TenantContext, client_ip, get_ctx
-from app.models import AuditLog, Org, Role, User
+from app.models import AuditLog, Org, Plan, Role, User
 from app.provisioning import any_user_exists, create_org, create_user
 from app.ratelimit import RateLimiter
-from app.schemas import MeOut, OrgOut, PasswordMixin, UserOut, clean
+from app.schemas import AccountOut, MeOut, OrgOut, PasswordMixin, UserOut, clean
 from app.security import create_session_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -35,8 +36,37 @@ def _set_session(response: Response, user: User) -> None:
     )
 
 
+def _account(user: User, org: Org) -> AccountOut:
+    """Subscription + onboarding facts for banners. Uses the session the objects belong to."""
+    from app.billing import limits  # local import: billing imports routers indirectly
+
+    db = object_session(org)
+    sub = limits.subscription_for(db, org.id) if db is not None else None
+    status_ = limits.effective_status(sub)
+    plan = db.get(Plan, sub.plan_id) if (db is not None and sub is not None) else None
+    now = datetime.now(UTC)
+    days_left = None
+    if sub is not None and sub.trial_ends_at and status_ == "trialing":
+        delta = sub.trial_ends_at - now
+        days_left = max(0, delta.days + (1 if delta.seconds else 0))
+    completed = org.onboarding_completed_at is not None
+    return AccountOut(
+        subscription_status=status_,
+        plan_code=plan.code if plan else None,
+        trial_ends_at=sub.trial_ends_at if sub else None,
+        trial_days_left=days_left,
+        current_period_end=sub.current_period_end if sub else None,
+        onboarding_step="done" if completed else (org.onboarding or {}).get("step", "sector"),
+        needs_onboarding=not completed,
+        email_verified=user.email_verified_at is not None,
+        is_suspended=getattr(org, "suspended_at", None) is not None,
+    )
+
+
 def _me(user: User, org: Org) -> MeOut:
-    return MeOut(user=UserOut.model_validate(user), org=OrgOut.model_validate(org))
+    return MeOut(
+        user=UserOut.model_validate(user), org=OrgOut.model_validate(org), account=_account(user, org)
+    )
 
 
 class LoginIn(BaseModel):
@@ -106,6 +136,9 @@ def login(body: LoginIn, request: Request, response: Response) -> MeOut:
         user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
         ok = verify_password(body.password, user.password_hash if user else None)
         org = db.get(Org, user.org_id) if user else None
+        if ok and user is not None and user.is_active and org is not None and not org.is_active:
+            # Right password, but the platform owner suspended this company: say so plainly.
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "org_suspended")
         if not ok or user is None or not user.is_active or org is None or not org.is_active:
             login_limiter.hit(email)
             ip_limiter.hit(ip)

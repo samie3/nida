@@ -1,14 +1,15 @@
 import type { MetadataRoute } from "next";
+import { brand } from "@/config/brand";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Nida AI · نداء",
-    short_name: "Nida",
+    name: `${brand.name.en} · ${brand.name.ar}`,
+    short_name: brand.shortName,
     description: "Arabic-first AI sales & service team",
     start_url: "/ar",
     display: "standalone",
     background_color: "#f3f5f9",
-    theme_color: "#0b63ce",
+    theme_color: brand.colors.accentLight,
     dir: "rtl",
     lang: "ar",
     icons: [

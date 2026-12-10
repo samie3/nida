@@ -54,8 +54,35 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
 }
 
 export type Me = {
-  user: { id: string; email: string; full_name: string; role: Role; is_platform_owner: boolean; locale: string | null };
-  org: { id: string; name: string; locale: string; timezone: string };
+  user: {
+    id: string;
+    email: string;
+    full_name: string;
+    role: Role;
+    is_platform_owner: boolean;
+    locale: string | null;
+    email_verified_at?: string | null;
+  };
+  org: {
+    id: string;
+    name: string;
+    locale: string;
+    timezone: string;
+    sector?: string;
+    onboarding_completed_at?: string | null;
+  };
+  /** Subscription + onboarding facts for banners and the wizard (Phase 5). */
+  account?: {
+    subscription_status: "trialing" | "active" | "past_due" | "canceled" | "expired" | "none";
+    plan_code: string | null;
+    trial_ends_at: string | null;
+    trial_days_left: number | null;
+    current_period_end: string | null;
+    onboarding_step: string;
+    needs_onboarding: boolean;
+    email_verified: boolean;
+    is_suspended: boolean;
+  };
 };
 export type Role = "owner" | "admin" | "agent" | "viewer";
 export const ROLE_RANK: Record<Role, number> = { viewer: 0, agent: 1, admin: 2, owner: 3 };

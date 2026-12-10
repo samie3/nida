@@ -11,15 +11,25 @@ from sqlalchemy.exc import IntegrityError
 
 from app import clock
 from app.audit import audit
+from app.billing import limits
 from app.calls.dialer import local_day_start
 from app.deps import CanAdmin, CanView, TenantContext
-from app.models import ACTIVE_CALL_STATUSES, Call, SimLine
+from app.models import ACTIVE_CALL_STATUSES, Call, Metric, SimLine
 from app.schemas import ORM, clean
 
 router = APIRouter(prefix="/lines", tags=["lines"])
 STALE = timedelta(minutes=2)
 
 _DEVICE = r"^[A-Za-z0-9_.-]{1,64}$"
+
+
+def count_lines(db, org_id: uuid.UUID) -> int:
+    """Phone lines that count toward the plan (Phase 5 limits): every enabled line of the company."""
+    q = select(func.count()).select_from(SimLine).where(SimLine.org_id == org_id, SimLine.enabled.is_(True))
+    return int(db.execute(q).scalar_one())
+
+
+limits.register_counter(Metric.lines.value, count_lines)
 
 
 class LineIn(BaseModel):
@@ -123,6 +133,7 @@ def list_lines(ctx: TenantContext = CanView):
 
 @router.post("", response_model=LineOut, status_code=201)
 def create_line(body: LineIn, ctx: TenantContext = CanAdmin):
+    limits.check(ctx.db, ctx.org_id, Metric.lines.value)  # plan line limit (402 when full)
     data = body.model_dump()
     data["name"] = clean(data["name"]) or data["device"]
     line = SimLine(**data)
@@ -141,6 +152,8 @@ def create_line(body: LineIn, ctx: TenantContext = CanAdmin):
 def update_line(line_id: uuid.UUID, body: LinePatch, ctx: TenantContext = CanAdmin):
     line = _get(ctx, line_id)
     changes = body.model_dump(exclude_unset=True)
+    if changes.get("enabled") and not line.enabled:
+        limits.check(ctx.db, ctx.org_id, Metric.lines.value)  # switching a line back on takes a slot
     for k, v in changes.items():
         setattr(line, k, clean(v) if isinstance(v, str) else v)
     audit(ctx.db, ctx, "line.updated", "sim_line", line.id, fields=sorted(changes))

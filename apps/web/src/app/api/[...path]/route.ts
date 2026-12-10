@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 const API = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
 // range/if-range: lets the browser seek inside call recordings (206 Partial Content).
 const FORWARD_REQ = ["content-type", "cookie", "accept", "accept-language", "user-agent", "range", "if-range"];
+// Payment providers sign their webhooks in these headers; the API verifies them on the raw body.
+const WEBHOOK_HEADERS = ["stripe-signature", "hashstring", "x-fake-signature"];
 const DROP_RES = new Set(["content-encoding", "content-length", "transfer-encoding", "connection"]);
 
 async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
@@ -28,6 +30,12 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   for (const h of FORWARD_REQ) {
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
+  }
+  if (path[0] === "billing" && path[1] === "webhooks") {
+    for (const h of WEBHOOK_HEADERS) {
+      const v = req.headers.get(h);
+      if (v) headers.set(h, v);
+    }
   }
   const ip = req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip");
   if (ip) headers.set("x-forwarded-for", ip);

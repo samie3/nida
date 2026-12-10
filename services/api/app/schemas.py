@@ -33,6 +33,7 @@ class UserOut(ORM):
     is_active: bool
     locale: str | None
     last_login_at: datetime | None = None
+    email_verified_at: datetime | None = None
 
 
 class OrgOut(ORM):
@@ -42,11 +43,28 @@ class OrgOut(ORM):
     locale: str
     timezone: str
     is_active: bool
+    sector: str = ""
+    onboarding_completed_at: datetime | None = None
+
+
+class AccountOut(BaseModel):
+    """Extra facts the dashboard needs on every page (banners, wizard, nav)."""
+
+    subscription_status: str = "none"  # trialing | active | past_due | canceled | expired | none
+    plan_code: str | None = None
+    trial_ends_at: datetime | None = None
+    trial_days_left: int | None = None
+    current_period_end: datetime | None = None
+    onboarding_step: str = "done"
+    needs_onboarding: bool = False
+    email_verified: bool = True
+    is_suspended: bool = False
 
 
 class MeOut(BaseModel):
     user: UserOut
     org: OrgOut
+    account: AccountOut = AccountOut()
 
 
 class NewUser(PasswordMixin):

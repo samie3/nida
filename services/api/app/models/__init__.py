@@ -1,6 +1,18 @@
 """All ORM models, imported here so Alembic and the app see one metadata."""
 
 from app.models.base import Base, OrgScoped
+from app.models.billing import (
+    DemoRequest,
+    EmailToken,
+    Invoice,
+    InvoiceStatus,
+    Metric,
+    PaymentEvent,
+    Plan,
+    Subscription,
+    SubStatus,
+    UsageRecord,
+)
 from app.models.calls import (
     ACTIVE_CALL_STATUSES,
     Call,
@@ -43,6 +55,16 @@ __all__ = [
     "CampaignLead",
     "ComplianceSettings",
     "SimLine",
+    "UsageRecord",
+    "SubStatus",
+    "Subscription",
+    "Plan",
+    "PaymentEvent",
+    "Metric",
+    "InvoiceStatus",
+    "Invoice",
+    "EmailToken",
+    "DemoRequest",
     "ROLE_RANK",
     "Agent",
     "AgentVersion",

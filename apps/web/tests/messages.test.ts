@@ -9,7 +9,19 @@ function keys(obj: Record<string, unknown>, prefix = ""): string[] {
   );
 }
 
-const load = (l: string) => JSON.parse(readFileSync(new URL(`../messages/${l}.json`, import.meta.url), "utf8"));
+const read = (f: string) => JSON.parse(readFileSync(new URL(`../messages/${f}.json`, import.meta.url), "utf8"));
+/** Message files per area (merged at runtime in src/i18n/request.ts). */
+const FILES = ["", "site/", "account/"];
+const load = (l: string) => Object.assign({}, ...FILES.map((dir) => read(`${dir}${l}`)));
+
+test("each area file has the same keys in ar and en", () => {
+  for (const dir of FILES) {
+    const ar = new Set(keys(read(`${dir}ar`)));
+    const en = new Set(keys(read(`${dir}en`)));
+    assert.deepEqual([...ar].filter((k) => !en.has(k)), [], `${dir}: missing in en`);
+    assert.deepEqual([...en].filter((k) => !ar.has(k)), [], `${dir}: missing in ar`);
+  }
+});
 
 test("ar and en have the same message keys", () => {
   const ar = new Set(keys(load("ar")));
@@ -23,6 +35,16 @@ test("no empty strings", () => {
     for (const k of keys(load(l))) {
       const v = k.split(".").reduce((o: any, p) => o[p], load(l)); // eslint-disable-line @typescript-eslint/no-explicit-any
       assert.ok(String(v).trim().length > 0, `${l}:${k} is empty`);
+    }
+  }
+});
+
+test("the product name is never hard-coded in messages (it comes from src/config/brand.ts)", () => {
+  for (const l of ["ar", "en"]) {
+    for (const dir of FILES) {
+      const raw = readFileSync(new URL(`../messages/${dir}${l}.json`, import.meta.url), "utf8");
+      const appName = /"appName":\s*"[^"]*"/g;
+      assert.ok(!/Nida|نداء/.test(raw.replace(appName, "")), `${dir}${l}.json hard-codes the brand name; use {brand}`);
     }
   }
 });

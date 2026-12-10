@@ -30,6 +30,13 @@ class Org(IdMixin, TimestampMixin, Base):
     locale: Mapped[str] = mapped_column(String(8), default="ar")
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Riyadh")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Phase 5: self-serve sign-up, onboarding and the owner console.
+    sector: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    onboarding: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suspended_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    signup_source: Mapped[str] = mapped_column(String(32), default="admin", server_default="admin")
 
 
 class User(IdMixin, TimestampMixin, OrgScoped, Base):
@@ -44,6 +51,7 @@ class User(IdMixin, TimestampMixin, OrgScoped, Base):
     # Bumped on password change / logout-everywhere to invalidate old sessions.
     token_version: Mapped[int] = mapped_column(default=0)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class FeatureFlag(IdMixin, TimestampMixin, OrgScoped, Base):

@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     voice_worker_public_url: str = "ws://localhost:8100"
     voice_ticket_seconds: int = 120
     # Phase 2: calls. The jobs worker, voice-worker and SIM Box reporter also call /internal/* with
-    # the same shared `internal_api_token`.
+    # the same shared `internal_api_token` (Phase 5 usage metering too).
     voice_worker_url: str = "http://voice-worker:8100"
     recordings_dir: str = "/data/recordings"
     max_recording_mb: int = 200
@@ -60,6 +60,35 @@ class Settings(BaseSettings):
     # Key manager defaults (can be overridden per call).
     provider_timeout_seconds: float = 20.0
     key_cooldown_seconds: int = 60
+
+    # --- Phase 5: sign-up, email, billing -------------------------------------------------
+    brand_name: str = "Nida AI"  # used in emails; the web brand lives in apps/web/src/config/brand.ts
+    signup_enabled: bool = True
+    signup_max_per_ip_hour: int = 5
+    verify_token_hours: int = 48
+    # Transactional email (verification, receipts). console = print to log; fake = in-memory (tests).
+    mailer: str = "console"  # console | smtp | fake
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "Nida AI <no-reply@example.com>"
+    smtp_starttls: bool = True
+
+    # Billing. The provider is the platform's own merchant account (not per org).
+    billing_provider: str = "fake"  # fake | moyasar | tap | stripe
+    billing_currency: str = "SAR"
+    vat_percent: int = 15
+    signup_plan: str = "trial"  # plan code every self-serve sign-up starts on
+    invoice_prefix: str = "NIDA"
+    renewal_days_before: int = 7  # renewal invoice is created this many days before a paid period ends
+    fake_webhook_secret: str = "fake-webhook-secret"  # noqa: S105 - dev/test only adapter
+    moyasar_secret_key: str = ""
+    moyasar_webhook_secret: str = ""
+    tap_secret_key: str = ""
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    # Call minutes are reported through /internal/usage with the shared `internal_api_token` above.
 
     @field_validator("database_url")
     @classmethod

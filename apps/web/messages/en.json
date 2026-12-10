@@ -22,7 +22,7 @@
     "sar": "SAR",
     "errorGeneric": "Something went wrong. Please try again.",
     "offlineTitle": "Can't reach the server",
-    "offlineBody": "Nida's API isn't responding. If you're running it yourself, make sure Docker Desktop is running, then try again.",
+    "offlineBody": "{brand}'s API isn't responding. If you're running it yourself, make sure Docker Desktop is running, then try again.",
     "notFoundTitle": "Page not found",
     "notFoundBody": "The page you're looking for doesn't exist or was moved.",
     "goHome": "Go to Home",
@@ -74,13 +74,13 @@
   },
   "auth": {
     "loginTitle": "Welcome back",
-    "loginSubtitle": "Sign in to your Nida workspace",
+    "loginSubtitle": "Sign in to your {brand} workspace",
     "email": "Email",
     "password": "Password",
     "signIn": "Sign in",
     "firstRun": "No account exists yet.",
     "firstRunLink": "Create the first account",
-    "setupTitle": "Set up Nida",
+    "setupTitle": "Set up {brand}",
     "setupSubtitle": "Create your company and the first owner account. You can invite your team later.",
     "orgName": "Company name",
     "orgNameHint": "You can change it anytime in Settings.",
@@ -188,7 +188,9 @@
     "day_off": "Today isn't a calling day.",
     "prayer": "It's prayer time. Try again after the pause.",
     "stopped": "Stop All is on.",
-    "no_recording": "No recording for this call."
+    "no_recording": "No recording for this call.",
+    "plan_limit_reached": "Your plan's limit is reached. Upgrade on the Billing page to add more.",
+    "subscription_inactive": "Your subscription isn't active. Open Billing to renew."
   },
   "home": {
     "morning": "Good morning",
@@ -598,7 +600,7 @@
       }
     },
     "compliance": {
-      "summary": "Nida follows Saudi CST and PDPL rules by default: promotional contact needs provable opt-in, \"don't call me\" is honoured instantly on every channel, calls only happen in allowed hours, and every change is logged.",
+      "summary": "{brand} follows Saudi CST and PDPL rules by default: promotional contact needs provable opt-in, \"don't call me\" is honoured instantly on every channel, calls only happen in allowed hours, and every change is logged.",
       "dncTitle": "Do-Not-Call list",
       "dncSubtitle": "Numbers here are never called or messaged, on any channel.",
       "phone": "Phone number",
@@ -622,7 +624,7 @@
     },
     "platform": {
       "title": "Companies",
-      "subtitle": "Every customer company on this Nida installation.",
+      "subtitle": "Every customer company on this {brand} installation.",
       "add": "Add company",
       "addHint": "Creates the company and its owner login.",
       "users": "{n} logins",
@@ -638,7 +640,7 @@
   },
   "integrations": {
     "title": "Integrations & Keys",
-    "subtitle": "Connect AI providers with as many keys as you like. If one fails or hits its limit, Nida switches to the next automatically.",
+    "subtitle": "Connect AI providers with as many keys as you like. If one fails or hits its limit, {brand} switches to the next automatically.",
     "tabs": {
       "providers": "AI providers",
       "order": "Fallback order",

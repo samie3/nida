@@ -8,8 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.audit import audit
+from app.billing import limits
 from app.deps import CanAdmin, CanView, TenantContext
-from app.models import ROLE_RANK, Role, User
+from app.models import ROLE_RANK, Metric, Role, User
 from app.provisioning import create_user
 from app.schemas import NewUser, UserOut, clean
 
@@ -32,6 +33,7 @@ def add_user(body: NewUser, ctx: TenantContext = CanAdmin):
     # Nobody can grant a role higher than their own.
     if ROLE_RANK[body.role] > ROLE_RANK[ctx.role]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "insufficient_role")
+    limits.check(ctx.db, ctx.org_id, Metric.seats.value)  # plan seat limit (402 when full)
     try:
         user = create_user(
             ctx.db,
@@ -65,6 +67,8 @@ def update_user(user_id: uuid.UUID, body: UserPatch, ctx: TenantContext = CanAdm
     if body.is_active is not None:
         if user.id == ctx.user.id and not body.is_active:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "cannot_disable_self")
+        if body.is_active and not user.is_active:
+            limits.check(ctx.db, ctx.org_id, Metric.seats.value)  # re-activating takes a seat
         user.is_active = body.is_active
         user.token_version += 1
     if body.full_name is not None:

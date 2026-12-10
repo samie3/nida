@@ -2,6 +2,7 @@
 
 import re
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -52,7 +53,10 @@ def create_user(
     full_name: str = "",
     role: Role = Role.agent,
     platform_owner: bool = False,
+    email_verified: bool = True,
 ) -> User:
+    """Accounts made by an admin, the platform owner or the CLI are trusted (email counts as verified).
+    Self-serve sign-up passes ``email_verified=False`` and verifies by email link."""
     user = User(
         org_id=org.id,
         email=email.strip().lower(),
@@ -60,6 +64,7 @@ def create_user(
         full_name=full_name,
         role=role.value,
         is_platform_owner=platform_owner,
+        email_verified_at=datetime.now(UTC) if email_verified else None,
     )
     db.add(user)
     db.flush()
