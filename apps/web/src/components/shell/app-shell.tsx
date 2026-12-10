@@ -5,7 +5,8 @@ import * as React from "react";
 import { Link, usePathname } from "@/i18n/navigation";
 import { api, type Me } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { NAV } from "./nav";
+import { navFor } from "./nav";
+import { AccountBanners } from "./banners";
 import { LocaleSwitch, ThemeSwitch } from "./preferences";
 
 function Brand() {
@@ -19,13 +20,13 @@ function Brand() {
   );
 }
 
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
+function NavList({ me, onNavigate }: { me: Me; onNavigate?: () => void }) {
   const t = useTranslations("nav");
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   return (
     <nav className="flex flex-col gap-5" aria-label={t("label")}>
-      {NAV.map((group) => (
+      {navFor(me).map((group) => (
         <div key={group.key} className="flex flex-col gap-0.5">
           <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-subtle">
             {t(`groups.${group.key}`)}
@@ -104,13 +105,16 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
   // eslint-disable-next-line react-hooks/set-state-in-effect -- close the drawer after navigation
   React.useEffect(() => setOpen(false), [pathname]);
 
+  // The onboarding wizard is a focused, full-screen flow without the sidebar.
+  if (pathname.startsWith("/onboarding")) return <>{children}</>;
+
   return (
     <div className="min-h-dvh lg:flex">
       {/* Desktop sidebar */}
       <aside className="material sticky top-0 hidden h-dvh w-[264px] shrink-0 flex-col gap-6 border-y-0 border-s-0 p-4 lg:flex">
         <Brand />
         <div className="-mx-1 flex-1 overflow-y-auto px-1">
-          <NavList />
+          <NavList me={me} />
         </div>
         <Account me={me} />
       </aside>
@@ -139,7 +143,7 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
-              <NavList onNavigate={() => setOpen(false)} />
+              <NavList me={me} onNavigate={() => setOpen(false)} />
             </div>
             <Account me={me} />
           </div>
@@ -147,6 +151,7 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
       )}
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:py-10">
+        <AccountBanners me={me} />
         {children}
       </main>
     </div>

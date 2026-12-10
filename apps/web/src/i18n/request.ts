@@ -24,7 +24,16 @@ export default getRequestConfig(async ({ requestLocale }) => {
   const site = (await import(`../../messages/site/${locale}.json`)).default as Messages;
   const account = (await import(`../../messages/account/${locale}.json`)).default as Messages;
   const messages = merge(merge({ ...base }, site), account);
-  // The product name comes from src/config/brand.ts (single place to rename).
-  messages.common = { ...(messages.common as Messages), appName: brandName(locale) };
-  return { locale, timeZone: "Asia/Riyadh", messages };
+  // The product name comes from src/config/brand.ts (single place to rename): every "{brand}" in the
+  // message files is filled in here, so no message hard-codes the name.
+  const name = brandName(locale);
+  const fill = (node: unknown): unknown =>
+    typeof node === "string"
+      ? node.replaceAll("{brand}", name)
+      : node && typeof node === "object"
+        ? Object.fromEntries(Object.entries(node).map(([k, v]) => [k, fill(v)]))
+        : node;
+  const filled = fill(messages) as Messages;
+  filled.common = { ...(filled.common as Messages), appName: name };
+  return { locale, timeZone: "Asia/Riyadh", messages: filled };
 });

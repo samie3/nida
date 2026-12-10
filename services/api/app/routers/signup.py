@@ -115,6 +115,10 @@ def signup(body: SignupIn, request: Request, response: Response) -> MeOut:
             user.locale = body.locale
             user.last_login_at = datetime.now(UTC)
             start_trial(db, org)
+            if body.sector:  # sector chosen on the sign-up form: pre-fill the workspace right away
+                from app.routers.onboarding import apply_sector
+
+                apply_sector(db, org, body.sector)
             db.add(
                 AuditLog(
                     org_id=org.id,

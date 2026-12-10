@@ -38,3 +38,13 @@ test("no empty strings", () => {
     }
   }
 });
+
+test("the product name is never hard-coded in messages (it comes from src/config/brand.ts)", () => {
+  for (const l of ["ar", "en"]) {
+    for (const dir of FILES) {
+      const raw = readFileSync(new URL(`../messages/${dir}${l}.json`, import.meta.url), "utf8");
+      const appName = /"appName":\s*"[^"]*"/g;
+      assert.ok(!/Nida|نداء/.test(raw.replace(appName, "")), `${dir}${l}.json hard-codes the brand name; use {brand}`);
+    }
+  }
+});

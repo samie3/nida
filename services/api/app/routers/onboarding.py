@@ -74,52 +74,59 @@ def get_state(ctx: TenantContext = CanView) -> dict:
     return _state(ctx)
 
 
-@router.post("/sector")
-def choose_sector(body: SectorIn, ctx: TenantContext = CanAdmin) -> dict:
-    """Apply a sector starter pack. Choosing again swaps the examples it added (never your own items)."""
-    pack = SECTORS.get(body.sector)
+def apply_sector(db, org, sector: str) -> None:
+    """Add a sector's example services + instructions. Choosing again swaps the examples it added
+    (never the company's own items). `db` must be scoped to `org` or be a plain session for it."""
+    pack = SECTORS.get(sector)
     if pack is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown_sector")
-    lang = "ar" if ctx.org.locale == "ar" else "en"
-    ob = dict(ctx.org.onboarding or {})
-    # Remove examples a previous choice added (tenant guard keeps this inside the org).
+    lang = "ar" if org.locale == "ar" else "en"
+    ob = dict(org.onboarding or {})
     for model, key in ((ProductService, "template_services"), (Instruction, "template_instructions")):
         for raw_id in ob.get(key, []):
-            row = ctx.db.get(model, uuid.UUID(raw_id))
-            if row is not None:
-                ctx.db.delete(row)
-    ctx.db.flush()
+            row = db.get(model, uuid.UUID(raw_id))
+            if row is not None and row.org_id == org.id:
+                db.delete(row)
+    db.flush()
     service_ids, instruction_ids = [], []
     for svc in pack["services"]:
         row = ProductService(
-            org_id=ctx.org_id,
+            org_id=org.id,
             name=svc["name"][lang],
             description=svc["description"][lang],
             price_sar=Decimal(str(svc["price"])) if svc["price"] is not None else None,
             faqs=[{"q": f["q"][lang], "a": f["a"][lang]} for f in svc["faqs"]],
         )
-        ctx.db.add(row)
-        ctx.db.flush()
+        db.add(row)
+        db.flush()
         service_ids.append(str(row.id))
     for ins in pack["instructions"]:
-        row = Instruction(
-            org_id=ctx.org_id, kind=ins["kind"], title=ins["title"][lang], body=ins["body"][lang]
-        )
-        ctx.db.add(row)
-        ctx.db.flush()
+        row = Instruction(org_id=org.id, kind=ins["kind"], title=ins["title"][lang], body=ins["body"][lang])
+        db.add(row)
+        db.flush()
         instruction_ids.append(str(row.id))
-    prof = _profile(ctx)
-    prof.sector = body.sector
+    prof = db.execute(select(BusinessProfile).where(BusinessProfile.org_id == org.id)).scalars().first()
+    if prof is None:
+        prof = BusinessProfile(org_id=org.id, name=org.name)
+        db.add(prof)
+        db.flush()
+    prof.sector = sector
     if not prof.tone:
         prof.tone = pack["tone"][lang]
-    ctx.org.sector = body.sector
+    org.sector = sector
     ob.update(
         step="business",
-        sector=body.sector,
+        sector=sector,
         template_services=service_ids,
         template_instructions=instruction_ids,
     )
-    ctx.org.onboarding = ob
+    org.onboarding = ob
+
+
+@router.post("/sector")
+def choose_sector(body: SectorIn, ctx: TenantContext = CanAdmin) -> dict:
+    """Apply a sector starter pack. Choosing again swaps the examples it added (never your own items)."""
+    apply_sector(ctx.db, ctx.org, body.sector)
     audit(ctx.db, ctx, "onboarding.sector", "org", ctx.org_id, sector=body.sector)
     ctx.db.commit()
     return _state(ctx)

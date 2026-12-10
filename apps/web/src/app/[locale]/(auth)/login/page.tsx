@@ -61,6 +61,12 @@ export default function LoginPage() {
           {t("signIn")}
         </Button>
       </form>
+      <p className="mt-6 text-center text-sm text-muted">
+        {t("noAccount")}{" "}
+        <Link href="/signup" className="font-semibold text-accent hover:underline">
+          {t("startFree")}
+        </Link>
+      </p>
     </AuthCard>
   );
 }

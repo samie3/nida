@@ -122,7 +122,7 @@ def test_onboarding_sector_template_prefills_workspace_and_swaps_cleanly():
 
 def test_onboarding_template_is_arabic_for_arabic_orgs_and_isolated():
     a = signup_verified("ar@x.sa", "A")
-    b = signup_verified("b@x.sa", "B")
+    b = signup_verified("b@x.sa", "B", sector="")  # no sector: no examples
     a.post("/onboarding/sector", json={"sector": "clinic"})
     names = [s["name"] for s in a.get("/onboarding").json()["services"]]
     assert "كشف عام" in names
@@ -158,3 +158,15 @@ def test_suspended_org_cannot_sign_in_with_clear_message():
     assert r.status_code == 403 and r.json()["detail"] == "org_suspended"
     r = c.post("/auth/login", json={"email": "s@x.sa", "password": "wrong password!!"})
     assert r.status_code == 401
+
+
+def test_sector_chosen_at_signup_prefills_workspace():
+    c, r = signup("pre@x.sa", "Pre", sector="restaurant", locale="en")
+    assert r.status_code == 201
+    st = c.get("/onboarding").json()
+    assert st["step"] == "business" and st["sector"] == "restaurant"
+    assert len(st["services"]) > 0 and len(st["instructions"]) > 0
+    # choosing another sector swaps the examples instead of piling them up
+    st2 = c.post("/onboarding/sector", json={"sector": "clinic"}).json()
+    assert st2["sector"] == "clinic"
+    assert not {s["id"] for s in st["services"]} & {s["id"] for s in st2["services"]}

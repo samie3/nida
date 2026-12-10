@@ -13,10 +13,21 @@ import {
   Upload,
   Users,
   AudioLines,
+  CreditCard,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 
-export type NavItem = { key: string; href: string; icon: LucideIcon; phase?: string };
+export type NavItem = {
+  key: string;
+  href: string;
+  icon: LucideIcon;
+  phase?: string;
+  /** Only shown to the platform owner (the console). */
+  platformOnly?: boolean;
+  /** Only shown to this role or higher. */
+  minRole?: "admin" | "owner";
+};
 export type NavGroup = { key: string; items: NavItem[] };
 
 /** One list drives the sidebar, the mobile drawer and the "coming soon" pages. */
@@ -50,10 +61,26 @@ export const NAV: NavGroup[] = [
       { key: "workspace", href: "/workspace", icon: Building2 },
       { key: "phones", href: "/phones", icon: Smartphone, phase: "2" },
       { key: "integrations", href: "/integrations", icon: KeyRound },
+      { key: "billing", href: "/billing", icon: CreditCard, minRole: "admin" },
       { key: "settings", href: "/settings", icon: Settings },
     ],
   },
+  {
+    key: "platform",
+    items: [{ key: "owner", href: "/console", icon: ShieldCheck, platformOnly: true }],
+  },
 ];
+
+/** The navigation this user may see (UI hint only: the API checks every request). */
+export function navFor(me: { user: { role: string; is_platform_owner: boolean } }): NavGroup[] {
+  const rank: Record<string, number> = { viewer: 0, agent: 1, admin: 2, owner: 3 };
+  return NAV.map((g) => ({
+    ...g,
+    items: g.items.filter(
+      (i) => (!i.platformOnly || me.user.is_platform_owner) && (!i.minRole || rank[me.user.role] >= rank[i.minRole]),
+    ),
+  })).filter((g) => g.items.length > 0);
+}
 
 export const SOON = Object.fromEntries(
   NAV.flatMap((g) => g.items)
