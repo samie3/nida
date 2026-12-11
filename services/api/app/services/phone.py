@@ -36,4 +36,49 @@ def normalize_phone(raw: object, default_region: str = "SA") -> str | None:
             continue
         if phonenumbers.is_valid_number(num):
             return phonenumbers.format_number(num, phonenumbers.PhoneNumberFormat.E164)
+    return _saudi_fallback(digits, plus, default_region)
+
+
+# Saudi numbers that libphonenumber's metadata may not know yet (new mobile ranges such as 052,
+# MVNO ranges) or lists as unallocated. Mobile: 5 + 8 digits. Landline: 1[1-7] + 7 digits
+# (011 Riyadh, 012 Makkah/Jeddah, 013 Eastern Province, 014, 016, 017).
+_SA_MOBILE = re.compile(r"^5\d{8}$")
+_SA_LANDLINE = re.compile(r"^1[1-7]\d{7}$")
+
+
+def _saudi_national(digits: str, plus: bool, default_region: str) -> str | None:
+    """The 9-digit Saudi national number, or None when the input is not a Saudi number."""
+    if digits.startswith("966") and len(digits) == 12:
+        return digits[3:]
+    if plus:
+        return None  # an explicit other country code
+    if default_region == "SA":
+        if digits.startswith("0") and len(digits) == 10:
+            return digits[1:]
+        if len(digits) == 9 and digits[0] in "15":
+            return digits
     return None
+
+
+def _saudi_fallback(digits: str, plus: bool, default_region: str) -> str | None:
+    nsn = _saudi_national(digits, plus, default_region)
+    if nsn and (_SA_MOBILE.match(nsn) or _SA_LANDLINE.match(nsn)):
+        return "+966" + nsn
+    return None
+
+
+def phone_kind(e164: str | None) -> str:
+    """mobile | landline | other (SMS and WhatsApp only make sense for mobiles)."""
+    if not e164:
+        return "other"
+    if e164.startswith("+9665"):
+        return "mobile"
+    if e164.startswith("+9661"):
+        return "landline"
+    try:
+        t = phonenumbers.number_type(phonenumbers.parse(e164, None))
+    except phonenumbers.NumberParseException:
+        return "other"
+    if t in (phonenumbers.PhoneNumberType.MOBILE, phonenumbers.PhoneNumberType.FIXED_LINE_OR_MOBILE):
+        return "mobile"
+    return "landline" if t == phonenumbers.PhoneNumberType.FIXED_LINE else "other"

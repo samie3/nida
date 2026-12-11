@@ -80,21 +80,28 @@ def _feature_routers():
         crm,
         dashboard,
         imports,
+        inbox,
         integrations,
         internal,
         internal_calls,
+        internal_phase3,
         internal_usage,
         knowledge,
         lines,
         onboarding,
         platform,
         public,
+        reports,
         settings,
         signup,
+        supervise,
         users,
         voice,
+        webhooks,
         workspace,
     )
+    from app.routers import automations as automations_router
+    from app.routers import calendar as calendar_router
 
     modules = [
         auth,
@@ -115,6 +122,8 @@ def _feature_routers():
     modules += [lines, campaigns, calls, compliance, internal_calls]
     # Phase 5: sign-up, onboarding, billing, public landing data, service-to-service usage.
     modules += [signup, onboarding, billing, public, internal_usage]
+    # Phase 3: messaging + inbox, automations, calendar, reports, live supervision, webhooks.
+    modules += [inbox, automations_router, calendar_router, reports, supervise, webhooks, internal_phase3]
     return [m.router for m in modules]
 
 

@@ -90,6 +90,23 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     # Call minutes are reported through /internal/usage with the shared `internal_api_token` above.
 
+    # --- Phase 3: messaging, automations, calendar, live supervision ------------------------
+    # real = send through the configured channels; fake = keep every message in memory (tests/demos).
+    messaging_transport: str = "real"  # real | fake
+    # SIM Box SMS gateway (services/simbox/sms_gateway.py). "{box}" is replaced by the line's box name.
+    simbox_sms_url: str = "http://simbox:8089"
+    # Public base URL of the API as seen from the internet (WhatsApp webhooks, email unsubscribe).
+    # Empty = APP_URL + "/api" (the web app proxies /api/* to the API).
+    public_api_url: str = ""
+    # Max messages one automation tick / one outbox tick sends (keeps a tick short).
+    messaging_batch: int = 200
+    # Voice-worker URL the *browser* uses to listen to a live call (same host as "Talk to it").
+    supervise_ticket_seconds: int = 60
+
+    @property
+    def public_api_base(self) -> str:
+        return (self.public_api_url or self.app_url.rstrip("/") + "/api").rstrip("/")
+
     @field_validator("database_url")
     @classmethod
     def _psycopg_driver(cls, v: str) -> str:

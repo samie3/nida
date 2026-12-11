@@ -247,6 +247,18 @@ def process_call(db: Session, org: Org, call: Call, now: datetime) -> None:
             )
         )
     call.ai_status = "done"
+    if contact:
+        from app.automations.engine import emit  # Phase 3 automations ("interested -> WhatsApp")
+
+        emit(
+            db,
+            org,
+            "call_outcome",
+            contact.id,
+            {"call_id": str(call.id), "outcome": call.outcome, "sentiment": call.sentiment or ""},
+            dedupe=f"call:{call.id}",
+            now=now,
+        )
 
 
 def schedule_callback(

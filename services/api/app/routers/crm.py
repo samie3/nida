@@ -373,6 +373,9 @@ def create_contact(body: ContactIn, ctx: TenantContext = CanEdit):
     ctx.db.flush()
     add_event(ctx, contact.id, "created", "manual")
     audit(ctx.db, ctx, "contact.created", "contact", contact.id)
+    from app.automations.engine import emit  # Phase 3: "new lead -> welcome message"
+
+    emit(ctx.db, ctx.org, "contact_created", contact.id, {"source": "manual"}, dedupe=f"created:{contact.id}")
     ctx.db.commit()
     return _rows(ctx, [contact])[0]
 
@@ -472,6 +475,16 @@ def tag_contact(contact_id: uuid.UUID, tag_id: uuid.UUID, ctx: TenantContext = C
     ).first()
     if not exists:
         ctx.db.add(ContactTag(contact_id=contact_id, tag_id=tag_id))
+        from app.automations.engine import emit  # Phase 3: "tag added -> ..."
+
+        emit(
+            ctx.db,
+            ctx.org,
+            "tag_added",
+            contact_id,
+            {"tag_id": str(tag_id)},
+            dedupe=f"tag:{contact_id}:{tag_id}",
+        )
         ctx.db.commit()
     return Response(status_code=204)
 
