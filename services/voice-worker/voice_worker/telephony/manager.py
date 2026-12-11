@@ -192,6 +192,9 @@ class CallManager:
                 except (TimeoutError, Exception):  # noqa: BLE001 - a stuck handler must not block cleanup
                     handler_task.cancel()
             ended_task.cancel()
+        if session.takeover and not session.ended.is_set():
+            # A supervisor is talking to the customer: the call ends when they (or the customer) hang up.
+            await session.ended.wait()
         await session.hangup("ai", "completed")
         await self._finalize(session)
 

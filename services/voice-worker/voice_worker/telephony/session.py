@@ -14,7 +14,14 @@ import time
 from collections import deque
 from typing import Protocol
 
-from voice_worker.telephony.audio import FRAME_BYTES, FRAME_MS, SILENCE_FRAME, StereoRecorder, split_frames
+from voice_worker.telephony.audio import (
+    FRAME_BYTES,
+    FRAME_MS,
+    SILENCE_FRAME,
+    StereoRecorder,
+    mix,
+    split_frames,
+)
 
 log = logging.getLogger("nida.telephony")
 
@@ -61,6 +68,14 @@ class CallSession:
         self._pacer: asyncio.Task | None = None
         self.heard_frames = 0
         self.sent_frames = 0
+        # Live supervision (Phase 3.4, see supervise.py): listeners get the mixed call audio; in
+        # takeover the AI is muted and only the supervisor's voice reaches the customer.
+        self.monitors: set[asyncio.Queue] = set()
+        self._mon_in: deque[bytes] = deque(maxlen=50)
+        self.takeover = False
+        self.supervisor: str | None = None
+        self.whispers: list[str] = []
+        self._whisper_hooks: list = []
 
     # ---------------------------------------------------------------- lifecycle
     def start(self) -> None:
@@ -81,6 +96,8 @@ class CallSession:
                     self.sent_frames += 1
                 if self.recorder:
                     self.recorder.add_agent(frame or SILENCE_FRAME)
+                if self.monitors:
+                    self._feed_monitors(frame or SILENCE_FRAME)
                 if time.monotonic() - self.started > self.max_seconds:
                     log.info("call %s reached the maximum length", self.call_id)
                     await self.hangup("system", "max_length")
@@ -97,6 +114,8 @@ class CallSession:
         self.heard_frames += 1
         if self.recorder:
             self.recorder.add_customer(frame)
+        if self.monitors:
+            self._mon_in.append(frame)
         if self._in.full():  # a slow handler must never stall the phone line; drop the oldest
             with contextlib.suppress(asyncio.QueueEmpty):
                 self._in.get_nowait()
@@ -121,9 +140,13 @@ class CallSession:
             yield frame
 
     async def play(self, pcm: bytes) -> None:
-        """Queue AI audio (8 kHz PCM16). Returns at once; the pacer sends it in real time."""
-        if self.ended.is_set() or not pcm:
+        """Queue AI audio (8 kHz PCM16). Returns at once; the pacer sends it in real time.
+        While a supervisor has taken over, AI audio is dropped (the customer hears the human)."""
+        if self.ended.is_set() or not pcm or self.takeover:
             return
+        await self._queue(pcm)
+
+    async def _queue(self, pcm: bytes) -> None:
         data = self._out_carry + pcm
         cut = len(data) - (len(data) % FRAME_BYTES)
         self._out_carry = data[cut:]
@@ -156,9 +179,68 @@ class CallSession:
         if text:
             self.transcript.append({"role": role, "text": text})
 
+    # ---------------------------------------------------------------- live supervision
+    def _feed_monitors(self, agent_frame: bytes) -> None:
+        customer = self._mon_in.popleft() if self._mon_in else SILENCE_FRAME
+        mixed = mix(customer, agent_frame)
+        for q in list(self.monitors):
+            if q.full():
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    q.get_nowait()
+            q.put_nowait(mixed)
+
+    def add_monitor(self, maxsize: int = 100) -> asyncio.Queue:
+        q: asyncio.Queue = asyncio.Queue(maxsize=maxsize)
+        self.monitors.add(q)
+        return q
+
+    def remove_monitor(self, q: asyncio.Queue) -> None:
+        self.monitors.discard(q)
+        if not self.monitors:
+            self._mon_in.clear()
+
+    async def take_over(self, who: str) -> None:
+        """A human takes the call: stop the AI's audio now, then only `inject()` reaches the customer."""
+        self.takeover, self.supervisor = True, who
+        await self.flush()
+        self.add_transcript("system", f"supervisor took over: {who}")
+        await self.event({"type": "takeover", "by": who})
+
+    async def release(self) -> None:
+        """Hand the call back to the AI."""
+        if self.takeover:
+            self.takeover = False
+            await self.flush()
+            self.add_transcript("system", f"supervisor handed back: {self.supervisor}")
+            await self.event({"type": "release", "by": self.supervisor})
+
+    async def inject(self, pcm: bytes) -> None:
+        """Supervisor voice (8 kHz PCM16) to the customer; only during takeover."""
+        if self.takeover and pcm and not self.ended.is_set():
+            await self._queue(pcm)
+
+    def on_whisper(self, hook) -> None:
+        """The agent handler registers `hook(text)` for supervisor whispers (coaching only the AI hears)."""
+        self._whisper_hooks.append(hook)
+
+    async def whisper(self, text: str, who: str = "") -> None:
+        text = (text or "").strip()[:500]
+        if not text:
+            return
+        self.whispers.append(text)
+        self.add_transcript("supervisor", f"[whisper] {text}")
+        await self.event({"type": "whisper", "by": who, "text": text})
+        for hook in list(self._whisper_hooks):
+            with contextlib.suppress(Exception):
+                res = hook(text)
+                if asyncio.iscoroutine(res):
+                    await res
+
     async def hangup(self, by: str = "ai", reason: str = "completed") -> None:
         if self.ended.is_set():
             return
+        if self.takeover and by == "ai":
+            return  # the human now runs the call; the AI cannot end it
         self.hangup_by = self.hangup_by or by
         self.end_reason = self.end_reason or reason
         await self._end()

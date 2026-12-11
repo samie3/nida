@@ -11,11 +11,11 @@ import base64
 import binascii
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -145,6 +145,18 @@ class SmsIn(BaseModel):
     id: str | None = Field(None, max_length=200)
 
     model_config = {"populate_by_name": True}
+
+
+@router.post("/messages/sms/inbound/form")
+def sms_inbound_form(
+    box: str = Form(max_length=64),
+    device: str = Form(max_length=64),
+    sender: str = Form(alias="from", max_length=40),
+    b64: str = Form("", max_length=10000),
+    text: str = Form("", max_length=5000),
+) -> dict:
+    """Same as below, as the form post Asterisk's CURL() sends from the dialplan."""
+    return sms_inbound(SmsIn(box=box, device=device, sender=sender, b64=b64, text=text))
 
 
 @router.post("/messages/sms/inbound")
@@ -299,7 +311,7 @@ def sign_supervise_ticket(
     org_id: uuid.UUID, call_id: uuid.UUID, user_id: uuid.UUID, mode: str, email: str
 ) -> str:
     s = get_settings()
-    now = clock.now()
+    now = datetime.now(UTC)  # real time: JWT expiry is checked against the wall clock
     return jwt.encode(
         {
             "aud": SUPERVISE_AUDIENCE,

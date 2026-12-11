@@ -93,3 +93,28 @@ def test_schedule():
     names = {c.name for c in worker.WorkerSettings.cron_jobs}
     assert any("dialer_tick" in n for n in names) and any("after_call_run" in n for n in names)
     assert {f.__name__ for f in worker.WorkerSettings.functions} >= {"dialer_tick", "after_call_run"}
+
+
+# ---------------- Phase 3: messaging, automations, daily report ----------------
+@pytest.mark.parametrize(
+    ("fn", "path"),
+    [
+        ("messaging_tick", "/internal/messaging/tick"),
+        ("automations_tick", "/internal/automations/tick"),
+        ("daily_report_tick", "/internal/reports/daily/tick"),
+    ],
+)
+def test_phase3_ticks_post_to_api(token, fn, path):
+    seen: list = []
+    client = worker.api_client(mock_api(seen, body={"orgs": 1}))
+    res = asyncio.run(getattr(worker, fn)({"http": client}))
+    asyncio.run(client.aclose())
+    assert res == {"orgs": 1}
+    assert seen[0].url.path == path and seen[0].headers["x-internal-token"] == "tok"
+
+
+def test_phase3_ticks_registered():
+    names = {f.__name__ for f in WorkerSettings.functions}
+    assert {"messaging_tick", "automations_tick", "daily_report_tick"} <= names
+    crons = {c.name.split(".")[-1] if c.name else "" for c in WorkerSettings.cron_jobs}
+    assert any("automations_tick" in c for c in crons)

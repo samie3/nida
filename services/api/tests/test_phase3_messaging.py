@@ -51,7 +51,12 @@ def test_opt_out_keywords():
     for t in ["STOP", "stop", " Stop! ", "إيقاف", "ايقاف", "الغاء الاشتراك", "إلغاء الاشتراك", "unsubscribe",
               "please stop", "لا ترسلوا", "شيلوا رقمي"]:  # fmt: skip
         assert is_opt_out(t), t
-    for t in ["cancel my appointment tomorrow please", "متى الموعد؟", "I want to stop by your office later today", ""]:
+    for t in [
+        "cancel my appointment tomorrow please",
+        "متى الموعد؟",
+        "I want to stop by your office later today",
+        "",
+    ]:
         assert not is_opt_out(t), t
 
 
@@ -76,15 +81,21 @@ def test_promo_needs_consent_per_channel(at):
     org_id, _ = make_org("Shop", "o@shop.sa")
     cid = _contact(org_id)
     c = login("o@shop.sa")
-    r = c.post(f"/inbox/conversations/{cid}/send", json={"channel": "sms", "body": "عرض!", "purpose": "promo"})
+    r = c.post(
+        f"/inbox/conversations/{cid}/send", json={"channel": "sms", "body": "عرض!", "purpose": "promo"}
+    )
     assert r.json()["status"] == "blocked" and r.json()["error"] == "no_consent"
     with scoped(org_id) as db:
         db.add(Consent(contact_id=uuid.UUID(cid), channel="sms", status="granted", proof="x"))
         db.commit()
-    r = c.post(f"/inbox/conversations/{cid}/send", json={"channel": "sms", "body": "عرض!", "purpose": "promo"})
+    r = c.post(
+        f"/inbox/conversations/{cid}/send", json={"channel": "sms", "body": "عرض!", "purpose": "promo"}
+    )
     assert r.json()["status"] == "sent"
     # SMS consent does not cover email
-    r = c.post(f"/inbox/conversations/{cid}/send", json={"channel": "email", "body": "Offer", "purpose": "promo"})
+    r = c.post(
+        f"/inbox/conversations/{cid}/send", json={"channel": "email", "body": "Offer", "purpose": "promo"}
+    )
     assert r.json()["error"] == "no_consent"
 
 
@@ -114,7 +125,10 @@ def test_landline_cannot_get_sms(at):
     org_id, _ = make_org("B2B", "o@b2b.sa")
     cid = _contact(org_id, phone="+966112345678")
     c = login("o@b2b.sa")
-    assert c.post(f"/inbox/conversations/{cid}/send", json={"channel": "sms", "body": "x"}).json()["error"] == "no_address"
+    assert (
+        c.post(f"/inbox/conversations/{cid}/send", json={"channel": "sms", "body": "x"}).json()["error"]
+        == "no_address"
+    )
 
 
 def test_inbound_sms_creates_contact_and_opt_out_everywhere(client, internal_token, at):
@@ -152,14 +166,23 @@ def test_inbound_sms_creates_contact_and_opt_out_everywhere(client, internal_tok
     for ch in ("sms", "whatsapp", "email"):
         r = c.post(f"/inbox/conversations/{contact.id}/send", json={"channel": ch, "body": "hi"})
         assert r.json()["status"] == "blocked", ch
+    # the dialplan's form post works too
+    r = client.post(
+        "/internal/messages/sms/inbound/form",
+        headers=INTERNAL,
+        data={"box": "office", "device": "quectel0", "from": "0559998800", "b64": base64.b64encode(b"hi").decode()},
+    )
+    assert r.status_code == 200 and r.json()["message_id"]
     # unknown line -> 404
     r = client.post(
-        "/internal/messages/sms/inbound", headers=INTERNAL, json={"box": "x", "device": "y", "from": "0559998877"}
+        "/internal/messages/sms/inbound",
+        headers=INTERNAL,
+        json={"box": "x", "device": "y", "from": "0559998877"},
     )
     assert r.status_code == 404
 
 
-def _wa_setup(org_id, secret="app-secret"):
+def _wa_setup(org_id, secret="app-secret"):  # noqa: S107
     with scoped(org_id) as db:
         db.add(
             ChannelSettings(
@@ -181,7 +204,9 @@ def _wa_payload(text="السلام عليكم", wa_id="966501112233", msg_id="wa
                         "value": {
                             "metadata": {"phone_number_id": "1234567890"},
                             "contacts": [{"wa_id": wa_id, "profile": {"name": "Ahmed"}}],
-                            "messages": [{"from": wa_id, "id": msg_id, "type": "text", "text": {"body": text}}],
+                            "messages": [
+                                {"from": wa_id, "id": msg_id, "type": "text", "text": {"body": text}}
+                            ],
                         }
                     }
                 ]
@@ -190,7 +215,7 @@ def _wa_payload(text="السلام عليكم", wa_id="966501112233", msg_id="wa
     }
 
 
-def _sign(raw: bytes, secret="app-secret") -> str:
+def _sign(raw: bytes, secret="app-secret") -> str:  # noqa: S107
     return "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
 
 
@@ -198,14 +223,18 @@ def test_whatsapp_webhook_verify_signature_and_status(client, at):
     org_id, _ = make_org("Travel", "o@travel.sa")
     _wa_setup(org_id)
     url = f"/webhooks/whatsapp/{org_id}"
-    ok = client.get(url, params={"hub.mode": "subscribe", "hub.verify_token": "verify-me", "hub.challenge": "42"})
+    ok = client.get(
+        url, params={"hub.mode": "subscribe", "hub.verify_token": "verify-me", "hub.challenge": "42"}
+    )
     assert ok.status_code == 200 and ok.text == "42"
     bad = client.get(url, params={"hub.mode": "subscribe", "hub.verify_token": "nope", "hub.challenge": "42"})
     assert bad.status_code == 403
 
     raw = json.dumps(_wa_payload()).encode()
     assert client.post(url, content=raw, headers={"Content-Type": "application/json"}).status_code == 401
-    assert client.post(url, content=raw, headers={"X-Hub-Signature-256": _sign(raw, "wrong")}).status_code == 401
+    assert (
+        client.post(url, content=raw, headers={"X-Hub-Signature-256": _sign(raw, "wrong")}).status_code == 401
+    )
     r = client.post(url, content=raw, headers={"X-Hub-Signature-256": _sign(raw)})
     assert r.status_code == 200 and r.json()["received"] == 1
     # duplicate delivery is ignored
@@ -216,7 +245,9 @@ def test_whatsapp_webhook_verify_signature_and_status(client, at):
         assert contact.full_name == "Ahmed"
     # reply inside the window, then a delivery receipt for it
     c = login("o@travel.sa")
-    sent = c.post(f"/inbox/conversations/{contact.id}/send", json={"channel": "whatsapp", "body": "وعليكم السلام"}).json()
+    sent = c.post(
+        f"/inbox/conversations/{contact.id}/send", json={"channel": "whatsapp", "body": "وعليكم السلام"}
+    ).json()
     assert sent["status"] == "sent"
     with scoped(org_id) as db:
         ext = db.get(Message, uuid.UUID(sent["id"])).external_id
@@ -250,7 +281,9 @@ def test_email_unsubscribe_one_click(client, at):
     org_id, _ = make_org("Store", "o@store.sa")
     cid = _contact(org_id)
     c = login("o@store.sa")
-    r = c.post(f"/inbox/conversations/{cid}/send", json={"channel": "email", "body": "Hello", "subject": "Hi"})
+    r = c.post(
+        f"/inbox/conversations/{cid}/send", json={"channel": "email", "body": "Hello", "subject": "Hi"}
+    )
     assert r.json()["status"] == "sent"
     out = FAKE_OUTBOX.last("email")
     assert "/public/unsubscribe/" in out.unsubscribe_url and "/unsubscribe/" in out.unsubscribe_page
@@ -289,7 +322,11 @@ def test_respect_hours_queues_then_outbox_sends(client, internal_token, at):
     at(LATE)
     db = scope_session(SessionLocal(), org_id)
     org = db.get(Org, org_id)
-    msg = send(db, org, SendRequest(channel="sms", contact=db.get(Contact, uuid.UUID(cid)), body="x", respect_hours=True))
+    msg = send(
+        db,
+        org,
+        SendRequest(channel="sms", contact=db.get(Contact, uuid.UUID(cid)), body="x", respect_hours=True),
+    )
     assert msg.status == "queued" and msg.scheduled_at is not None
     db.commit()
     mid = msg.id
@@ -313,7 +350,9 @@ def test_tenancy_and_roles(at):
     v = login("viewer@a.sa")
     assert v.get("/inbox/conversations").status_code == 200
     assert v.post(f"/inbox/conversations/{cid}/send", json={"channel": "sms", "body": "x"}).status_code == 403
-    assert v.post("/messaging/templates", json={"name": "t", "channel": "sms", "body": "b"}).status_code == 403
+    assert (
+        v.post("/messaging/templates", json={"name": "t", "channel": "sms", "body": "b"}).status_code == 403
+    )
     assert "whatsapp_verify_token" not in v.get("/messaging/settings").json()
 
 
@@ -322,7 +361,11 @@ def test_settings_and_channel_status(at):
     c = login("o@set.sa")
     r = c.put(
         "/messaging/settings",
-        json={"whatsapp_phone_number_id": "1234", "whatsapp_app_secret": "s3cret", "daily_report_whatsapp": ["0501234567"]},
+        json={
+            "whatsapp_phone_number_id": "1234",
+            "whatsapp_app_secret": "s3cret",
+            "daily_report_whatsapp": ["0501234567"],
+        },
     )
     assert r.status_code == 200, r.text
     body = r.json()
