@@ -9,7 +9,6 @@ Flow for one browser test:
 """
 
 import logging
-import time
 from collections.abc import Awaitable, Callable
 
 import httpx
@@ -20,6 +19,7 @@ from voice_worker.adapters.registry import CAPABILITIES
 from voice_worker.config import Settings, get_settings
 from voice_worker.keys import ApiKeySource, KeyedCaller
 from voice_worker.telephony import install as install_telephony
+from voice_worker.tickets import UsedTickets, make_used_tickets  # noqa: F401 - UsedTickets re-exported
 
 log = logging.getLogger("nida.voice")
 
@@ -52,22 +52,6 @@ class ApiKnowledge:
         )
         r.raise_for_status()
         return r.json()
-
-
-class UsedTickets:
-    """Each ticket opens one session. Kept in memory (tickets expire in ~2 minutes anyway)."""
-
-    def __init__(self, ttl: float = 600.0):
-        self.ttl = ttl
-        self._seen: dict[str, float] = {}
-
-    def claim(self, ticket: str) -> bool:
-        now = time.monotonic()
-        self._seen = {t: at for t, at in self._seen.items() if now - at < self.ttl}
-        if ticket in self._seen:
-            return False
-        self._seen[ticket] = now
-        return True
 
 
 async def resolve_ticket(settings: Settings, client: httpx.AsyncClient, ticket: str) -> dict:
@@ -104,7 +88,7 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(title="Nida voice-worker", version="0.2.0", docs_url=None, redoc_url=None)
     install_telephony(app)  # phone bridge (Phase 2): /telephony/* + AudioSocket server
-    app.state.used_tickets = UsedTickets()
+    app.state.used_tickets = make_used_tickets()
     app.state.active_sessions = 0
     run_session = runner or _default_runner
     # Internal network only: never route API calls through an HTTP(S)_PROXY from the environment.

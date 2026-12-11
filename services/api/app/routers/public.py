@@ -14,7 +14,7 @@ from app.schemas import clean
 from app.sector_templates import summary
 
 router = APIRouter(prefix="/public", tags=["public"])
-demo_limiter = RateLimiter(5, 3600)
+demo_limiter = RateLimiter(5, 3600, name="demo")
 
 
 class DemoIn(BaseModel):
