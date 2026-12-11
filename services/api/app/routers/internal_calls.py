@@ -140,7 +140,19 @@ def build_context(db, org: Org, call: Call) -> dict:
         "transfer_targets": [{"id": str(i), "name": n} for i, n in transfer_to],
         # The agent must wait for the other side to speak first on outbound calls ("ألو").
         "wait_for_greeting": call.direction == "out",
+        # Phase 4: Hijri dates, research, referral ask, voice per lead, dialect voices, A/B variant.
+        "smart": _smart(db, org, call),
     }
+
+
+def _smart(db, org: Org, call: Call) -> dict:
+    from app.smart.context import smart_context
+
+    try:
+        with db.begin_nested():
+            return smart_context(db, org, call)
+    except Exception:  # noqa: BLE001 - a smart upgrade must never block a call
+        return {}
 
 
 @router.get("/calls/{call_id}/context")

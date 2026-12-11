@@ -37,6 +37,17 @@ from app.models.crm import (
     Tag,
 )
 from app.models.integrations import ApiKey, ProviderSetting, UsageCost
+from app.models.smart import (
+    AbAssignment,
+    AbTest,
+    CallMetric,
+    CoachingReport,
+    ContactResearch,
+    ReactivationRule,
+    ShadowSuggestion,
+    SmartSettings,
+    SparringSession,
+)
 from app.models.studio import Agent, AgentVersion, SoundAsset, Voice
 from app.models.workspace import (
     BusinessProfile,
@@ -48,6 +59,15 @@ from app.models.workspace import (
 )
 
 __all__ = [
+    "AbAssignment",
+    "AbTest",
+    "CallMetric",
+    "CoachingReport",
+    "ContactResearch",
+    "ReactivationRule",
+    "ShadowSuggestion",
+    "SmartSettings",
+    "SparringSession",
     "ACTIVE_CALL_STATUSES",
     "Call",
     "Callback",

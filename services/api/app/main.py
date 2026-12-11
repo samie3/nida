@@ -83,6 +83,7 @@ def _feature_routers():
         integrations,
         internal,
         internal_calls,
+        internal_smart,
         internal_usage,
         knowledge,
         lines,
@@ -91,6 +92,7 @@ def _feature_routers():
         public,
         settings,
         signup,
+        smart,
         users,
         voice,
         workspace,
@@ -115,6 +117,8 @@ def _feature_routers():
     modules += [lines, campaigns, calls, compliance, internal_calls]
     # Phase 5: sign-up, onboarding, billing, public landing data, service-to-service usage.
     modules += [signup, onboarding, billing, public, internal_usage]
+    # Phase 4: smart upgrades (best time, A/B, reactivation, research, sparring, coaching, shadow, meters).
+    modules += [smart, internal_smart]
     return [m.router for m in modules]
 
 

@@ -6,7 +6,9 @@ Timed tasks:
                          (callbacks first, then campaign leads) on free SIM lines.
   * after_call_run       every AFTER_CALL_SECONDS (default 30 s): the API writes transcript, summary,
                          callbacks, opt-outs and contact memory for finished calls.
-Both call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
+  * smart_tick / smart_daily  Phase 4 smart upgrades (A/B winners, research, reactivation, sparring,
+                         weekly coaching); the API decides what is due.
+All call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
 API (one place, one set of tests); the worker only keeps time. If the token is empty, phone calling
 is switched off and the timed tasks do nothing.
 Run:  arq jobs.worker.WorkerSettings
@@ -90,12 +92,22 @@ async def after_call_run(ctx: dict) -> dict:
     return await _call_api(ctx, "/internal/after-call/run")
 
 
+async def smart_tick(ctx: dict) -> dict:
+    """Phase 4, every 5 min: A/B winners, pre-call research for queued leads, expired research purge."""
+    return await _call_api(ctx, "/internal/smart/tick")
+
+
+async def smart_daily(ctx: dict) -> dict:
+    """Phase 4, hourly (the API decides what is due): reactivation, nightly sparring, weekly coaching."""
+    return await _call_api(ctx, "/internal/smart/daily")
+
+
 DIALER_TICK_SECONDS = int(os.environ.get("DIALER_TICK_SECONDS", "10"))
 AFTER_CALL_SECONDS = int(os.environ.get("AFTER_CALL_SECONDS", "30"))
 
 
 class WorkerSettings:
-    functions = [echo, heartbeat, dialer_tick, after_call_run]
+    functions = [echo, heartbeat, dialer_tick, after_call_run, smart_tick, smart_daily]
     on_startup = startup
     on_shutdown = shutdown
     cron_jobs = [
@@ -108,6 +120,8 @@ class WorkerSettings:
             timeout=300,
             max_tries=1,
         ),
+        cron(smart_tick, minute=set(range(2, 60, 5)), second={20}, timeout=280, max_tries=1),
+        cron(smart_daily, minute={7}, second={40}, timeout=900, max_tries=1),
     ]
     redis_settings = RedisSettings.from_dsn(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
     max_jobs = 10
