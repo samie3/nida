@@ -115,7 +115,8 @@ def stats(db: Session, test: AbTest) -> dict:
         by_variant.setdefault(key, set()).add(cid)
     calls = db.execute(
         select(Call.contact_id, Call.status, Call.answered_at, Call.outcome).where(
-            Call.campaign_id == test.campaign_id, Call.created_at >= test.created_at
+            Call.campaign_id == test.campaign_id,
+            Call.contact_id.in_(select(AbAssignment.contact_id).where(AbAssignment.test_id == test.id)),
         )
     ).all()
     per_contact: dict = {}

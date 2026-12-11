@@ -147,7 +147,8 @@ def plan(
         if end_at and slot >= end_at:
             break
         probe = slot + timedelta(minutes=5)
-        if check_time(rules, probe, window=window, days=days).allowed:
+        # Only move a lead to an hour we have real evidence for (never to an untried hour).
+        if slot.hour in profile.hour_rate and check_time(rules, probe, window=window, days=days).allowed:
             s = profile.score(slot.weekday(), slot.hour)
             if s > best_score:
                 best_at, best_score = probe, s

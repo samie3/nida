@@ -31,8 +31,6 @@ CUES: dict[str, tuple[str, ...]] = {
     "levantine": ("شو", "هلق", "هلأ", "كتير", "منيح", "بدي", "هيك", "ليش", "شلونك", "تمام", "يعطيك العافية"),
 }
 
-_WORD = re.compile(r"[\u0600-\u06FF]+(?:\s[\u0600-\u06FF]+)?")
-
 
 def _normalise(text: str) -> str:
     text = re.sub("[\u064b-\u0652\u0640]", "", text or "")  # harakat + tatweel
@@ -44,8 +42,7 @@ def scores(text: str) -> dict[str, int]:
     out = {}
     for dialect, words in CUES.items():
         n = 0
-        for w in words:
-            w = _normalise(w)
+        for w in {_normalise(x) for x in words}:
             n += len(re.findall(rf"(?<![\u0600-\u06FF]){re.escape(w)}(?![\u0600-\u06FF])", t))
         out[dialect] = n
     return out

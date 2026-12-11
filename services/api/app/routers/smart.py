@@ -287,6 +287,9 @@ class AbIn(BaseModel):
 
 def _ab_out(db, t: AbTest, with_stats: bool = True) -> dict:
     camp = db.get(Campaign, t.campaign_id)
+    stats = None
+    if with_stats:
+        stats = ab_test.evaluate(db, t, clock.now()) if t.status == "running" else ab_test.stats(db, t)
     out = {
         "id": str(t.id),
         "campaign_id": str(t.campaign_id),
@@ -304,9 +307,8 @@ def _ab_out(db, t: AbTest, with_stats: bool = True) -> dict:
         "decided_by": t.decided_by,
         "created_at": t.created_at.isoformat() if t.created_at else None,
     }
-    if with_stats:
-        out["stats"] = ab_test.evaluate(db, t, clock.now()) if t.status == "running" else ab_test.stats(db, t)
-        out["status"], out["winner"] = t.status, t.winner
+    if stats is not None:
+        out["stats"] = stats
     return out
 
 

@@ -87,7 +87,7 @@ def call_cost(db: Session, call: Call, s: SmartSettings) -> dict:
 
 
 def cost_summary(db: Session, s: SmartSettings, since: datetime, now: datetime) -> dict:
-    calls = list(db.execute(select(Call).where(Call.created_at >= since, Call.created_at < now)).scalars())
+    calls = list(db.execute(select(Call).where(Call.created_at >= since)).scalars())
     ids = [c.id for c in calls]
     metric = {}
     if ids:
@@ -139,9 +139,7 @@ def cost_summary(db: Session, s: SmartSettings, since: datetime, now: datetime) 
     campaigns.sort(key=lambda x: x["total_sar"], reverse=True)
     other_usd = float(
         db.execute(
-            select(func.coalesce(func.sum(UsageCost.cost_usd), 0)).where(
-                UsageCost.created_at >= since, UsageCost.created_at < now
-            )
+            select(func.coalesce(func.sum(UsageCost.cost_usd), 0)).where(UsageCost.created_at >= since)
         ).scalar_one()
         or 0
     )
