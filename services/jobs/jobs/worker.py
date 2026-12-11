@@ -6,7 +6,11 @@ Timed tasks:
                          (callbacks first, then campaign leads) on free SIM lines.
   * after_call_run       every AFTER_CALL_SECONDS (default 30 s): the API writes transcript, summary,
                          callbacks, opt-outs and contact memory for finished calls.
-Both call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
+  * google_tick          every GOOGLE_TICK_SECONDS (default 300 s): Google Calendar two-way sync, Gmail
+                         replies into contact timelines, and due Google Sheet syncs (live prices).
+  * google_backup        every 15 minutes: the API runs each company's nightly Drive backup once its
+                         local backup hour has come (once per night).
+All call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
 API (one place, one set of tests); the worker only keeps time. If the token is empty, phone calling
 is switched off and the timed tasks do nothing.
 Run:  arq jobs.worker.WorkerSettings
@@ -90,12 +94,27 @@ async def after_call_run(ctx: dict) -> dict:
     return await _call_api(ctx, "/internal/after-call/run")
 
 
+async def google_tick(ctx: dict) -> dict:
+    return await _call_api(ctx, "/internal/google/tick")
+
+
+async def google_backup(ctx: dict) -> dict:
+    return await _call_api(ctx, "/internal/google/backup/run")
+
+
+def _minutes(every_seconds: int) -> set[int]:
+    """Minutes-of-the-hour for an arq cron that runs every N seconds (N >= 60)."""
+    step = max(1, min(60, int(every_seconds) // 60))
+    return set(range(0, 60, step))
+
+
+GOOGLE_TICK_SECONDS = int(os.environ.get("GOOGLE_TICK_SECONDS", "300"))
 DIALER_TICK_SECONDS = int(os.environ.get("DIALER_TICK_SECONDS", "10"))
 AFTER_CALL_SECONDS = int(os.environ.get("AFTER_CALL_SECONDS", "30"))
 
 
 class WorkerSettings:
-    functions = [echo, heartbeat, dialer_tick, after_call_run]
+    functions = [echo, heartbeat, dialer_tick, after_call_run, google_tick, google_backup]
     on_startup = startup
     on_shutdown = shutdown
     cron_jobs = [
@@ -108,6 +127,11 @@ class WorkerSettings:
             timeout=300,
             max_tries=1,
         ),
+    ]
+    cron_jobs += [
+        cron(google_tick, minute=_minutes(GOOGLE_TICK_SECONDS), second={20}, timeout=600, max_tries=1),
+        # A backup uploads recordings: allow up to an hour. The API decides which companies are due.
+        cron(google_backup, minute={7, 22, 37, 52}, second={40}, timeout=3600, max_tries=1),
     ]
     redis_settings = RedisSettings.from_dsn(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
     max_jobs = 10

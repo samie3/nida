@@ -1,0 +1,266 @@
+{
+  "google": {
+    "tab": "Google Workspace",
+    "title": "Google Workspace",
+    "subtitle": "Connect your company's Google account: the AI books meetings in Calendar, emails from Gmail, imports Contacts and Sheets, and backs everything up to Drive every night.",
+    "loadError": "Could not load the Google settings.",
+    "retry": "Try again",
+    "status": {
+      "connected": "Connected",
+      "not_connected": "Not connected",
+      "error": "Needs reconnecting",
+      "notConfigured": "Not set up"
+    },
+    "setup": {
+      "title": "Step 1 · Your Google key",
+      "body": "Google needs to know your company before it lets {brand} in. Create a free \"OAuth client\" in Google Cloud (about 10 minutes, once) and paste its two values here.",
+      "guide": "Open the step-by-step guide",
+      "guideSteps": {
+        "s1": "Create a Google Cloud project",
+        "s2": "Set up the consent screen",
+        "s3": "Create an OAuth client (Web application)",
+        "s4": "Paste the redirect URL below into the client"
+      },
+      "redirect": "Redirect URL (copy this into Google Cloud)",
+      "copy": "Copy",
+      "copied": "Copied",
+      "clientId": "Client ID",
+      "clientIdHint": "Looks like 1234-abc….apps.googleusercontent.com",
+      "clientSecret": "Client secret",
+      "clientSecretHint": "Stored encrypted. Leave empty to keep the saved one.",
+      "secretSaved": "A secret is saved",
+      "save": "Save key",
+      "saved": "Google key saved",
+      "platform": "Your provider set up Google for you. You can connect straight away, or paste your own key to use your own Google project.",
+      "edit": "Change key",
+      "remove": "Remove Google setup",
+      "removed": "Google setup removed",
+      "openCloud": "Open Google Cloud → Credentials"
+    },
+    "connect": {
+      "title": "Step 2 · Choose what {brand} may use",
+      "body": "Google will ask you to approve exactly these. You can change them later by connecting again.",
+      "button": "Connect Google",
+      "reconnect": "Reconnect",
+      "update": "Update permissions",
+      "redirecting": "Opening Google…",
+      "needSetup": "Save your Google key first (step 1).",
+      "pickOne": "Pick at least one."
+    },
+    "features": {
+      "calendar": "Calendar",
+      "gmail": "Gmail",
+      "contacts": "Contacts",
+      "sheets": "Sheets",
+      "drive": "Drive backup"
+    },
+    "featureHints": {
+      "calendar": "See free times, book meetings with a Google Meet link, keep both calendars in sync.",
+      "gmail": "Send emails from your address and show customer replies on their page.",
+      "contacts": "Import your Google contacts as leads (read only).",
+      "sheets": "Import leads and keep product prices in sync from a sheet (read only).",
+      "drive": "Nightly backup of your data and recordings to a folder {brand} creates (it cannot see your other files)."
+    },
+    "account": {
+      "title": "Connected account",
+      "since": "Connected {when}",
+      "disconnect": "Disconnect",
+      "disconnected": "Google disconnected",
+      "reconnectNeeded": "Google stopped accepting the connection (password changed, access removed, or the app is still in \"Testing\" for more than 7 days). Press Reconnect.",
+      "off": "Off"
+    },
+    "result": {
+      "connected": "Google connected",
+      "partial": "Connected, but some boxes were left unticked on Google's screen. Those features stay off.",
+      "error": "Google connection did not finish",
+      "reasons": {
+        "access_denied": "You pressed Cancel on Google's screen.",
+        "state_invalid": "The link expired or was opened by another user. Please press Connect again.",
+        "login_required": "Your session ended. Sign in and press Connect again.",
+        "exchange_failed": "Google refused the key. Check the Client ID, Client secret and redirect URL.",
+        "no_refresh_token": "Google did not give long-term access. Remove {brand} at myaccount.google.com/permissions and connect again.",
+        "google_refused": "Google refused the request. Check the consent screen and test users."
+      }
+    },
+    "calendar": {
+      "title": "Calendar",
+      "body": "The AI offers free times and books meetings here. Changes made in Google come back automatically.",
+      "calendarId": "Calendar",
+      "calendarIdHint": "\"primary\" = your main calendar. Or paste a calendar ID from Google Calendar settings.",
+      "length": "Meeting length",
+      "minutes": "{n} min",
+      "meet": "Add a Google Meet link",
+      "hours": "Bookable hours",
+      "hoursHint": "Used only if the Business Workspace has no opening hours.",
+      "from": "From",
+      "to": "To",
+      "days": "Days",
+      "notice": "Earliest booking",
+      "noticeHours": "{n} h ahead",
+      "save": "Save calendar settings",
+      "saved": "Calendar settings saved",
+      "sync": "Sync now",
+      "synced": "Calendar synced: {created} new, {updated} changed, {cancelled} cancelled",
+      "lastSync": "Last sync {when}",
+      "never": "Not synced yet",
+      "upcoming": "Upcoming meetings",
+      "noMeetings": "No meetings yet",
+      "noMeetingsBody": "Meetings booked by the AI or your team will appear here.",
+      "book": "Book a meeting",
+      "bookTitle": "Book a meeting",
+      "bookBody": "Pick a free time. The customer gets a Google invitation with a Meet link.",
+      "day": "Day",
+      "loadingSlots": "Finding free times…",
+      "noSlots": "No free times on this day.",
+      "meetingTitle": "Title (optional)",
+      "contact": "Customer (optional)",
+      "contactSearch": "Search by name or phone",
+      "confirm": "Book",
+      "booked": "Meeting booked",
+      "cancel": "Cancel meeting",
+      "cancelled": "Meeting cancelled",
+      "join": "Join",
+      "open": "Open in Google",
+      "source": {
+        "ai": "Booked by AI",
+        "user": "Booked by team",
+        "google": "From Google"
+      }
+    },
+    "gmail": {
+      "title": "Gmail",
+      "body": "Emails go out from your address. Replies from customers appear on their page within a few minutes.",
+      "check": "Check replies now",
+      "checked": "{n} new replies",
+      "lastCheck": "Last checked {when}",
+      "how": "To email a customer, open their page in Leads and press Email."
+    },
+    "contacts": {
+      "title": "Google Contacts",
+      "body": "Bring your phone and Gmail contacts in as leads. Duplicates are merged; nothing you typed is overwritten.",
+      "preview": "Check my contacts",
+      "found": "{total} contacts · {phone} with phone · {email} with email",
+      "tag": "Tag (optional)",
+      "import": "Import {n} contacts",
+      "imported": "{created} new, {updated} updated"
+    },
+    "sheets": {
+      "title": "Google Sheets",
+      "body": "Link a sheet: leads are imported, product prices update what the AI says. Linked sheets refresh by themselves.",
+      "add": "Link a sheet",
+      "addTitle": "Link a Google Sheet",
+      "url": "Sheet link",
+      "urlHint": "Open the sheet in Google and copy the address bar.",
+      "tab": "Tab",
+      "kind": "What is in it?",
+      "kinds": {
+        "leads": "Leads / customers",
+        "products": "Products & prices"
+      },
+      "kindHints": {
+        "leads": "Each row becomes a lead in Leads.",
+        "products": "Each row becomes a product in Business Workspace. The AI uses these prices."
+      },
+      "check": "Read the sheet",
+      "columns": "Match the columns",
+      "rows": "{n} rows",
+      "auto": "Keep in sync automatically",
+      "every": "Every",
+      "everyMinutes": "{n} minutes",
+      "everyHours": "{n} hours",
+      "link": "Link and sync now",
+      "linked": "Sheet linked",
+      "empty": "No sheets linked",
+      "emptyBody": "Link a price list so the AI always quotes today's prices.",
+      "syncNow": "Sync now",
+      "synced": "Sheet synced",
+      "unlink": "Unlink",
+      "unlinked": "Sheet unlinked. Products from it stay in Business Workspace.",
+      "lastSync": "Synced {when}",
+      "never": "Never synced",
+      "statsLeads": "{created} new · {updated} updated",
+      "statsProducts": "{created} new · {updated} changed · {deactivated} turned off",
+      "productFields": {
+        "name": "Name",
+        "description": "Description",
+        "price": "Price (SAR)",
+        "offers": "Offer",
+        "active": "Available (yes/no)",
+        "key": "Code / SKU",
+        "ignore": "Don't use"
+      }
+    },
+    "drive": {
+      "title": "Nightly backup to Drive",
+      "body": "Every night {brand} saves your company's data and call recordings into a \"{brand} backups\" folder in your Drive. Passwords and keys are never included.",
+      "enabled": "Back up every night",
+      "hour": "Time",
+      "retention": "Keep backups for",
+      "days": "{n} days",
+      "recordings": "Include call recordings",
+      "save": "Save backup settings",
+      "saved": "Backup settings saved",
+      "run": "Back up now",
+      "running": "Backing up…",
+      "done": "Backup finished",
+      "failed": "Backup failed",
+      "history": "Recent backups",
+      "none": "No backups yet",
+      "row": "{rows} rows · {size} · {recs} recordings",
+      "trigger": {
+        "nightly": "Nightly",
+        "manual": "Manual"
+      },
+      "lastBackup": "Last backup {when}"
+    },
+    "email": {
+      "button": "Email",
+      "title": "Email {name}",
+      "to": "To",
+      "subject": "Subject",
+      "body": "Message",
+      "send": "Send",
+      "sent": "Email sent",
+      "noEmail": "This lead has no email address.",
+      "notConnected": "Connect Gmail in Integrations → Google Workspace to email from here.",
+      "setup": "Set up Gmail"
+    },
+    "importCard": {
+      "title": "From Google",
+      "body": "Import Google Contacts or link a Google Sheet that stays in sync.",
+      "open": "Open Google Workspace"
+    }
+  },
+  "errors": {
+    "google_not_configured": "Save your Google key first.",
+    "google_not_connected": "Google is not connected yet.",
+    "google_feature_off": "This Google feature is switched off. Connect again and tick it.",
+    "google_reconnect_needed": "Google needs reconnecting. Go to Integrations → Google Workspace.",
+    "google_no_access": "Google says this account has no access. Share it with the connected account.",
+    "google_sheet_not_found": "That sheet was not found. Check the link and that it is shared with the connected account.",
+    "google_rate_limited": "Google is busy. Try again in a minute.",
+    "google_error": "Google did not answer. Try again in a minute.",
+    "google_contacts_empty": "No contacts with a phone or email were found.",
+    "invalid_google_client_id": "That Client ID does not look right (it ends with .apps.googleusercontent.com).",
+    "invalid_google_client_secret": "Paste the Client secret too.",
+    "invalid_sheet_url": "Paste the full link of a Google Sheet.",
+    "slot_taken": "That time was just taken. Pick another.",
+    "in_the_past": "That time has passed.",
+    "contact_has_no_email": "This lead has no email address.",
+    "name_column_required": "Match one column to Name.",
+    "backup_running": "A backup is already running.",
+    "invalid_time": "The end time must be after the start time."
+  },
+  "home": {
+    "meetingsToday": "{n} on the calendar today",
+    "meetingsConnect": "Connect Google Calendar"
+  },
+  "contact": {
+    "events": {
+      "email_out": "Email sent",
+      "email_in": "Email reply",
+      "meeting_booked": "Meeting booked",
+      "meeting_cancelled": "Meeting cancelled"
+    }
+  }
+}

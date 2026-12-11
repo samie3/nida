@@ -93,3 +93,23 @@ def test_schedule():
     names = {c.name for c in worker.WorkerSettings.cron_jobs}
     assert any("dialer_tick" in n for n in names) and any("after_call_run" in n for n in names)
     assert {f.__name__ for f in worker.WorkerSettings.functions} >= {"dialer_tick", "after_call_run"}
+
+
+# ---------------- Google Workspace ----------------
+def test_google_jobs_call_the_api(token):
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen, body={"orgs": []}))}
+    assert asyncio.run(worker.google_tick(ctx)) == {"orgs": []}
+    asyncio.run(worker.google_backup(ctx))
+    assert [str(r.url) for r in seen] == [
+        "http://api:8000/internal/google/tick",
+        "http://api:8000/internal/google/backup/run",
+    ]
+    names = {f.__name__ for f in WorkerSettings.functions}
+    assert {"google_tick", "google_backup"} <= names
+    assert worker._minutes(300) == {0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55}
+
+
+def test_google_jobs_skip_without_token(monkeypatch):
+    monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
+    assert asyncio.run(worker.google_tick({})) == {"skipped": "internal_api_token_not_set"}

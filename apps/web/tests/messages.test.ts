@@ -11,7 +11,7 @@ function keys(obj: Record<string, unknown>, prefix = ""): string[] {
 
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../messages/${f}.json`, import.meta.url), "utf8"));
 /** Message files per area (merged at runtime in src/i18n/request.ts). */
-const FILES = ["", "site/", "account/"];
+const FILES = ["", "site/", "account/", "google/"];
 const load = (l: string) => Object.assign({}, ...FILES.map((dir) => read(`${dir}${l}`)));
 
 test("each area file has the same keys in ar and en", () => {
