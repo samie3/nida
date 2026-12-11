@@ -115,6 +115,10 @@ def _feature_routers():
     modules += [lines, campaigns, calls, compliance, internal_calls]
     # Phase 5: sign-up, onboarding, billing, public landing data, service-to-service usage.
     modules += [signup, onboarding, billing, public, internal_usage]
+    # Platform: CRM screens (board, deals, companies) and PDPL / sensitive-mode tools.
+    from app.routers import crm_views, privacy
+
+    modules += [crm_views, privacy]
     return [m.router for m in modules]
 
 
