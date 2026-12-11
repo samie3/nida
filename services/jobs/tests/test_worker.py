@@ -93,3 +93,14 @@ def test_schedule():
     names = {c.name for c in worker.WorkerSettings.cron_jobs}
     assert any("dialer_tick" in n for n in names) and any("after_call_run" in n for n in names)
     assert {f.__name__ for f in worker.WorkerSettings.functions} >= {"dialer_tick", "after_call_run"}
+
+
+# ---------------- Phase 4: smart upgrades ----------------
+def test_smart_jobs_post_to_their_endpoints_and_are_scheduled(token):
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen, body={"orgs": 1}))}
+    assert asyncio.run(worker.smart_tick(ctx)) == {"orgs": 1}
+    assert asyncio.run(worker.smart_daily(ctx)) == {"orgs": 1}
+    assert [r.url.path for r in seen] == ["/internal/smart/tick", "/internal/smart/daily"]
+    scheduled = {c.coroutine.__name__ for c in WorkerSettings.cron_jobs}
+    assert {"smart_tick", "smart_daily"} <= scheduled
