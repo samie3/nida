@@ -36,6 +36,7 @@ from app.models.crm import (
     PipelineStage,
     Tag,
 )
+from app.models.google import BackupRun, GmailMessage, GoogleConnection, GoogleSheetSync, Meeting
 from app.models.integrations import ApiKey, ProviderSetting, UsageCost
 from app.models.studio import Agent, AgentVersion, SoundAsset, Voice
 from app.models.workspace import (
@@ -48,6 +49,11 @@ from app.models.workspace import (
 )
 
 __all__ = [
+    "BackupRun",
+    "GmailMessage",
+    "GoogleConnection",
+    "GoogleSheetSync",
+    "Meeting",
     "ACTIVE_CALL_STATUSES",
     "Call",
     "Callback",

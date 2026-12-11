@@ -79,10 +79,12 @@ def _feature_routers():
         compliance,
         crm,
         dashboard,
+        google,
         imports,
         integrations,
         internal,
         internal_calls,
+        internal_google,
         internal_usage,
         knowledge,
         lines,
@@ -115,6 +117,8 @@ def _feature_routers():
     modules += [lines, campaigns, calls, compliance, internal_calls]
     # Phase 5: sign-up, onboarding, billing, public landing data, service-to-service usage.
     modules += [signup, onboarding, billing, public, internal_usage]
+    # Google Workspace: per-company OAuth, Calendar, Gmail, Contacts, Sheets, Drive backup.
+    modules += [google, internal_google]
     return [m.router for m in modules]
 
 

@@ -31,6 +31,10 @@ class ProductService(IdMixin, TimestampMixin, OrgScoped, Base):
     offers: Mapped[str] = mapped_column(Text, default="")
     faqs: Mapped[list] = mapped_column(JSON, default=list)  # [{"q": "...", "a": "..."}]
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Where the row came from: manual | google_sheets. Rows synced from a sheet carry the sheet link id
+    # + row key so the next sync updates them (and turns off rows deleted from the sheet).
+    source: Mapped[str] = mapped_column(String(32), default="manual", server_default="manual")
+    external_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
 class Instruction(IdMixin, TimestampMixin, OrgScoped, Base):

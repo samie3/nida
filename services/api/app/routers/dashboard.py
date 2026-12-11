@@ -17,6 +17,7 @@ from app.models import (
     Contact,
     DncEntry,
     KnowledgeDoc,
+    Meeting,
     PipelineStage,
     ProductService,
     TeamMember,
@@ -61,6 +62,29 @@ def summary(ctx: TenantContext = CanView) -> dict:
         "checklist": checklist,
         "calls_today": count(Call, Call.created_at >= day_start),
         "answered_today": count(Call, Call.created_at >= day_start, Call.answered_at.is_not(None)),
-        "meetings_booked": count(Call, Call.created_at >= day_start, Call.outcome == "meeting"),
+        "meetings_booked": _meetings_booked(db, day_start),
+        "meetings_today": count(
+            Meeting,
+            Meeting.status == "booked",
+            Meeting.start_at >= day_start,
+            Meeting.start_at < day_start + timedelta(days=1),
+        ),
         "callbacks_pending": count(Callback, Callback.status == "pending"),
     }
+
+
+def _meetings_booked(db, day_start) -> int:
+    """Meetings booked today: calendar bookings by the AI or the team, plus calls that ended in a meeting
+    without a calendar entry (so nothing is counted twice)."""
+    booked = db.execute(
+        select(func.count()).where(
+            Meeting.created_at >= day_start, Meeting.source.in_(("ai", "user")), Meeting.status == "booked"
+        )
+    ).scalar_one()
+    linked = select(Meeting.call_id).where(Meeting.call_id.is_not(None))
+    calls = db.execute(
+        select(func.count()).where(
+            Call.created_at >= day_start, Call.outcome == "meeting", Call.id.not_in(linked)
+        )
+    ).scalar_one()
+    return booked + calls
