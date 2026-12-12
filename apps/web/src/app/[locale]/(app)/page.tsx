@@ -109,7 +109,7 @@ export default function HomePage() {
             />
             <Link href="/integrations?tab=google" className="block rounded-[var(--radius-card)] transition hover:opacity-90">
               <Stat
-                label={t("meetings")}
+                label={t("meetingsLabel")}
                 value={f.number(data.meetings_booked ?? 0)}
                 icon={CalendarCheck}
                 hint={

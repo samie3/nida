@@ -275,7 +275,8 @@
   },
   "home": {
     "meetingsToday": "{n} في التقويم اليوم",
-    "meetingsConnect": "اربط تقويم Google"
+    "meetingsConnect": "اربط تقويم Google",
+    "meetingsLabel": "مواعيد حُجزت اليوم"
   },
   "contact": {
     "events": {

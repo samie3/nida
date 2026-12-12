@@ -275,7 +275,8 @@
   },
   "home": {
     "meetingsToday": "{n} on the calendar today",
-    "meetingsConnect": "Connect Google Calendar"
+    "meetingsConnect": "Connect Google Calendar",
+    "meetingsLabel": "Meetings booked today"
   },
   "contact": {
     "events": {
