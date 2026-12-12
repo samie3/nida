@@ -94,6 +94,8 @@ These branches hold real, tested backend code. Their screens are half-written. N
 | `platform-wip` | CRM board/deals/companies API, PDPL export + erase, sensitive mode (clinics), Redis rate limits, Docker CI "stack" job, PWA, Help center | 16 new pass | translations `messages/platform`, web build, `docs/TAILSCALE_SETUP.md`, `docs/OPERATIONS.md`, merge |
 | `phase-4-wip` | Best time to call, A/B tests, reactivation, pre-call research, sparring, weekly coaching, shadow mode, referral ask, voice per lead, dialect voice, Hijri dates, cost + speed meters | 33 new pass | 3 screen tabs + `/smart` page, call `voice_worker/smart_api.py` from the phone agent handler, merge |
 
+**Update 2026-12-12 afternoon:** all 4 branches now also have their screens and Arabic/English text written (Phase 4 and phase-3 already merged the latest `main` and wired the AI tools + smart features into real phone calls). Each still needs: one full test run, a final look at screenshots, then the merge below. Nothing is lost; the newest code is on the `-wip` branches.
+
 **Merge order:** `platform-wip` → `phase-3-wip` → `google-workspace-wip` → `phase-4-wip`. Each adds one database migration after `p5_0001`; when merging, point each new migration's `down_revision` at the current head so there is only one head (`alembic heads` must show one line). Run all tests, then push `main`.
 
 Still not built at all (see checklist): voicemail detection, your MP3 sounds on phone calls, transfer to a human, SIM rest when answer rate drops, call back missed calls in 60 s, modem watchdog, social DMs (Phase 6).
