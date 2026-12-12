@@ -1,11 +1,10 @@
 "use client";
 import { CalendarDays, Gift, Languages, Mic2, Plus, Search, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import * as React from "react";
 import { useCan } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -81,14 +80,10 @@ function VoiceRules({ voices, canEdit }: { voices: VoiceLite[]; canEdit: boolean
   const t = useTranslations("smart.personal");
   const tc = useTranslations("smart.common");
   const settings = useSmartSettings();
-  const [rules, setRules] = React.useState<VoiceRule[] | null>(null);
-  const [dialects, setDialects] = React.useState<Record<string, string>>({});
-  React.useEffect(() => {
-    if (settings.data && rules === null) {
-      setRules(settings.data.voice_rules);
-      setDialects(settings.data.dialect_voices as Record<string, string>);
-    }
-  }, [settings.data, rules]);
+  const [editRules, setRules] = React.useState<VoiceRule[] | null>(null);
+  const [editDialects, setDialects] = React.useState<Record<string, string> | null>(null);
+  const rules = editRules ?? settings.data?.voice_rules ?? null;
+  const dialects = editDialects ?? ((settings.data?.dialect_voices ?? {}) as Record<string, string>);
   if (!settings.data || rules === null) return <Skeleton className="h-64 rounded-[var(--radius-card)]" />;
   const complete = rules.every((r) => r.equals.trim() && r.voice_id);
   return (
@@ -343,20 +338,15 @@ function LeadPanel({ voices }: { voices: VoiceLite[] }) {
 export function PersonalTab() {
   const t = useTranslations("smart.personal");
   const tc = useTranslations("smart.common");
-  const locale = useLocale();
   const f = useFormat();
   const isAdmin = useCan("admin");
   const settings = useSmartSettings();
   const voices = useApi<VoiceLite[]>("/voice/voices");
-  const [ref, setRef] = React.useState<{ ar: string; en: string } | null>(null);
-  const [retention, setRetention] = React.useState<number | null>(null);
+  const [editRef, setRef] = React.useState<{ ar: string; en: string } | null>(null);
+  const [editRetention, setRetention] = React.useState<number | null>(null);
+  const ref = editRef ?? (settings.data ? { ar: settings.data.referral_text_ar, en: settings.data.referral_text_en } : null);
+  const retention = editRetention ?? settings.data?.enrichment_retention_days ?? null;
   const [today] = React.useState(() => new Date().toISOString());
-  React.useEffect(() => {
-    if (settings.data && ref === null) {
-      setRef({ ar: settings.data.referral_text_ar, en: settings.data.referral_text_en });
-      setRetention(settings.data.enrichment_retention_days);
-    }
-  }, [settings.data, ref]);
   if (settings.error) return <LoadError onRetry={settings.reload} />;
   if (!settings.data || !ref) return <Skeleton className="h-96 rounded-[var(--radius-card)]" />;
   const s = settings.data;
@@ -422,7 +412,6 @@ export function PersonalTab() {
       </div>
       <div className="flex flex-col gap-5">
         <VoiceRules voices={voices.data ?? []} canEdit={isAdmin} />
-        {locale === "ar" ? null : null}
       </div>
     </div>
   );

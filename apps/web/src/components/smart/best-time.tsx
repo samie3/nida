@@ -50,10 +50,8 @@ export function BestTimeTab() {
   const isAdmin = useCan("admin");
   const { data, error, reload } = useApi<BestTime>("/smart/best-time");
   const settings = useSmartSettings();
-  const [form, setForm] = React.useState<{ min: number; defer: number } | null>(null);
-  React.useEffect(() => {
-    if (settings.data && !form) setForm({ min: settings.data.best_time_min_samples, defer: settings.data.best_time_max_defer_hours });
-  }, [settings.data, form]);
+  const [edit, setForm] = React.useState<{ min: number; defer: number } | null>(null);
+  const form = edit ?? (settings.data ? { min: settings.data.best_time_min_samples, defer: settings.data.best_time_max_defer_hours } : null);
 
   if (error) return <LoadError onRetry={reload} />;
   if (!data) return <Skeleton className="h-96 rounded-[var(--radius-card)]" />;

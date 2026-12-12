@@ -75,9 +75,12 @@ function NewTest({ open, onClose, onCreated }: { open: boolean; onClose: () => v
   const campaigns = useApi<CampaignLite[]>(open ? "/campaigns" : null);
   const [d, setD] = React.useState<Draft>(EMPTY);
   const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => {
+  // Start from an empty draft every time the sheet opens (state adjusted during render, no effect).
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setD(EMPTY);
-  }, [open]);
+  }
   const setVariant = (i: 0 | 1, v: Partial<VariantDraft>) => {
     const next = [...d.variants] as Draft["variants"];
     next[i] = { ...next[i], ...v };

@@ -66,9 +66,12 @@ function RuleSheet({ draft, onClose, onSaved }: { draft: Draft | null; onClose: 
   const agents = useApi<AgentLite[]>(open ? "/agents" : null);
   const [d, setD] = React.useState<Draft>(EMPTY);
   const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => {
+  // Load the draft each time the sheet opens with a new one (state adjusted during render, no effect).
+  const [prevDraft, setPrevDraft] = React.useState<Draft | null>(null);
+  if (draft !== prevDraft) {
+    setPrevDraft(draft);
     if (draft) setD(draft);
-  }, [draft]);
+  }
   const save = async () => {
     setBusy(true);
     try {
