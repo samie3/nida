@@ -78,7 +78,14 @@ def settings(**kw) -> TelephonySettings:
 
 def make_manager(api=None, **kw):
     transport = FakeTransport()
-    m = CallManager(settings(**kw), transport, api or FakeApi(), frame_seconds=0.002, poll_seconds=0.01)
+    m = CallManager(
+        settings(**kw),
+        transport,
+        api or FakeApi(),
+        frame_seconds=0.002,
+        poll_seconds=0.01,
+        cause_wait_seconds=0.05,
+    )
     return m, transport
 
 
@@ -113,17 +120,25 @@ def test_stereo_wav_left_customer_right_agent():
 
 # ------------------------------------------------------------------ handlers
 def test_handler_resolution():
-    assert handlers.resolve("auto")[0] == "echo"
+    registered = handlers._handlers.pop("agent", None)  # main.py registers the AI agent
+    try:
+        assert handlers.resolve("auto")[0] == "echo"
+    finally:
+        if registered:
+            handlers.register_handler("agent", registered)
 
     async def agent(session):
         pass
 
+    previous = handlers._handlers.get("agent")
     handlers.register_handler("agent", agent)
     try:
         assert handlers.resolve("auto")[0] == "agent"
         assert handlers.resolve("echo")[0] == "echo"
     finally:
         handlers.unregister_handler("agent")
+        if previous:
+            handlers.register_handler("agent", previous)
     with pytest.raises(LookupError):
         handlers.resolve("nope")
 
@@ -184,6 +199,33 @@ def test_no_answer_and_line_error_and_ring_timeout():
         await until(lambda: "dialing" in api.statuses("a"))
         t.reject("a")
         await until(lambda: "no_answer" in api.statuses("a"))
+        assert [f for c, s, f in api.events if c == "a"][-1]["end_reason"] == "not_answered"
+
+        # busy (Q.850 cause 17) is told apart from no answer
+        await m.outbound({"call_id": "busy", "org_id": ORG, "to": "+966500000009", "line": {"device": "q0"}})
+        await until(lambda: "dialing" in api.statuses("busy"))
+        t.reject("busy", cause=17)
+        await until(lambda: "busy" in api.statuses("busy"))
+        assert [f for c, s, f in api.events if c == "busy"][-1]["end_reason"] == "busy"
+
+        # the cause arrives a moment after the channel is gone (hangup handler -> HTTP): still busy
+        await m.outbound({"call_id": "late", "org_id": ORG, "to": "+966500000008", "line": {"device": "q0"}})
+        await until(lambda: "dialing" in api.statuses("late"))
+        t.reject("late", cause=None)
+        await asyncio.sleep(0.01)
+        t.note_cause("late", 17)
+        await until(lambda: "busy" in api.statuses("late"))
+
+        # unknown cause = no answer; a wrong number = failed
+        await m.outbound({"call_id": "unk", "org_id": ORG, "to": "+966500000007", "line": {"device": "q0"}})
+        await until(lambda: "dialing" in api.statuses("unk"))
+        t.reject("unk", cause=None)
+        await until(lambda: "no_answer" in api.statuses("unk"))
+        await m.outbound({"call_id": "bad", "org_id": ORG, "to": "+966500000006", "line": {"device": "q0"}})
+        await until(lambda: "dialing" in api.statuses("bad"))
+        t.reject("bad", cause=1)
+        await until(lambda: "failed" in api.statuses("bad"))
+        assert [f for c, s, f in api.events if c == "bad"][-1]["end_reason"] == "invalid_number"
 
         t.fail_next = "modem offline"
         await m.outbound({"call_id": "b", "org_id": ORG, "to": "+966500000002", "line": {"device": "q0"}})
@@ -344,7 +386,10 @@ def test_asterisk_transport_dials_through_ari_and_audio_arrives_on_audiosocket()
         post = [c for c in calls if c.method == "POST"][0]
         assert post.url.params["endpoint"] == "Quectel/quectel1/0501234567"
         assert post.url.params["context"] == "nida-outbound"
-        assert json.loads(post.content)["variables"] == {"NIDA_CALL_ID": cid}
+        assert json.loads(post.content)["variables"] == {
+            "NIDA_CALL_ID": cid,
+            "CHANNEL(hangup_handler_push)": "nida-hangup,s,1",
+        }
         assert post.headers["authorization"].startswith("Basic ")
         # Asterisk connects the answered call to our AudioSocket with the call id
         r, w = await asyncio.open_connection("127.0.0.1", transport.server.port)
@@ -412,8 +457,13 @@ def test_telephony_endpoints_need_the_token_and_work(monkeypatch):
                 c.get("/telephony/asterisk/inbound", params={"device": "q", "token": "bad"}).status_code
                 == 401
             )
+            r = c.get("/telephony/asterisk/hangup", params={"call_id": "o1", "cause": 17, "token": "tok"})
+            assert r.text == "ok" and t.end_cause("o1") == 17
+            assert (
+                c.get("/telephony/asterisk/hangup", params={"call_id": "o1", "cause": 17}).status_code == 401
+            )
             st = c.get("/telephony/status", headers=h).json()
-            assert st["transport"] == "fake" and "echo" in st["handlers"]
+            assert st["transport"] == "fake" and {"echo", "agent"} <= set(st["handlers"])
             assert c.post("/telephony/hangup", json={"call_id": "nope"}, headers=h).json() == {"ok": False}
             assert c.post("/telephony/stop-all", json={"org_id": ORG}, headers=h).json()["ok"] is True
         finally:

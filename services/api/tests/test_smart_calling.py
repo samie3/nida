@@ -238,6 +238,11 @@ def test_call_context_carries_hijri_referral_voice_and_dialect(client, at):
     assert compiled["voice"]["tts_provider"] == "elevenlabs" and compiled["voice"]["tts_voice"] == "noura"
     assert "تعرف أحد يستفيد؟" in compiled["system_prompt"] and compiled["call_id"] == call_id
     assert compiled["dialect_voices"]["egyptian"]["voice"] == "masri"
+    # The call context's own agent is the same smart agent, compliance statements kept.
+    assert (
+        ctx["agent"]["voice"]["tts_voice"] == "noura" and "تعرف أحد يستفيد؟" in ctx["agent"]["system_prompt"]
+    )
+    assert compiled["system_prompt"] == ctx["agent"]["system_prompt"] and compiled["session_id"] == call_id
     # Per-lead dialect known → that dialect's voice wins over the rule.
     assert owner.patch(f"/smart/contacts/{cid}/profile", json={"dialect": "egyptian"}).status_code == 200
     again = client.get(f"/internal/smart/calls/{call_id}/agent", headers=INTERNAL).json()

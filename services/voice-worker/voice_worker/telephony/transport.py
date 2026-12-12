@@ -20,6 +20,21 @@ class TransportError(Exception):
     pass
 
 
+# Q.850 hangup causes -> what happened to a call that was never answered.
+BUSY_CAUSES = {17: "busy", 21: "rejected"}  # 21 = the customer declined (some networks)
+FAILED_CAUSES = {1: "invalid_number", 3: "invalid_number", 22: "invalid_number", 28: "invalid_number"}
+FAILED_CAUSES |= dict.fromkeys((27, 34, 38, 41, 42, 44, 47, 58, 63, 79, 88, 102, 111, 127), "network_error")
+
+
+def not_reached_outcome(cause: int | None) -> tuple[str, str]:
+    """(call status, end reason) for an unanswered call. Unknown cause = plain no answer."""
+    if cause in BUSY_CAUSES:
+        return "busy", BUSY_CAUSES[cause]
+    if cause in FAILED_CAUSES:
+        return "failed", FAILED_CAUSES[cause]
+    return "no_answer", "not_answered"
+
+
 class CallTransport(ABC):
     name = "base"
 
@@ -41,6 +56,17 @@ class CallTransport(ABC):
 
     async def health(self) -> dict:
         return {"transport": self.name, "ok": True}
+
+    # Why a channel ended (Q.850 cause). Asterisk reports it from a hangup handler in the dialplan
+    # (`[nida-hangup]` -> /telephony/asterisk/hangup); the fake transport sets it directly.
+    def note_cause(self, call_id: str, cause: int) -> None:
+        causes = self.__dict__.setdefault("_causes", {})
+        if len(causes) > 5000:
+            causes.clear()
+        causes[call_id] = cause
+
+    def end_cause(self, call_id: str) -> int | None:
+        return self.__dict__.get("_causes", {}).get(call_id)
 
 
 def format_number(number: str, fmt: str) -> str:
@@ -77,7 +103,8 @@ class AsteriskTransport(CallTransport):
                 endpoint=endpoint,
                 context=self.s.outbound_context,
                 timeout=self.s.ring_timeout_seconds,
-                variables={"NIDA_CALL_ID": call_id},
+                # The hangup handler tells us why an unanswered call ended (busy vs no answer).
+                variables={"NIDA_CALL_ID": call_id, "CHANNEL(hangup_handler_push)": "nida-hangup,s,1"},
             )
         except AriError as exc:
             raise TransportError(str(exc)) from exc
@@ -153,8 +180,11 @@ class FakeTransport(CallTransport):
         session = await self.attach(call_id, link)
         return session, link
 
-    def reject(self, call_id: str) -> None:
-        """Simulate no answer / busy: the channel disappears."""
+    def reject(self, call_id: str, cause: int | None = 19) -> None:
+        """Simulate an unanswered call: the channel disappears with a Q.850 cause
+        (19 = no answer, 17 = busy, 21 = declined, None = cause unknown)."""
+        if cause is not None:
+            self.note_cause(call_id, cause)
         self.states[call_id] = None
 
 

@@ -85,12 +85,37 @@ def test_minutes_and_lines_limits_and_expired_trial():
 def test_registered_lines_counter_is_used():
     c = signup_verified("l@x.sa", "L")
     org_id = _org_id(c)
+    original = limits._counters.get("lines")
     limits.register_counter("lines", lambda db, oid: 1)
     try:
         with SessionLocal() as db, pytest.raises(limits.LimitExceeded):
             limits.check(db, org_id, "lines", 1)
     finally:
-        limits._counters.pop("lines", None)
+        if original is None:
+            limits._counters.pop("lines", None)
+        else:
+            limits.register_counter("lines", original)
+
+
+def test_phone_lines_count_toward_plan_limit():
+    """Trial = 1 line: the second enabled line is refused (402), a disabled one frees the slot."""
+    import app.routers.lines  # noqa: F401  (registers the real counter)
+
+    c = signup_verified("ph@x.sa", "PH")
+    r1 = c.post("/lines", json={"name": "L1", "device": "quectel0"})
+    assert r1.status_code == 201, r1.text
+    r2 = c.post("/lines", json={"name": "L2", "device": "quectel1"})
+    assert r2.status_code == 402 and r2.json()["detail"]["code"] == "plan_limit_reached"
+    assert r2.json()["detail"]["metric"] == "lines"
+    # a disabled second line does not count... but adding it still needs a free slot
+    assert c.patch(f"/lines/{r1.json()['id']}", json={"enabled": False}).status_code == 200
+    r3 = c.post("/lines", json={"name": "L2", "device": "quectel1"})
+    assert r3.status_code == 201, r3.text
+    # switching the first one back on would make 2 enabled lines -> refused
+    r4 = c.patch(f"/lines/{r1.json()['id']}", json={"enabled": True})
+    assert r4.status_code == 402 and r4.json()["detail"]["code"] == "plan_limit_reached"
+    # renaming an enabled line is not a new slot
+    assert c.patch(f"/lines/{r3.json()['id']}", json={"name": "Renamed"}).status_code == 200
 
 
 def test_unmanaged_orgs_have_no_limits():

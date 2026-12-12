@@ -103,9 +103,18 @@ async def asterisk_inbound(
     return f"reject {res.get('reason', 'rejected')}"
 
 
+@router.get("/asterisk/hangup", response_class=PlainTextResponse)
+async def asterisk_hangup(
+    call_id: str = Query(max_length=64), cause: int = Query(default=0, ge=0, le=255)
+) -> str:
+    """For the dialplan's hangup handler: why an outbound channel ended (Q.850 cause, 17 = busy)."""
+    manager().transport.note_cause(call_id, cause)
+    return "ok"
+
+
 class SimulateIn(BaseModel):
     call_id: str = Field(max_length=64)
-    outcome: str = Field(default="answer", pattern="^(answer|no_answer)$")
+    outcome: str = Field(default="answer", pattern="^(answer|no_answer|busy)$")
 
 
 @router.post("/fake/simulate")
@@ -114,8 +123,8 @@ async def fake_simulate(body: SimulateIn) -> dict:
     m = manager()
     if m.transport.name != "fake":
         raise HTTPException(status.HTTP_409_CONFLICT, "not_fake_transport")
-    if body.outcome == "no_answer":
-        m.transport.reject(body.call_id)
+    if body.outcome in ("no_answer", "busy"):
+        m.transport.reject(body.call_id, 17 if body.outcome == "busy" else 19)
         return {"ok": True}
     session, _ = await m.transport.answer(body.call_id)
     return {"ok": session is not None}

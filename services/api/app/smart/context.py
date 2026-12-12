@@ -76,36 +76,46 @@ def smart_context(db: Session, org: Org, call: Call) -> dict:
     }
 
 
-def compile_for_call(db: Session, org: Org, call: Call) -> dict | None:
-    """The compiled agent for a phone call with every smart upgrade applied (None if no agent)."""
-    smart = smart_context(db, org, call)
-    agent = db.get(Agent, call.agent_id) if call.agent_id else None
-    if agent is None:
-        return None
-    if smart["ab"] and smart["ab"].get("version"):
-        agent = (
-            ab_test.agent_for_variant(db, {"agent_id": str(agent.id), "version": smart["ab"]["version"]})
-            or agent
-        )
-    contact = db.get(Contact, call.contact_id) if call.contact_id else None
-    compiled = agent_prompt.compile_agent(db, org, agent, contact_name=contact.full_name if contact else "")
-    if smart["prompt_addendum"]:
-        compiled["system_prompt"] = (compiled["system_prompt"] + "\n\n" + smart["prompt_addendum"])[
+def variant_agent(db: Session, agent: Agent, smart: dict | None) -> Agent:
+    """The A/B variant's pinned agent version (unsaved snapshot), else the agent as it is."""
+    ab = (smart or {}).get("ab") or {}
+    if not ab.get("version"):
+        return agent
+    try:
+        return ab_test.agent_for_variant(db, {"agent_id": str(agent.id), "version": ab["version"]}) or agent
+    except Exception:  # noqa: BLE001 - a smart upgrade must never block a call
+        return agent
+
+
+def apply_smart(compiled: dict, smart: dict | None, call: Call) -> dict:
+    """Add the Phase 4 upgrades to an agent compiled for a phone call (pure, never raises)."""
+    smart = smart or {}
+    if smart.get("prompt_addendum"):
+        compiled["system_prompt"] = (compiled.get("system_prompt", "") + "\n\n" + smart["prompt_addendum"])[
             : agent_prompt.MAX_PROMPT_CHARS + 4000
         ]
-    if smart["voice_override"]:
+    override = smart.get("voice_override")
+    if override:
         voice = dict(compiled.get("voice") or {})
-        fb = {
-            **(voice.get("fallback_voices") or {}),
-            **(smart["voice_override"].get("fallback_voices") or {}),
-        }
-        voice.update({k: v for k, v in smart["voice_override"].items() if k != "fallback_voices"})
+        fb = {**(voice.get("fallback_voices") or {}), **(override.get("fallback_voices") or {})}
+        voice.update({k: v for k, v in override.items() if k != "fallback_voices"})
         if fb:
             voice["fallback_voices"] = fb
         compiled["voice"] = voice
-    compiled["dialect_voices"] = smart["dialect_voices"]
-    compiled["shadow"] = smart["shadow"]
-    compiled["latency_target_ms"] = smart["latency_target_ms"]
-    compiled["ab"] = smart["ab"]
+    compiled["dialect_voices"] = smart.get("dialect_voices") or {}
+    compiled["shadow"] = bool(smart.get("shadow"))
+    compiled["latency_target_ms"] = smart.get("latency_target_ms")
+    compiled["ab"] = smart.get("ab")
     compiled["call_id"] = str(call.id)
     return compiled
+
+
+def compile_for_call(db: Session, org: Org, call: Call) -> dict | None:
+    """The compiled agent for a phone call with every smart upgrade applied (None if no agent).
+
+    Same agent as the call context (`GET /internal/calls/{id}/context` → "agent"): compliance
+    statements, call notes and memory included, so the two can never disagree.
+    """
+    from app.routers.internal_calls import build_context  # late import: routers import this module
+
+    return build_context(db, org, call).get("agent")
