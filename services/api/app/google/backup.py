@@ -109,7 +109,9 @@ def export_org(db: Session, org_id: uuid.UUID, path: str) -> tuple[int, dict[str
 def _folders(conn: GoogleConnection, org: Org, access: str) -> dict:
     client = get_client()
     d = settings_of(conn)
-    root = client.ensure_folder(access, f"{get_settings().brand_name} backups – {org.name}"[:200], None, d.get("folder_id"))
+    root = client.ensure_folder(
+        access, f"{get_settings().brand_name} backups – {org.name}"[:200], None, d.get("folder_id")
+    )
     data = client.ensure_folder(
         access, "data", root, d.get("data_folder_id") if root == d.get("folder_id") else None
     )

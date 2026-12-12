@@ -188,7 +188,13 @@
         "active": "متوفر (نعم/لا)",
         "key": "الرمز / SKU",
         "ignore": "لا تستخدم"
-      }
+      },
+      "needName": "اختر عمودًا واحدًا للاسم.",
+      "needKey": "اختر عمودًا واحدًا على الأقل لرقم الجوال أو البريد.",
+      "autoOff": "مزامنة يدوية فقط",
+      "loadError": "تعذّر تحميل الجداول المرتبطة.",
+      "retry": "حاول مرة أخرى",
+      "tag": "وسم لكل عميل مستورد (اختياري)"
     },
     "drive": {
       "title": "نسخ احتياطي ليلي في Drive",
@@ -211,7 +217,13 @@
         "nightly": "ليلي",
         "manual": "يدوي"
       },
-      "lastBackup": "آخر نسخة {when}"
+      "lastBackup": "آخر نسخة {when}",
+      "hourHint": "بتوقيت شركتك المحلي. اختر ساعة هادئة.",
+      "nightlyAt": "كل ليلة الساعة {time}",
+      "off": "النسخ الليلي متوقف",
+      "keeps": "يحتفظ بها {n} يومًا",
+      "noSecrets": "بدون كلمات المرور والمفاتيح",
+      "noneBody": "اضغط «نسخ احتياطي الآن» لعمل أول نسخة."
     },
     "email": {
       "button": "بريد",
@@ -223,13 +235,23 @@
       "sent": "تم إرسال البريد",
       "noEmail": "لا يوجد بريد إلكتروني لهذا العميل.",
       "notConnected": "اربط Gmail من «التكاملات ← Google Workspace» لتراسل من هنا.",
-      "setup": "إعداد Gmail"
+      "setup": "إعداد Gmail",
+      "from": "من",
+      "history": "الرسائل",
+      "noHistory": "لا توجد رسائل مع هذا العميل بعد.",
+      "sending": "جارٍ الإرسال…",
+      "bodyHint": "نص عادي. الردود تظهر في هذه الصفحة."
     },
     "importCard": {
       "title": "من Google",
       "body": "استورد جهات اتصال Google أو اربط جدول Google يبقى متزامنًا.",
-      "open": "فتح Google Workspace"
-    }
+      "open": "فتح Google Workspace",
+      "contacts": "جهات اتصال Google",
+      "sheets": "جداول Google",
+      "connect": "اربط Google",
+      "notConnected": "اربط حساب Google مرة واحدة، ثم استورد بضغطة."
+    },
+    "setUp": "إعداد ←"
   },
   "errors": {
     "google_not_configured": "احفظ مفتاح Google أولًا.",

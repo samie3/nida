@@ -9,7 +9,6 @@ import {
   ListOrdered,
   Mail,
   MessageCircle,
-  Plug,
   Plus,
   RotateCcw,
   SlidersHorizontal,
@@ -31,9 +30,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { GoogleMark, GoogleTab } from "@/components/google/google-tab";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { usePathname, useRouter } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { useFormat } from "@/lib/format";
@@ -48,6 +48,7 @@ const CAPS = ["realtime", "llm", "stt", "tts", "embedding"] as const;
 
 function ProvidersTab() {
   const t = useTranslations("integrations");
+  const tg = useTranslations("google");
   const tc = useTranslations("common");
   const f = useFormat();
   const canAdmin = useCan("admin");
@@ -191,8 +192,17 @@ function ProvidersTab() {
           <CardDescription>{t("otherBody")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-3">
+          <Link
+            href="/integrations?tab=google"
+            className="flex items-center gap-3 rounded-2xl bg-surface-muted p-3 transition-colors hover:bg-accent-soft/50"
+          >
+            <GoogleMark className="size-5" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{t("other.google")}</p>
+              <p className="text-xs text-accent">{tg("setUp")}</p>
+            </div>
+          </Link>
           {[
-            { key: "google", icon: Plug },
             { key: "whatsapp", icon: MessageCircle },
             { key: "smtp", icon: Mail },
           ].map(({ key, icon: Icon }) => (
@@ -440,14 +450,17 @@ function UsageTab() {
   );
 }
 
-type Tab = "providers" | "order" | "usage";
+type Tab = "providers" | "order" | "usage" | "google";
+const TABS: Tab[] = ["providers", "order", "usage", "google"];
+const GoogleIcon = ({ className }: { className?: string }) => <GoogleMark className={className} />;
 
 function IntegrationsInner() {
   const t = useTranslations("integrations");
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const tab = (["providers", "order", "usage"].includes(params.get("tab") ?? "") ? params.get("tab") : "providers") as Tab;
+  const tab = (TABS.includes(params.get("tab") as Tab) ? params.get("tab") : "providers") as Tab;
+  const tg = useTranslations("google");
   return (
     <>
       <PageHeader title={t("title")} description={t("subtitle")} />
@@ -460,6 +473,7 @@ function IntegrationsInner() {
             { value: "providers", label: t("tabs.providers"), icon: KeyRound },
             { value: "order", label: t("tabs.order"), icon: ListOrdered },
             { value: "usage", label: t("tabs.usage"), icon: BarChart3 },
+            { value: "google", label: tg("tab"), icon: GoogleIcon },
           ]}
         />
       </div>
@@ -467,6 +481,7 @@ function IntegrationsInner() {
         {tab === "providers" && <ProvidersTab />}
         {tab === "order" && <OrderTab />}
         {tab === "usage" && <UsageTab />}
+        {tab === "google" && <GoogleTab />}
       </div>
     </>
   );

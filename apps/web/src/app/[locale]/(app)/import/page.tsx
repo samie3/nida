@@ -7,14 +7,13 @@ import {
   FileSpreadsheet,
   RotateCcw,
   ShieldAlert,
-  Sheet as SheetIcon,
   UploadCloud,
   Users,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
+import { GoogleImportCard } from "@/components/google/import-card";
 import { useCan } from "@/components/shell/me-context";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
@@ -225,11 +224,7 @@ export default function ImportPage() {
               </div>
             </Card>
           )}
-          <Card className="flex items-center gap-3 p-4 opacity-70">
-            <SheetIcon className="size-5 text-success" />
-            <p className="flex-1 text-sm">{t("googleSoon")}</p>
-            <Badge>{t("soon")}</Badge>
-          </Card>
+          <GoogleImportCard />
         </div>
       )}
 

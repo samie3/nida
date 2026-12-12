@@ -188,7 +188,13 @@
         "active": "Available (yes/no)",
         "key": "Code / SKU",
         "ignore": "Don't use"
-      }
+      },
+      "needName": "Match one column to Name.",
+      "needKey": "Match at least one column to Phone or Email.",
+      "autoOff": "Manual sync only",
+      "loadError": "Could not load linked sheets.",
+      "retry": "Try again",
+      "tag": "Tag every imported lead (optional)"
     },
     "drive": {
       "title": "Nightly backup to Drive",
@@ -211,7 +217,13 @@
         "nightly": "Nightly",
         "manual": "Manual"
       },
-      "lastBackup": "Last backup {when}"
+      "lastBackup": "Last backup {when}",
+      "hourHint": "Your company's local time. Pick a quiet hour.",
+      "nightlyAt": "Every night at {time}",
+      "off": "Nightly backup is off",
+      "keeps": "Keeps {n} days",
+      "noSecrets": "Passwords and keys excluded",
+      "noneBody": "Press \"Back up now\" to make the first one."
     },
     "email": {
       "button": "Email",
@@ -223,13 +235,23 @@
       "sent": "Email sent",
       "noEmail": "This lead has no email address.",
       "notConnected": "Connect Gmail in Integrations → Google Workspace to email from here.",
-      "setup": "Set up Gmail"
+      "setup": "Set up Gmail",
+      "from": "From",
+      "history": "Emails",
+      "noHistory": "No emails with this lead yet.",
+      "sending": "Sending…",
+      "bodyHint": "Plain text. Replies appear on this page."
     },
     "importCard": {
       "title": "From Google",
       "body": "Import Google Contacts or link a Google Sheet that stays in sync.",
-      "open": "Open Google Workspace"
-    }
+      "open": "Open Google Workspace",
+      "contacts": "Google Contacts",
+      "sheets": "Google Sheets",
+      "connect": "Connect Google",
+      "notConnected": "Connect your Google account once, then import with one tap."
+    },
+    "setUp": "Set up →"
   },
   "errors": {
     "google_not_configured": "Save your Google key first.",

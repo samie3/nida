@@ -211,7 +211,9 @@ def test_book_with_meet_link_then_double_booking_and_cancel(client, fake_g, at):
     assert past.json()["detail"] == "in_the_past"
     timeline = c.get(f"/contacts/{cid}").json()["events"]
     assert any(e["kind"] == "meeting_booked" for e in timeline)
-    assert c.get("/dashboard/summary").json()["meetings_booked"] == 1
+    summary = c.get("/dashboard/summary").json()
+    assert summary["meetings_booked"] == 1 and summary["calendar_connected"] is True
+    assert summary["meetings_today"] == 1  # 13:00 today
     r = c.delete(f"/google/calendar/meetings/{m['id']}")
     assert r.status_code == 200 and r.json()["status"] == "cancelled"
     assert fake_g.events[ev["id"]]["status"] == "cancelled"

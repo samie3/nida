@@ -16,6 +16,7 @@ from app.models import (
     Consent,
     Contact,
     DncEntry,
+    GoogleConnection,
     KnowledgeDoc,
     Meeting,
     PipelineStage,
@@ -70,7 +71,13 @@ def summary(ctx: TenantContext = CanView) -> dict:
             Meeting.start_at < day_start + timedelta(days=1),
         ),
         "callbacks_pending": count(Callback, Callback.status == "pending"),
+        "calendar_connected": _calendar_connected(db),
     }
+
+
+def _calendar_connected(db) -> bool:
+    conn = db.execute(select(GoogleConnection)).scalar_one_or_none()
+    return bool(conn and conn.status == "connected" and "calendar" in (conn.features or []))
 
 
 def _meetings_booked(db, day_start) -> int:

@@ -4,10 +4,13 @@ import {
   ArrowRight,
   Ban,
   Brain,
+  CalendarCheck,
+  CalendarX,
   CircleDot,
   FileUp,
   GitMerge,
   Mail,
+  MailOpen,
   MessageSquareText,
   PhoneCall,
   PhoneForwarded,
@@ -23,6 +26,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import * as React from "react";
 import { ContactCalls } from "@/components/calls/contact-calls";
+import { EmailButton } from "@/components/google/email-sheet";
 import { type ContactDetail, type Stage, type Tag, stageTone } from "@/components/leads/types";
 import { useCan } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +43,7 @@ import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { Phone, useFormat } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
+import { cn } from "@/lib/utils";
 
 const EVENT_ICON: Record<string, typeof CircleDot> = {
   created: UserPlus,
@@ -52,6 +57,18 @@ const EVENT_ICON: Record<string, typeof CircleDot> = {
   call: PhoneCall,
   call_summary: Sparkles,
   call_transfer: PhoneForwarded,
+  email_out: Mail,
+  email_in: MailOpen,
+  meeting_booked: CalendarCheck,
+  meeting_cancelled: CalendarX,
+};
+
+/** Accent colours so emails and meetings stand out in the timeline. */
+const EVENT_TONE: Record<string, string> = {
+  email_out: "border-accent/30 bg-accent-soft text-accent",
+  email_in: "border-success/30 bg-success-soft text-success",
+  meeting_booked: "border-accent/30 bg-accent-soft text-accent",
+  meeting_cancelled: "border-danger/30 bg-danger-soft text-danger",
 };
 
 export default function ContactPage() {
@@ -146,6 +163,11 @@ export default function ContactPage() {
             {c.city && <span>{c.city}</span>}
           </div>
         </div>
+        {canEdit && (
+          <div className="flex gap-2 sm:self-end">
+            <EmailButton contact={c} onSent={reload} />
+          </div>
+        )}
         <div className="flex flex-col gap-1 sm:w-48">
           <label htmlFor="stage" className="text-xs text-subtle">
             {t("stage")}
@@ -202,7 +224,12 @@ export default function ContactPage() {
                       : ev.title;
                 return (
                   <li key={ev.id} className="relative flex gap-3 animate-fade-in">
-                    <div className="z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-solid text-muted">
+                    <div
+                      className={cn(
+                        "z-10 flex size-8 shrink-0 items-center justify-center rounded-full border",
+                        EVENT_TONE[ev.kind] ?? "border-border bg-surface-solid text-muted",
+                      )}
+                    >
                       <Icon className="size-4" />
                     </div>
                     <div className="min-w-0 flex-1 pt-1">
