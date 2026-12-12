@@ -1,25 +1,31 @@
-CH = {"sms": "SMS", "whatsapp": "WhatsApp", "email": "Email"}
-STATUS = {"queued": "Queued", "sending": "Sending", "sent": "Sent", "delivered": "Delivered", "read": "Read", "failed": "Not sent", "received": "Received", "blocked": "Blocked"}
-REASON = {
-    "channel_off": "this channel is turned off",
-    "no_address": "no mobile number or email for this person",
-    "empty_message": "the message is empty",
-    "opted_out": "this person asked not to be contacted",
-    "no_consent": "no marketing consent from this person",
-    "whatsapp_window_closed": "WhatsApp allows only approved templates after 24 hours",
-    "no_sms_line": "no SIM line can send SMS right now",
-    "channel_not_configured": "the channel is not set up yet",
-    "all_providers_failed": "the provider did not accept it",
-    "unknown_channel": "unknown channel",
-}
-en = {
-  "nav": {"automations": "Automations"},
-  "settings": {"tabs": {"channels": "Channels"}},
-  "calls": {"listenLive": "Listen"},
-  "contactEvents": {"message": "Message", "meeting": "Meeting booked", "meeting_canceled": "Meeting canceled"},
+{
+  "nav": {
+    "automations": "Automations"
+  },
+  "settings": {
+    "tabs": {
+      "channels": "Channels"
+    }
+  },
+  "calls": {
+    "listenLive": "Listen"
+  },
+  "contactEvents": {
+    "message": "Message",
+    "meeting": "Meeting booked",
+    "meeting_canceled": "Meeting canceled"
+  },
   "integrations": {
-    "caps": {"whatsapp": "WhatsApp", "email": "Email"},
-    "otherState": {"ready": "Ready", "setup": "Needs setup", "off": "Turned off", "later": "Connects with your Google account"},
+    "caps": {
+      "whatsapp": "WhatsApp",
+      "email": "Email"
+    },
+    "otherState": {
+      "ready": "Ready",
+      "setup": "Needs setup",
+      "off": "Turned off",
+      "later": "Connects with your Google account"
+    }
   },
   "errors": {
     "invalid_trigger": "Pick what starts this automation.",
@@ -39,7 +45,7 @@ en = {
     "invalid_link": "This link is not valid.",
     "invalid_days": "Pick at least one valid day.",
     "invalid_channel": "Unknown channel.",
-    "invalid_email": "One of the email addresses is not valid.",
+    "invalid_email": "One of the email addresses is not valid."
   },
   "inbox": {
     "title": "Inbox",
@@ -52,11 +58,48 @@ en = {
     "emptyTitle": "No conversations yet",
     "emptyBody": "Messages you send and replies from customers show up here.",
     "you": "You",
-    "media": {"none": "Attachment", "audio": "Voice note", "image": "Photo", "video": "Video", "document": "Document", "sticker": "Sticker", "location": "Location"},
-    "channel": CH,
-    "status": STATUS,
-    "reason": REASON,
-    "by": {"ai": "AI", "automation": "Automation", "customer": "Customer", "system": "System"},
+    "media": {
+      "none": "Attachment",
+      "audio": "Voice note",
+      "image": "Photo",
+      "video": "Video",
+      "document": "Document",
+      "sticker": "Sticker",
+      "location": "Location"
+    },
+    "channel": {
+      "sms": "SMS",
+      "whatsapp": "WhatsApp",
+      "email": "Email"
+    },
+    "status": {
+      "queued": "Queued",
+      "sending": "Sending",
+      "sent": "Sent",
+      "delivered": "Delivered",
+      "read": "Read",
+      "failed": "Not sent",
+      "received": "Received",
+      "blocked": "Blocked"
+    },
+    "reason": {
+      "channel_off": "this channel is turned off",
+      "no_address": "no mobile number or email for this person",
+      "empty_message": "the message is empty",
+      "opted_out": "this person asked not to be contacted",
+      "no_consent": "no marketing consent from this person",
+      "whatsapp_window_closed": "WhatsApp allows only approved templates after 24 hours",
+      "no_sms_line": "no SIM line can send SMS right now",
+      "channel_not_configured": "the channel is not set up yet",
+      "all_providers_failed": "the provider did not accept it",
+      "unknown_channel": "unknown channel"
+    },
+    "by": {
+      "ai": "AI",
+      "automation": "Automation",
+      "customer": "Customer",
+      "system": "System"
+    },
     "received": "Received",
     "optedOut": "Opted out",
     "optedOutBody": "This person asked not to be contacted. Messages to them are blocked.",
@@ -82,7 +125,7 @@ en = {
     "notReady": "Not set up",
     "pickTitle": "Pick a conversation",
     "pickBody": "Choose someone on the left to read and reply.",
-    "footer": "Customers who write STOP, إيقاف or \"don't message me\" are opted out of every channel at once.",
+    "footer": "Customers who write STOP, إيقاف or \"don't message me\" are opted out of every channel at once."
   },
   "calendar": {
     "title": "Calendar",
@@ -99,7 +142,12 @@ en = {
     "free": "Free",
     "emptyTitle": "No meetings this week",
     "emptyBody": "Meetings appear here when the AI books one during a call, or when you book one.",
-    "status": {"booked": "Booked", "done": "Done", "canceled": "Canceled", "no_show": "No-show"},
+    "status": {
+      "booked": "Booked",
+      "done": "Done",
+      "canceled": "Canceled",
+      "no_show": "No-show"
+    },
     "byAi": "Booked by AI",
     "byTeam": "Booked by team",
     "confirmed": "Confirmed",
@@ -124,7 +172,15 @@ en = {
     "notes": "Notes",
     "sendConfirmation": "Send the customer a confirmation",
     "workDays": "Working days",
-    "weekday": {"0": "Mon", "1": "Tue", "2": "Wed", "3": "Thu", "4": "Fri", "5": "Sat", "6": "Sun"},
+    "weekday": {
+      "0": "Mon",
+      "1": "Tue",
+      "2": "Wed",
+      "3": "Thu",
+      "4": "Fri",
+      "5": "Sat",
+      "6": "Sun"
+    },
     "from": "From",
     "to": "To",
     "length": "Meeting length",
@@ -139,8 +195,12 @@ en = {
     "avoidPrayerHint": "No meetings during the prayer pause of your call rules.",
     "confirmVia": "Confirm with",
     "confirmViaHint": "Tried in this order until one works.",
-    "channel": CH,
-    "googleSoon": "Meetings are kept in your built-in calendar. Google Calendar sync is added when you connect a Google account.",
+    "channel": {
+      "sms": "SMS",
+      "whatsapp": "WhatsApp",
+      "email": "Email"
+    },
+    "googleSoon": "Meetings are kept in your built-in calendar. Google Calendar sync is added when you connect a Google account."
   },
   "reports": {
     "title": "Reports",
@@ -149,7 +209,12 @@ en = {
     "exportExcel": "Excel",
     "exportSummary": "Export summary",
     "period": "Period",
-    "preset": {"7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days", "custom": "Custom"},
+    "preset": {
+      "7": "Last 7 days",
+      "30": "Last 30 days",
+      "90": "Last 90 days",
+      "custom": "Custom"
+    },
     "from": "From",
     "to": "To",
     "allCampaigns": "All campaigns",
@@ -182,12 +247,16 @@ en = {
     "min": "min",
     "noRows": "No calls in this period.",
     "messages": "Messages sent",
-    "channel": CH,
+    "channel": {
+      "sms": "SMS",
+      "whatsapp": "WhatsApp",
+      "email": "Email"
+    },
     "received": "{n} received",
     "notSent": "{n} not sent",
     "costByProvider": "Cost by AI provider",
     "noCosts": "No AI costs in this period.",
-    "requests": "{n} requests",
+    "requests": "{n} requests"
   },
   "automations": {
     "title": "Automations",
@@ -232,7 +301,7 @@ en = {
       "contact_created": "A new lead is added",
       "tag_added": "A tag is added",
       "message_received": "A customer sends a message",
-      "meeting_booked": "A meeting is booked",
+      "meeting_booked": "A meeting is booked"
     },
     "triggerHint": {
       "call_outcome": "After the AI writes the call summary.",
@@ -241,7 +310,7 @@ en = {
       "contact_created": "Added by hand, by import or by an incoming message.",
       "tag_added": "When someone adds this tag to a lead.",
       "message_received": "Any incoming WhatsApp, SMS or email.",
-      "meeting_booked": "Booked by the AI during a call or by your team.",
+      "meeting_booked": "Booked by the AI during a call or by your team."
     },
     "pickOutcomes": "Which results?",
     "pickChannels": "Which channels?",
@@ -266,9 +335,18 @@ en = {
       "contact.email": "Email",
       "contact.phone": "Phone",
       "event.outcome": "Call result",
-      "event.channel": "Message channel",
+      "event.channel": "Message channel"
     },
-    "ops": {"eq": "is", "neq": "is not", "contains": "contains", "in": "is one of", "gte": "is at least", "lte": "is at most", "exists": "is filled in", "not_exists": "is empty"},
+    "ops": {
+      "eq": "is",
+      "neq": "is not",
+      "contains": "contains",
+      "in": "is one of",
+      "gte": "is at least",
+      "lte": "is at most",
+      "exists": "is filled in",
+      "not_exists": "is empty"
+    },
     "action": {
       "send_sms": "Send SMS",
       "send_whatsapp": "Send WhatsApp",
@@ -278,16 +356,22 @@ en = {
       "create_task": "Create a task",
       "move_stage": "Move to stage",
       "add_tag": "Add a tag",
-      "notify_user": "Notify the team",
+      "notify_user": "Notify the team"
     },
     "actionType": "Step",
     "moveUp": "Move up",
     "moveDown": "Move down",
-    "delay": {"label": "Then wait", "firstLabel": "Wait", "unit": "Unit", "now": "right away", "after": "after {n} {unit}"},
+    "delay": {
+      "label": "Then wait",
+      "firstLabel": "Wait",
+      "unit": "Unit",
+      "now": "right away",
+      "after": "after {n} {unit}"
+    },
     "units": {
       "minutes": "{n, plural, one {minute} other {minutes}}",
       "hours": "{n, plural, one {hour} other {hours}}",
-      "days": "{n, plural, one {day} other {days}}",
+      "days": "{n, plural, one {day} other {days}}"
     },
     "template": "Template",
     "ownText": "Write my own text",
@@ -312,10 +396,23 @@ en = {
     "notifyTitle": "Title",
     "notifyBody": "Details (optional)",
     "recipes": {
-      "noAnswer": {"name": "No answer → SMS, then WhatsApp", "sms": "Hi {name}, we tried to call you from {company}. When is a good time to talk?", "whatsapp": "Hi {name} 👋 We tried to reach you yesterday. Reply here and we'll call you at a time that suits you."},
-      "interested": {"name": "Interested → alert the team", "title": "Hot lead: interested on the call", "task": "Call back the interested lead"},
-      "meeting": {"name": "Meeting booked → WhatsApp confirmation", "whatsapp": "Hi {name}, your appointment with {company} is confirmed. See you soon!"},
-      "newLead": {"name": "New lead → call within 5 minutes"},
+      "noAnswer": {
+        "name": "No answer → SMS, then WhatsApp",
+        "sms": "Hi {name}, we tried to call you from {company}. When is a good time to talk?",
+        "whatsapp": "Hi {name} 👋 We tried to reach you yesterday. Reply here and we'll call you at a time that suits you."
+      },
+      "interested": {
+        "name": "Interested → alert the team",
+        "title": "Hot lead: interested on the call",
+        "task": "Call back the interested lead"
+      },
+      "meeting": {
+        "name": "Meeting booked → WhatsApp confirmation",
+        "whatsapp": "Hi {name}, your appointment with {company} is confirmed. See you soon!"
+      },
+      "newLead": {
+        "name": "New lead → call within 5 minutes"
+      }
     },
     "test": {
       "title": "Test it (dry run)",
@@ -328,34 +425,74 @@ en = {
       "run": "Test",
       "yes": "Yes — it would start and run {n, plural, one {# step} other {# steps}}.",
       "no": "No — the trigger or a condition doesn't match this customer.",
-      "nothingSent": "A dry run never sends anything.",
+      "nothingSent": "A dry run never sends anything."
     },
     "log": {
       "title": "Run log",
       "refresh": "Refresh",
       "emptyTitle": "No runs yet",
       "emptyBody": "Each time this automation starts, you'll see who it ran for and every step.",
-      "status": {"waiting": "Waiting", "done": "Done", "failed": "Failed", "canceled": "Canceled"},
-      "result": {"sent": "sent", "queued": "queued", "blocked": "blocked", "failed": "not sent", "scheduled": "added to the calling list", "created": "task created", "moved": "moved", "tagged": "tagged", "notified": "team notified", "skipped": "skipped", "waiting": "waiting", "error": "error"},
-      "reason": dict(REASON, **{
-        "no_contact": "no customer", "no_phone": "no phone number", "template_missing": "the template was deleted",
-        "stage_missing": "the stage was deleted", "tag_missing": "the tag was deleted", "unknown_action": "unknown step",
-        "automation_off": "the automation was turned off", "outside_hours": "outside calling hours", "prayer": "prayer time",
-        "friday": "Friday prayer", "day_off": "not a calling day", "stopped": "calling is stopped (Stop All)",
-      }),
+      "status": {
+        "waiting": "Waiting",
+        "done": "Done",
+        "failed": "Failed",
+        "canceled": "Canceled"
+      },
+      "result": {
+        "sent": "sent",
+        "queued": "queued",
+        "blocked": "blocked",
+        "failed": "not sent",
+        "scheduled": "added to the calling list",
+        "created": "task created",
+        "moved": "moved",
+        "tagged": "tagged",
+        "notified": "team notified",
+        "skipped": "skipped",
+        "waiting": "waiting",
+        "error": "error"
+      },
+      "reason": {
+        "channel_off": "this channel is turned off",
+        "no_address": "no mobile number or email for this person",
+        "empty_message": "the message is empty",
+        "opted_out": "this person asked not to be contacted",
+        "no_consent": "no marketing consent from this person",
+        "whatsapp_window_closed": "WhatsApp allows only approved templates after 24 hours",
+        "no_sms_line": "no SIM line can send SMS right now",
+        "channel_not_configured": "the channel is not set up yet",
+        "all_providers_failed": "the provider did not accept it",
+        "unknown_channel": "unknown channel",
+        "no_contact": "no customer",
+        "no_phone": "no phone number",
+        "template_missing": "the template was deleted",
+        "stage_missing": "the stage was deleted",
+        "tag_missing": "the tag was deleted",
+        "unknown_action": "unknown step",
+        "automation_off": "the automation was turned off",
+        "outside_hours": "outside calling hours",
+        "prayer": "prayer time",
+        "friday": "Friday prayer",
+        "day_off": "not a calling day",
+        "stopped": "calling is stopped (Stop All)"
+      },
       "noSteps": "No steps have run yet.",
       "next": "Next step {when}",
       "openContact": "Open customer",
       "cancel": "Stop this run",
-      "canceled": "Run stopped",
-    },
+      "canceled": "Run stopped"
+    }
   },
   "channels": {
     "fakeMode": "Test mode is on (MESSAGING_TRANSPORT=fake): messages are recorded but never really sent.",
     "loadError": "Couldn't load channel settings.",
     "copy": "Copy",
     "enable": "Turn {channel} on or off",
-    "state": {"ready": "Ready", "setup": "Needs setup", "off": "Off"},
+    "state": {
+      "ready": "Ready",
+      "setup": "Needs setup",
+      "off": "Off"
+    },
     "unsaved": "Unsaved changes",
     "footer": "Opt-out works on every channel: one \"stop\" blocks WhatsApp, SMS, email and calls for that person.",
     "whatsapp": {
@@ -369,7 +506,7 @@ en = {
       "appSecret": "App secret",
       "secretSet": "Saved. Type a new one to replace it.",
       "secretMissing": "Needed to check that messages really come from Meta.",
-      "tokenLink": "Add the WhatsApp access token in Integrations & Keys",
+      "tokenLink": "Add the WhatsApp access token in Integrations & Keys"
     },
     "email": {
       "title": "Email",
@@ -378,7 +515,7 @@ en = {
       "fromNameHint": "Empty = your company name.",
       "replyTo": "Replies go to",
       "unsubscribe": "Every email has a one-click unsubscribe link, as Gmail and Yahoo require.",
-      "smtpLink": "Add the SMTP server and password in Integrations & Keys",
+      "smtpLink": "Add the SMTP server and password in Integrations & Keys"
     },
     "sms": {
       "title": "SMS from your SIM",
@@ -387,7 +524,7 @@ en = {
       "addLine": "Add a line",
       "pick": "Send from (leave all unselected to use any line):",
       "any": "Any online line is used.",
-      "only": "Only the {n, plural, one {selected line} other {# selected lines}}.",
+      "only": "Only the {n, plural, one {selected line} other {# selected lines}}."
     },
     "report": {
       "title": "Daily report",
@@ -397,9 +534,12 @@ en = {
       "whatsapp": "WhatsApp numbers",
       "emails": "Email addresses",
       "listHint": "Separate with commas.",
-      "last": "Last sent: {date}",
+      "last": "Last sent: {date}"
     },
-    "optOut": {"title": "Confirm opt-outs automatically", "body": "When someone writes \"stop\", they get one short confirmation that they won't be contacted again."},
+    "optOut": {
+      "title": "Confirm opt-outs automatically",
+      "body": "When someone writes \"stop\", they get one short confirmation that they won't be contacted again."
+    },
     "templates": {
       "title": "Message templates",
       "subtitle": "Reusable messages for the Inbox, automations and meeting confirmations.",
@@ -426,8 +566,8 @@ en = {
       "waParams": "Body parameters, in order",
       "waParamsHint": "Placeholders that fill '{{1}}', '{{2}}'… in the Meta template, e.g. name, company.",
       "enabled": "Use this template",
-      "off": "Off",
-    },
+      "off": "Off"
+    }
   },
   "supervise": {
     "title": "Live call",
@@ -446,7 +586,12 @@ en = {
     "callAudio": "Call audio",
     "yourMic": "Your microphone",
     "waitingWords": "The words of the call appear here…",
-    "role": {"customer": "Customer", "agent": "AI", "supervisor": "You", "system": "System"},
+    "role": {
+      "customer": "Customer",
+      "agent": "AI",
+      "supervisor": "You",
+      "system": "System"
+    },
     "whisper": "Whisper to the AI",
     "whisperPlaceholder": "e.g. Offer the 10% discount",
     "whisperHint": "Only the AI sees this. It uses it in its next answer.",
@@ -463,8 +608,8 @@ en = {
       "voice_worker_not_configured": "The voice service isn't set up (INTERNAL_API_TOKEN).",
       "voice_worker_unreachable": "Can't reach the voice service.",
       "mic_denied": "Allow the microphone in your browser to take over.",
-      "not_allowed": "Your role can't do that.",
-    },
+      "not_allowed": "Your role can't do that."
+    }
   },
   "contactActivity": {
     "title": "Follow-ups",
@@ -476,16 +621,20 @@ en = {
     "markDone": "Mark done",
     "reopen": "Reopen",
     "due": "Due {when}",
-    "source": {"automation": "Automation", "ai": "AI", "manual": "Team"},
+    "source": {
+      "automation": "Automation",
+      "ai": "AI",
+      "manual": "Team"
+    },
     "newTask": "Add a task…",
-    "add": "Add",
+    "add": "Add"
   },
   "notifications": {
     "label": "Notifications",
     "labelUnread": "Notifications, {n} new",
     "title": "Notifications",
     "emptyTitle": "You're all caught up",
-    "emptyBody": "Alerts from automations (like hot leads) appear here.",
+    "emptyBody": "Alerts from automations (like hot leads) appear here."
   },
   "unsubscribe": {
     "title": "Unsubscribe",
@@ -498,6 +647,6 @@ en = {
     "invalidTitle": "This link doesn't work",
     "invalidBody": "It may be incomplete. Open the link from the email again.",
     "errorTitle": "Something went wrong",
-    "retry": "Try again",
-  },
+    "retry": "Try again"
+  }
 }
