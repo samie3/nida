@@ -34,7 +34,6 @@
   },
   "nav": {
     "label": "Main navigation",
-    "soon": "Soon",
     "home": "Home",
     "workspace": "Business Workspace",
     "leads": "Leads",
@@ -119,18 +118,6 @@
       "red": "Down",
       "unknown": "Checking"
     }
-  },
-  "soon": {
-    "title": "We're building this next",
-    "phase": "Arrives in Phase {phase} of the roadmap.",
-    "campaigns": "Pick leads, an AI agent and a schedule, with daily caps, allowed hours and prayer-time pauses.",
-    "calls": "Listen live, take over, and review recordings, transcripts and summaries.",
-    "inbox": "SMS, WhatsApp and email in one place, with AI drafts.",
-    "calendar": "Meetings the AI books, synced with Google Calendar.",
-    "agentStudio": "Design your AI agent's persona, script and goals, then talk to it in the browser.",
-    "voiceStudio": "Compare voices from every provider, clone a voice and add ambience.",
-    "phones": "Your SIM Box modems: signal, operator, VoLTE and daily calls.",
-    "reports": "Funnel, cost per meeting, A/B scripts and daily summaries."
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -717,13 +704,13 @@
     "usedAgo": "used {when}",
     "getKey": "Where do I get a key?",
     "otherTitle": "Other connections",
-    "otherBody": "Email, WhatsApp and Google Workspace connect in Phase 3.",
+    "otherBody": "Messaging channels are set up in Settings → Channels. The WhatsApp access token and email password are added as keys above.",
     "other": {
       "google": "Google Workspace",
       "whatsapp": "WhatsApp Cloud API",
-      "smtp": "Email (SMTP)"
+      "smtp": "Email (SMTP)",
+      "sms": "SMS (from your SIM)"
     },
-    "phase3": "Phase 3",
     "noKeyShort": "No key",
     "moveUp": "Move up",
     "moveDown": "Move down",

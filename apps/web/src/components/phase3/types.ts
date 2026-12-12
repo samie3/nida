@@ -107,6 +107,7 @@ export type AutomationAction = {
   user_id?: string;
   assignee_user_id?: string;
   purpose?: string;
+  due_minutes?: number;
 };
 export type AutomationCondition = { field: string; op: string; value?: string | number | string[] };
 export type Automation = {

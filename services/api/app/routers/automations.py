@@ -79,6 +79,11 @@ def _get(ctx: TenantContext, auto_id: uuid.UUID) -> Automation:
     return a
 
 
+@router.get("/automations/{auto_id}", response_model=AutomationOut)
+def get_automation(auto_id: uuid.UUID, ctx: TenantContext = CanView):
+    return _get(ctx, auto_id)
+
+
 @router.patch("/automations/{auto_id}", response_model=AutomationOut)
 def update_automation(auto_id: uuid.UUID, body: AutomationPatch, ctx: TenantContext = CanAdmin):
     a = _get(ctx, auto_id)

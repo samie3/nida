@@ -47,9 +47,6 @@ function NavList({ me, onNavigate }: { me: Me; onNavigate?: () => void }) {
                 {active && <span className="absolute inset-y-2 start-0 w-[3px] rounded-full bg-accent" />}
                 <item.icon className="size-[18px] shrink-0" />
                 <span className="flex-1 truncate">{t(item.key)}</span>
-                {item.phase && (
-                  <span className="rounded-md bg-surface-muted px-1.5 py-0.5 text-[10px] text-subtle">{t("soon")}</span>
-                )}
               </Link>
             );
           })}

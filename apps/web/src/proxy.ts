@@ -1,10 +1,9 @@
 import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
+import { isPublicPage } from "./config/public-pages";
 import { routing } from "./i18n/routing";
 
 const intl = createMiddleware(routing);
-/** Pages anyone can open without signing in. */
-const PUBLIC_PAGES = ["login", "setup", "health", "signup", "verify-email", "welcome", "pricing", "sectors"];
 const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME ?? "nida_session";
 
 /**
@@ -23,7 +22,7 @@ export default function proxy(req: NextRequest) {
     url.pathname = `/${maybeLocale}/welcome`;
     return NextResponse.rewrite(url);
   }
-  if (isLocale && !PUBLIC_PAGES.includes(page ?? "") && !signedIn) {
+  if (isLocale && !isPublicPage(page) && !signedIn) {
     const url = req.nextUrl.clone();
     url.pathname = `/${maybeLocale}/login`;
     url.search = "";
