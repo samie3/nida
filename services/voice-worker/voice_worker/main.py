@@ -19,6 +19,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from voice_worker.adapters import registry
 from voice_worker.adapters.registry import CAPABILITIES
 from voice_worker.config import Settings, get_settings
+from voice_worker.engine import phone
 from voice_worker.keys import ApiKeySource, KeyedCaller
 from voice_worker.telephony import install as install_telephony
 
@@ -105,6 +106,7 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(title="Nida voice-worker", version="0.2.0", docs_url=None, redoc_url=None)
     install_telephony(app)  # phone bridge (Phase 2): /telephony/* + AudioSocket server
+    phone.install()  # the AI agent answers phone calls (CALL_HANDLER=auto|agent)
     app.state.used_tickets = UsedTickets()
     app.state.active_sessions = 0
     run_session = runner or _default_runner

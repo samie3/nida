@@ -99,7 +99,8 @@ docker compose exec simbox asterisk -rx "channel originate Quectel/quectel0/05XX
 3. [ ] **Echo test (outbound):** create a small campaign with only your own number (with consent) → Start. Your phone rings; say "ألو" and you hear yourself half a second later. The call appears under **Calls** with a stereo recording.
 4. [ ] **Echo test (inbound):** call the SIM from your mobile → it answers and echoes you.
 5. [ ] **Stop All** on Home → the live call ends at once; new incoming calls are rejected until you resume.
-6. [ ] When the AI agent (step 1.5) is in: set `CALL_HANDLER=auto`, restart (`docker compose up -d`), and repeat 3–4. The AI waits for you to speak first.
+6. [ ] **AI agent on the phone:** create an agent in Agent Studio (and add your AI keys), set `CALL_HANDLER=auto`, restart (`docker compose up -d`), and repeat 3–4. On calls you receive from Nida the AI waits for you to say "ألو" first; when you call the SIM it greets you at once. Interrupt it while it talks: it should stop at once.
+7. [ ] **Busy vs no answer** ⚠️ (untested on hardware): call a number that rejects the call → the call shows **Busy**; a number that just rings → **No answer**. This uses the `[nida-hangup]` dialplan handler; if both still show "No answer", send the AI the Asterisk console output of one call.
 
 ## Step 8 — Production (SIM Box at the office, Nida in the cloud)
 - Install **Tailscale** on both machines (free, private network, no open ports).

@@ -28,7 +28,9 @@ from app.compliance.engine import (
 )
 from app.config import get_settings as app_settings
 from app.db import SessionLocal
+from app.key_manager import KeyManager
 from app.models import (
+    Agent,
     BusinessProfile,
     Call,
     Campaign,
@@ -40,6 +42,7 @@ from app.models import (
     TeamMember,
 )
 from app.routers.internal import require_internal
+from app.services import agent_prompt
 from app.services.phone import normalize_phone
 from app.tenancy import scope_session
 
@@ -100,13 +103,22 @@ def build_context(db, org: Org, call: Call) -> dict:
     camp = db.get(Campaign, call.campaign_id) if call.campaign_id else None
     profile = db.execute(select(BusinessProfile)).scalar_one_or_none()
     company = (profile.name if profile else "") or org.name
-    flags = call.flags or agent_flags(db, org, company=company, reason=camp.reason if camp else "")
+    flags = dict(call.flags or agent_flags(db, org, company=company, reason=camp.reason if camp else ""))
+    # Recording can be switched off after the call was queued: never announce a recording we won't keep.
+    if not get_settings(db).recording_enabled:
+        flags["recording_enabled"] = flags["recording_notice"] = False
     transfer_to = db.execute(
         select(TeamMember.id, TeamMember.name)
         .where(TeamMember.accepts_transfers.is_(True), TeamMember.phone != "")
         .order_by(TeamMember.created_at)
     ).all()
+    statements = {
+        lang: {k: v.format(company=company, reason=flags.get("call_reason") or "") for k, v in s.items()}
+        for lang, s in STATEMENTS.items()
+    }
+    memory = memory_for_call(db, call.contact_id)
     return {
+        "agent": _call_agent(db, org, call, contact, camp, flags, statements, memory),
         "call_id": str(call.id),
         "org_id": str(org.id),
         "direction": call.direction,
@@ -132,15 +144,63 @@ def build_context(db, org: Org, call: Call) -> dict:
             else None
         ),
         "flags": flags,
-        "statements": {
-            lang: {k: v.format(company=company, reason=flags.get("call_reason") or "") for k, v in s.items()}
-            for lang, s in STATEMENTS.items()
-        },
-        "memory": memory_for_call(db, call.contact_id),
+        "statements": statements,
+        "memory": memory,
         "transfer_targets": [{"id": str(i), "name": n} for i, n in transfer_to],
         # The agent must wait for the other side to speak first on outbound calls ("ألو").
         "wait_for_greeting": call.direction == "out",
     }
+
+
+def _call_agent(
+    db, org: Org, call: Call, contact, camp, flags: dict, statements: dict, memory
+) -> dict | None:
+    """The compiled AI agent for this phone call (the voice-worker runs it as the "agent" handler).
+
+    The call's own agent (campaign or line), else the company's first active agent. None = no agent yet.
+    """
+    agent = db.get(Agent, call.agent_id) if call.agent_id else None
+    if agent is None or not agent.is_active:
+        agent = (
+            db.execute(select(Agent).where(Agent.is_active.is_(True)).order_by(Agent.created_at))
+            .scalars()
+            .first()
+        )
+    if agent is None:
+        return None
+    notes = ["This call:"]
+    notes.append(
+        "- Direction: "
+        + ("we called the customer." if call.direction == "out" else "the customer called us.")
+    )
+    if contact and contact.full_name:
+        notes.append(f"- Customer name: {contact.full_name}")
+    if camp is not None and (camp.reason or camp.name):
+        notes.append(f"- Reason for the call: {camp.reason or camp.name}")
+    memory = memory or {}
+    remembered = [memory.get("summary") or ""] + [str(f) for f in memory.get("facts") or []]
+    remembered = [r for r in remembered if r.strip()]
+    if remembered:
+        notes.append("- What we remember about this customer: " + " | ".join(remembered)[:1500])
+    notes.append("- If they ask not to be called again: apologise, confirm it, say goodbye and end the call.")
+    compiled = agent_prompt.compile_agent(
+        db,
+        org,
+        agent,
+        contact_name=contact.full_name if contact else "",
+        call={
+            "flags": flags,
+            "statements": statements,
+            "direction": call.direction,
+            "notes": "\n".join(notes),
+        },
+    )
+    km = KeyManager(db)
+    compiled["llm_order"] = km.provider_order("llm")
+    compiled["tts_order"] = km.provider_order("tts")
+    compiled["realtime_order"] = km.provider_order("realtime")
+    compiled["session_id"] = str(call.id)
+    return compiled
 
 
 @router.get("/calls/{call_id}/context")

@@ -252,3 +252,57 @@ def test_dnc_entry_cancels_pending_callbacks(at):
     with scoped(org_id) as db:
         assert db.execute(select(Callback.status)).scalar_one() == "canceled"
         assert db.execute(select(func.count()).select_from(DncEntry)).scalar_one() == 1
+
+
+def test_call_context_carries_the_compiled_agent_with_compliance_lines(client, at):
+    """The phone agent gets its compiled prompt + a greeting with disclosure, who/why and recording notice."""
+    org_id, _ = make_org("Org", "owner@org.com")
+    add_line(org_id)
+    owner = login("owner@org.com")
+    r = owner.post(
+        "/agents",
+        json={
+            "name": "سارة",
+            "greeting": "السلام عليكم {contact_name}",
+            "disclosure_line": "",
+            "recording_line": "",
+        },
+    )
+    assert r.status_code == 201, r.text
+    agent_id = r.json()["id"]
+    import uuid as _uuid
+
+    add_campaign(org_id, add_contacts(org_id, 2), agent_id=_uuid.UUID(agent_id), reason="عرض الصيف")
+    d = FakeDispatcher()
+    at(OPEN)
+    run_tick(OPEN, d)
+    ctx = client.get(f"/internal/calls/{d.originated[0]['call_id']}/context", headers=INTERNAL).json()
+    agent = ctx["agent"]
+    assert agent["agent_id"] == agent_id and agent["agent_name"] == "سارة"
+    g = agent["greeting"]
+    assert g.startswith("السلام عليكم Lead")
+    assert ctx["statements"]["ar"]["ai_disclosure"] in g  # standard line when the agent has none
+    assert "عرض الصيف" in g  # outbound: company and reason (CST)
+    assert ctx["statements"]["ar"]["recording_notice"] in g
+    assert "This call:" in agent["system_prompt"] and "we called the customer" in agent["system_prompt"]
+    assert agent["behaviour"]["ai_disclosure"] is True
+    assert ctx["wait_for_greeting"] is True and agent["end_token"]
+
+    # recording switched off for the company: the AI must not say the call is recorded
+    with scoped(org_id) as db:
+        db.execute(ComplianceSettings.__table__.update().values(recording_enabled=False))
+        db.commit()
+    ctx = client.get(f"/internal/calls/{d.originated[0]['call_id']}/context", headers=INTERNAL).json()
+    assert ctx["statements"]["ar"]["recording_notice"] not in ctx["agent"]["greeting"]
+    assert ctx["agent"]["behaviour"]["recording_notice"] is False
+
+
+def test_call_context_without_any_agent_has_none(client, at):
+    org_id, _ = make_org("Org", "owner@org.com")
+    add_line(org_id)
+    add_campaign(org_id, add_contacts(org_id, 1))
+    d = FakeDispatcher()
+    at(OPEN)
+    run_tick(OPEN, d)
+    ctx = client.get(f"/internal/calls/{d.originated[0]['call_id']}/context", headers=INTERNAL).json()
+    assert ctx["allowed"] is True and ctx["agent"] is None

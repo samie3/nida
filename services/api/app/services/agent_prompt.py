@@ -89,6 +89,27 @@ def compile_greeting(agent: Agent, behaviour: dict, values: dict[str, str]) -> s
     return " ".join(p for p in parts if p)
 
 
+def _call_greeting(agent: Agent, behaviour: dict, values: dict[str, str], call: dict) -> str:
+    """Phone greeting: hello + AI disclosure + who/why (outbound) + recording notice, per the flags."""
+    flags = call.get("flags") or {}
+    lang = ((agent.languages or ["ar"])[0] if agent.languages else "ar") or "ar"
+    fixed = (call.get("statements") or {}).get(lang) or (call.get("statements") or {}).get("ar") or {}
+    if flags.get("ai_disclosure"):
+        behaviour["ai_disclosure"] = True
+    recorded = bool(flags.get("recording_enabled", True))
+    behaviour["recording_notice"] = recorded and bool(
+        behaviour["recording_notice"] or flags.get("recording_notice")
+    )
+    parts = [render(agent.greeting, values)]
+    if behaviour["ai_disclosure"]:
+        parts.append(render(agent.disclosure_line, values) or fixed.get("ai_disclosure", ""))
+    if call.get("direction") == "out" and flags.get("state_company_and_reason") and flags.get("call_reason"):
+        parts.append(fixed.get("company_and_reason", ""))
+    if behaviour["recording_notice"]:
+        parts.append(render(agent.recording_line, values) or fixed.get("recording_notice", ""))
+    return " ".join(p.strip() for p in parts if p and p.strip())
+
+
 def _money(v) -> str:
     return f"{v:,.2f}".rstrip("0").rstrip(".") if v is not None else ""
 
@@ -225,8 +246,22 @@ def build_system_prompt(db: Session, org: Org, agent: Agent, behaviour: dict, gr
     return prompt[:MAX_PROMPT_CHARS]
 
 
-def compile_agent(db: Session, org: Org, agent: Agent, contact_name: str = "") -> dict:
-    """Everything a conversation needs, ready to run."""
+def compile_agent(
+    db: Session,
+    org: Org,
+    agent: Agent,
+    contact_name: str = "",
+    call: dict | None = None,
+) -> dict:
+    """Everything a conversation needs, ready to run.
+
+    `call` (phone calls only) carries the call's compliance flags and fixed statements:
+    {"flags": {...}, "statements": {"ar": {...}, "en": {...}}, "direction": "out"|"in", "notes": "..."}.
+    On a phone call the company's rules win: the AI disclosure is said when the company enforces it,
+    the recording notice only when the call is really recorded, and outbound calls state the company
+    and the reason for the call (CST). The agent's own lines are used when written, else the
+    standard statements.
+    """
     profile = db.execute(select(BusinessProfile)).scalars().first()
     values = {
         "agent_name": agent.name,
@@ -234,7 +269,13 @@ def compile_agent(db: Session, org: Org, agent: Agent, contact_name: str = "") -
         "contact_name": contact_name,
     }
     behaviour = effective_behaviour(agent, org_flags(db))
-    greeting = compile_greeting(agent, behaviour, values)
+    if call is None:
+        greeting = compile_greeting(agent, behaviour, values)
+    else:
+        greeting = _call_greeting(agent, behaviour, values, call)
+    system_prompt = build_system_prompt(db, org, agent, behaviour, greeting)
+    if call and call.get("notes"):
+        system_prompt = (system_prompt + "\n\n" + call["notes"])[:MAX_PROMPT_CHARS]
     return {
         "org_id": str(org.id),
         "agent_id": str(agent.id),
@@ -243,7 +284,7 @@ def compile_agent(db: Session, org: Org, agent: Agent, contact_name: str = "") -
         "languages": [x for x in (agent.languages or ["ar"]) if x in LANG_NAMES] or ["ar"],
         "greeting": greeting,
         "closing": render(agent.polite_close, values),
-        "system_prompt": build_system_prompt(db, org, agent, behaviour, greeting),
+        "system_prompt": system_prompt,
         "behaviour": behaviour,
         "voice": dict(agent.voice or {}),
         "sounds": dict(agent.sounds or {}),

@@ -20,7 +20,7 @@ from voice_worker.telephony.api_client import ApiError, NidaApi
 from voice_worker.telephony.audio import FRAME_MS
 from voice_worker.telephony.config import TelephonySettings
 from voice_worker.telephony.session import CallSession
-from voice_worker.telephony.transport import CallTransport, TransportError
+from voice_worker.telephony.transport import CallTransport, TransportError, not_reached_outcome
 
 log = logging.getLogger("nida.telephony")
 MIN_RECORDING_SECONDS = 0.5
@@ -47,12 +47,14 @@ class CallManager:
         *,
         frame_seconds: float = FRAME_MS / 1000,
         poll_seconds: float = 2.0,
+        cause_wait_seconds: float = 2.0,
     ):
         self.s = settings
         self.transport = transport
         self.api = api
         self.frame_seconds = frame_seconds
         self.poll_seconds = poll_seconds
+        self.cause_wait_seconds = cause_wait_seconds
         self.pending: dict[str, Pending] = {}
         self.sessions: dict[str, CallSession] = {}
         self.tasks: set[asyncio.Task] = set()
@@ -114,7 +116,13 @@ class CallManager:
                 break
             if state is None:
                 self.pending.pop(p.call_id, None)
-                await self._event(p.call_id, "no_answer", end_reason="not_answered", hangup_by="customer")
+                status, reason = not_reached_outcome(await self._end_cause(p.call_id))
+                await self._event(
+                    p.call_id,
+                    status,
+                    end_reason=reason,
+                    hangup_by="system" if status == "failed" else "customer",
+                )
                 return
             if state == "ringing" and not reported_ringing:
                 reported_ringing = True
@@ -126,6 +134,15 @@ class CallManager:
                 return
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(p.answered.wait(), timeout=self.poll_seconds)
+
+    async def _end_cause(self, call_id: str) -> int | None:
+        """The hangup handler's report can arrive a moment after the channel is gone: wait briefly."""
+        end = time.monotonic() + self.cause_wait_seconds
+        while True:
+            cause = self.transport.end_cause(call_id)
+            if cause is not None or time.monotonic() >= end:
+                return cause
+            await asyncio.sleep(0.05)
 
     # ------------------------------------------------------------------ inbound
     async def inbound(self, box: str, device: str, from_number: str) -> dict:

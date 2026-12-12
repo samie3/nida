@@ -1,0 +1,231 @@
+# MASTER CHECKLIST — Nida AI
+
+_Checked against the real code on 2026-12-11 (Riyadh time). Phase 5 and the AI agent on phone calls are merged into `main` (CI green); `main` is the only branch left._
+_Nothing here is taken from earlier "done" messages. Every ✅ points at a file or a test you can open._
+
+## How to use this file
+- This is the **one list of everything the owner has asked for**, from the first chat until today.
+- Each line has a status:
+  - ✅ **Done** — built and proven by an automated test or a file you can open.
+  - 🟡 **Partly done** — some of it works; the "missing" note says what is left.
+  - ❌ **Missing** — not built yet.
+  - ⛔ **Needs the owner** — only the owner can do it (API keys, the modem and SIM, company papers, a name).
+- "Tested with fakes" means the code passed its tests using pretend providers or a pretend phone line. A real test with real keys or real hardware is listed separately as ⛔.
+- **Any AI that continues this work:** pick the next item from "Next items to build, in order" at the bottom, build it with tests, then change its status here in the same commit, with the proof (file or test name). Never mark ✅ without proof.
+
+---
+
+## 1. The AI voice (how it talks)
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 1.1 | Arabic first, then English (any language OK) | ✅ | Arabic defaults: `test_create_agent_has_safe_arabic_defaults_and_first_version`; AR/EN fillers in `services/voice-worker/voice_worker/engine/speech.py` |
+| 1.2 | Sounds human: filler words ("امم", "يعني"), thinking pauses | ✅ | `engine/speech.py` (FillerPicker), `engine/turns.py`; tested with fakes in `services/voice-worker/tests/test_engine.py` |
+| 1.3 | Stops talking the moment the customer talks (barge-in) | ✅ | `test_barge_in_stops_the_ai_immediately` |
+| 1.4 | Stays silent while ringing, speaks only after the other side says "ألو" | ✅ | `test_waits_for_caller_before_greeting`, `test_greets_anyway_after_a_quiet_pickup` |
+| 1.5 | Good manners: polite exit when not interested, "شكراً لوقتك" | ✅ | `test_goodbye_is_not_interrupted`, `test_end_token_closes_the_call`, agent Script tab (goodbye) |
+| 1.6 | Hangs up by itself | ✅ | `test_end_token_closes_the_call`, `test_silence_reprompts_then_says_goodbye_and_hangs_up` |
+| 1.7 | Dialect mirror as an on/off switch, **OFF by default** | 🟡 | Switch exists and is OFF by default (`services/api/app/compliance/engine.py`, `agent_prompt.py` line ~198). Missing: it only tells the AI to copy the dialect in words; it does **not** switch to a matching dialect voice as promised |
+| 1.8 | Voicemail detection (hang up or leave a short message) | 🟡 | Campaign setting `voicemail_action` and handling in `services/api/app/calls/lifecycle.py`. Missing: nothing in the voice worker actually **detects** a voicemail greeting |
+| 1.9 | Your own MP3/WAV sounds (background, hold, thinking, greeting, closing) | 🟡 | Upload + library + link to agent: `test_sound_library_upload_play_and_link_to_agent`. Missing: sounds play only in the browser test, they are **not mixed into real phone calls** |
+| 1.10 | Hear and compare voices before choosing (voice preview) | ✅ | `test_preview_uses_provider_keys_with_rotation`, Voice Studio page `apps/web/src/app/[locale]/(app)/voice-studio/page.tsx` |
+| 1.11 | Clone a voice (with consent) | ✅ | `test_clone_requires_consent_and_supported_provider` (ElevenLabs, Cartesia, Fish Audio) |
+| 1.12 | A tab to train the prompt / instructions | ✅ | Agent Studio (Persona, Script, Behaviour, Voice, Knowledge, History): `test_prompt_versioning_history_and_restore`, `test_compiled_prompt_uses_workspace_and_behaviour` |
+| 1.13 | "Talk to it" test in the browser (no SIM needed) | ✅ | `services/voice-worker/tests/test_talk_ws.py`, `test_pipecat_session.py`, `apps/web/src/components/agents/test-panel.tsx` |
+| 1.14 | Uses your Business Workspace knowledge while talking | ✅ | `test_notes_are_embedded_and_vector_search_finds_them`, `test_agent_knowledge_links_limit_search` |
+| 1.15 | First answer in under 1.2 seconds | ❌ | Never measured. Needs a latency meter per call and a report |
+| 1.16 | First real voice test with real API keys | ⛔ | Owner adds a Gemini key (and one backup) in Integrations & Keys, then presses "Talk to it" |
+
+## 2. AI providers, keys and fallbacks
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 2.1 | Free / cheap providers: Gemini Live, OpenAI Realtime, Groq, OpenRouter, ElevenLabs, Cartesia, Fish, MiniMax, Azure | ✅ | `services/api/app/key_manager/adapters.py`, `services/voice-worker/voice_worker/providers/*` (tested with fakes) |
+| 2.2 | SILMA (Saudi Najdi voice) | 🟡 | Registered as a "stub" (`adapters.py`). Missing: SILMA has no public API yet; real adapter when it exists |
+| 2.3 | Automatic key rotation + fallback to the next provider, own code (no LiteLLM) | ✅ | `test_rotates_to_next_key_on_429_and_cools_down`, `test_falls_back_to_next_provider_when_all_keys_fail`, `test_llm_key_rotation_on_rate_limit` |
+| 2.4 | Health lights (green/yellow/red) per provider | ✅ | `test_turning_off_a_key_shows_yellow_and_next_key_is_used`, `test_rejected_key_turns_red_and_is_skipped` |
+| 2.5 | Live voice fails → call continues on backup, never dead air | ✅ | `test_live_voice_dropping_mid_call_switches_to_pipeline`, `test_everything_down_apologises_and_ends_politely` |
+| 2.6 | Keys stored encrypted, never shown again | ✅ | `test_keys_are_encrypted_at_rest`, `test_key_crud_never_returns_secret` |
+| 2.7 | One account per provider + small paid overflow (no many-free-accounts trick) | ✅ | Design rule in `docs/DECISIONS.md`; provider order editable: `test_provider_order_editable_and_validated` |
+
+## 3. Phone line (your own SIM)
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 3.1 | Calls through your own SIM: Quectel EC25-EUX + STC VoLTE, Asterisk + chan_quectel | 🟡 | Software built: `services/simbox/` (own container), guide `docs/SIMBOX_SETUP.md`. Never run on a real modem (see 3.12) |
+| 3.2 | Two-way calls: outbound and inbound | ✅ | On a fake line: `test_outbound_answered_echo_recorded_then_completed`, `test_inbound_answer_and_reject`, `test_asterisk_transport_dials_through_ari_and_audio_arrives_on_audiosocket` |
+| 3.3 | **The AI agent actually talks on phone calls** | ✅ | On a fake line with pretend AI: `services/voice-worker/voice_worker/engine/phone.py`; `test_outbound_call_waits_greets_answers_and_hangs_up_itself`, `test_barge_in_stops_the_ai_at_once`, `test_inbound_call_is_greeted_at_once`, `test_silent_customer_gets_a_polite_goodbye_and_the_ai_hangs_up` (`services/voice-worker/tests/test_phone_agent.py`). Real modem test: 3.12 |
+| 3.4 | Every call recorded | ✅ | Stereo WAV (left customer, right AI): `test_stereo_wav_left_customer_right_agent`; player with seeking on the call page |
+| 3.5 | Transcript + summary after every call | ✅ | `test_recording_upload_playback_and_stt_fallback`, `services/api/app/calls/after_call.py` |
+| 3.6 | Transfer to a human when needed | 🟡 | API picks the team member: `test_transfer_to_team_and_self_hangup_reporting`. Missing: the voice worker never bridges the call to that person; needs a 2nd modem (see `docs/DECISIONS.md`) |
+| 3.7 | Warm handoff (AI whispers a 10-second brief to your human first) | ❌ | Not built |
+| 3.8 | Daily call cap per SIM, rest between calls | ✅ | `test_daily_cap_per_sim_and_rest_between_calls`, Phones screen |
+| 3.9 | SIM reputation: watch answer rate and rest a SIM before it gets flagged | ❌ | Answer rate is shown; nothing rests a SIM automatically |
+| 3.10 | Missed inbound call → AI calls back within 60 seconds | ❌ | Not built |
+| 3.11 | Busy vs no-answer told apart | ✅ | Asterisk hangup handler `[nida-hangup]` reports the cause: `test_no_answer_and_line_error_and_ring_timeout` (busy, late cause, wrong number). Not yet seen on the real modem (3.12) |
+| 3.12 | First real call on the modem (buy EC25-EUX + STC SIM, follow `docs/SIMBOX_SETUP.md`) | ⛔ | Owner said: keep for later |
+| 3.13 | SIM Box at the office, app in the cloud (over Tailscale) | 🟡 | Steps in `docs/SIMBOX_SETUP.md` (section "Tailscale"). Missing: a ready-made split setup file |
+| 3.14 | Self-healing watchdog (restart a stuck modem/service + WhatsApp alert) | ❌ | Not built |
+
+## 4. Calling on autopilot (campaigns, schedules, memory)
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 4.1 | Daily scheduled outbound calling, fully hands-off | ✅ | `test_twenty_lead_daily_campaign_runs_itself` (fake line); jobs worker `services/jobs/jobs/worker.py` |
+| 4.2 | Retries for no-answer | ✅ | `test_no_answer_is_retried_after_delay_up_to_max_attempts` |
+| 4.3 | "Call me in 10 minutes / tomorrow" goes on the list at that exact time | ✅ | `test_call_me_tomorrow_appears_on_tomorrows_list`, `test_parse_callback`, `test_due_callback_goes_first_and_skips_promo_consent` |
+| 4.4 | Contact memory: remembers past calls when calling again or when they call in | ✅ | Memory saved after each call (`after_call.py`) and written into the agent's prompt for the next call (`_call_agent` in `services/api/app/routers/internal_calls.py`); `test_call_me_tomorrow_appears_on_tomorrows_list`, `test_call_context_carries_the_compiled_agent_with_compliance_lines` |
+| 4.5 | Big red **Stop All** button | ✅ | `test_stop_all_pauses_campaigns_ends_calls_and_blocks_the_dialer`, `apps/web/src/components/calls/stop-all.tsx` |
+| 4.6 | Best time to call (learns when each lead answers) | ❌ | Not built |
+| 4.7 | A/B test two scripts, report which books more | ❌ | Not built |
+| 4.8 | Reactivation: call old/lost clients every 90 days | ❌ | Not built |
+| 4.9 | Calendar booking during the call | ❌ | Not built (Calendar screen is a "coming soon" page) |
+
+## 5. Saudi rules (compliance)
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 5.1 | Promo calls only with provable opt-in | ✅ | `test_promo_without_consent_is_blocked_service_is_not`, consent column in import |
+| 5.2 | "Don't call me" → blocked at once (within 24 h rule) | ✅ | `test_opt_out_on_the_call_adds_dnc_and_cancels_everything`, `test_dnc_is_honored_immediately_even_for_an_already_queued_call` |
+| 5.3 | Opt-out honoured on every channel (SMS, WhatsApp, email) | ❌ | Those channels do not exist yet (see section 7) |
+| 5.4 | Say company name + reason at the start of every call | ✅ | Built into the phone greeting: `test_call_context_carries_the_compiled_agent_with_compliance_lines` |
+| 5.5 | Calling hours 9am–10pm Riyadh (with warning if changed) | ✅ | `test_allowed_hours_default_9_to_22`, `test_call_rules_validation_and_warnings` |
+| 5.6 | Pause during prayer times, Jumu'ah, Ramadan mode | ✅ | `test_prayer_times_match_umm_al_qura_within_two_minutes`, `test_friday_jumuah_pause_is_longer`, `test_ramadan_moves_isha_to_two_hours_after_maghrib` |
+| 5.7 | AI disclosure ON by default ("I'm the digital assistant of …") | ✅ | `agent_prompt.py` (`ai_disclosure`), company switch can enforce it |
+| 5.8 | Recording notice | ✅ | `agent_prompt.py` (`recording_notice`) |
+| 5.9 | Audit log | ✅ | `services/api/app/audit.py`, Settings router |
+| 5.10 | Recording retention setting | ✅ | Call rules (`services/api/app/models/calls.py`, `apps/web/src/components/settings/call-rules.tsx`) |
+| 5.11 | PDPL: export / delete a person's data on request | 🟡 | Delete contact exists (`routers/crm.py`). Missing: one-click data export for a person, and delete of their recordings/messages together |
+| 5.12 | Clinic/hospital data treated as sensitive (stricter retention) | ❌ | Not built |
+| 5.13 | Legal check with CST / a Saudi lawyer (SIM Box use, selling) | ⛔ | Owner |
+| 5.14 | Commercial Registration (CR) | ⛔ | Owner — still unanswered |
+
+## 6. CRM, leads and import
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 6.1 | Built-in CRM: contacts, companies, tags, stages, deals | 🟡 | Data + API: `test_contact_crud_notes_consent_tags_dnc`. Screens: leads table + contact page. Missing: **kanban pipeline, deals screen, companies screen** |
+| 6.2 | Import from Excel / CSV / copy-paste, duplicates merged | ✅ | `test_1000_leads_import_with_duplicates_merged`, `test_xlsx_import_and_paste`, `test_headerless_paste_detects_columns_by_content` |
+| 6.3 | Import from Google Sheets / Google Contacts | ❌ | Not built |
+| 6.4 | Filled in **after** the call (summary, fields, score, sentiment, next step) | ✅ | `services/api/app/calls/after_call.py`, `test_after_call.py` |
+| 6.5 | Pre-filled **before** the call (enrichment / pre-call research) | ❌ | Not built |
+| 6.6 | Contact timeline (calls, recordings, transcripts, SMS, WhatsApp, emails) | 🟡 | Calls are in the timeline. Missing: SMS/WhatsApp/email (channels not built) |
+| 6.7 | Hijri + Gregorian dates | 🟡 | Hijri shown in the dashboard (`apps/web/src/lib/format.tsx`). Missing: AI saying Hijri dates on calls |
+
+## 7. Messages and follow-ups (Phase 3)
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 7.1 | SMS from the same SIM (EC25) | ❌ | Not built |
+| 7.2 | Email outreach (your domain) with unsubscribe | ❌ | Not built (`mailer.py` on `integ-wip` only sends sign-up emails) |
+| 7.3 | WhatsApp official Cloud API | ❌ | Not built |
+| 7.4 | One unified Inbox | ❌ | "Coming soon" page only (`apps/web/src/app/[locale]/(app)/[section]/page.tsx`) |
+| 7.5 | Send brochure/location on WhatsApp **during** the call | ❌ | Not built |
+| 7.6 | WhatsApp voice-note follow-up in the agent's voice | ❌ | Not built |
+| 7.7 | Automations: "when → then" (no answer → SMS → WhatsApp → email) | ❌ | Not built |
+| 7.8 | Daily report to your WhatsApp / email | ❌ | Not built |
+
+## 8. Google Workspace
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 8.1 | Google Calendar (AI books meetings) | ❌ | Not built |
+| 8.2 | Gmail (send + track follow-ups) | ❌ | Not built |
+| 8.3 | Google Contacts | ❌ | Not built |
+| 8.4 | Google Sheets (import leads, export reports, live price sync) | ❌ | Not built |
+| 8.5 | Google Drive nightly backup of database + recordings | ❌ | Not built |
+| 8.6 | Google sign-in keys (OAuth client) for the product | ⛔ | Owner creates a Google Cloud project when 8.1–8.5 are built |
+
+## 9. Live control and reports
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 9.1 | Live calls board, hang up a live call | ✅ | `test_live_board_and_history`, Calls page |
+| 9.2 | Listen live / whisper / take over a call | ❌ | Not built |
+| 9.3 | Reports screen (funnel, per campaign, per SIM, cost per meeting) | ❌ | "Coming soon" page only |
+| 9.4 | Home dashboard (today's calls, meetings, hot leads, costs, health) | 🟡 | `services/api/app/routers/dashboard.py`, Home page. Missing: meetings booked (needs 8.1) |
+| 9.5 | Cost meter | 🟡 | Per provider usage + cost: `test_providers_catalogue_and_usage`. Missing: cost per call and per meeting |
+
+## 10. Smart upgrades (Phase 4)
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 10.1 | AI sparring partner (fake difficult customers test the agent nightly) | ❌ | Not built |
+| 10.2 | Weekly self-coaching (suggests script fixes, owner approves) | ❌ | Not built |
+| 10.3 | Shadow mode (learns from your best human calls) | ❌ | Not built |
+| 10.4 | Referral ask on happy calls | ❌ | Not built |
+| 10.5 | Voice choice per lead (male/female) | ❌ | Not built |
+| 10.6 | Sector template packs (clinic, hospital, college, travel, real estate, e-commerce, restaurant, B2B) | 🟡 | `services/api/app/sector_templates.py`, used at sign-up. Missing: adding new sectors from the dashboard |
+
+## 11. Selling it (multi-company SaaS, Phase 5)
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 11.1 | Many companies, each sees only its own data | ✅ | `services/api/tests/test_tenancy.py` (7 tests), `test_crm_isolation_between_orgs` |
+| 11.2 | Roles: owner, admin, agent, viewer | ✅ | `services/api/tests/test_roles.py` |
+| 11.3 | Business Workspace (services, products, prices, instructions, knowledge, team) | ✅ | `test_profile_products_instructions_team`, `test_knowledge_upload_txt_docx_pdf_and_note` |
+| 11.4 | Feature switches (turn modules on/off) | ✅ | `test_default_feature_flags`, Settings |
+| 11.5 | Everything changeable (keys, providers, voices, prompts) — nothing hard-coded | ✅ | Integrations & Keys, Agent Studio, Voice Studio, Workspace (tests above) |
+| 11.6 | Landing page (hero, demo, sectors, pricing, FAQ, AR/EN) | 🟡 | `apps/web/src/app/[locale]/(site)/…`. Missing: the "live audio demo" is an animation (`call-mock.tsx`), no real audio |
+| 11.7 | Sign-up, email verify, onboarding wizard | ✅ | `services/api/tests/test_signup.py`, onboarding page `apps/web/src/app/[locale]/(app)/onboarding/page.tsx` |
+| 11.8 | Plans and billing (Moyasar / Tap / Stripe) | ✅ | `test_payment_providers.py`, `test_renewals.py`, `test_billing.py` (incl. `test_phone_lines_count_toward_plan_limit`); tested with a pretend provider, real keys = ⛔ 11.12 |
+| 11.9 | Platform-owner console | ✅ | `test_platform_console.py`, `apps/web/src/app/[locale]/(app)/console/page.tsx` |
+| 11.10 | Staging copy before production, security review | ❌ | Not done |
+| 11.11 | Help docs for customers | ❌ | Not written |
+| 11.12 | Payment provider account + keys (Moyasar or Tap) | ⛔ | Owner (needs CR) |
+| 11.13 | Final product name (Nida AI is a placeholder) | ⛔ | Owner |
+
+## 12. Social DMs (Phase 6)
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 12.1 | Instagram, TikTok, X, LinkedIn DMs (official APIs) | ❌ | Not built (planned last, owner said "later") |
+
+## 13. App quality, running it, GitHub
+| # | What was asked | Status | Proof / what is missing |
+|---|---|---|---|
+| 13.1 | Arabic right-to-left + English | ✅ | next-intl; `apps/web/tests/messages.test.ts` (AR/EN parity) |
+| 13.2 | Dark / light mode | ✅ | `apps/web/src/components/shell/preferences.tsx` |
+| 13.3 | Works on phone and tablet; installs as an app (PWA) | 🟡 | Responsive screens + `apps/web/src/app/manifest.ts` + icons. Missing: service worker (offline screen, reliable install) |
+| 13.4 | Best UI/UX (Apple-simple, Windows-11 look), no broken buttons | 🟡 | Design system in `apps/web/src/components/ui/`. Missing: 3 nav items still open "coming soon" pages (Inbox, Calendar, Reports); no full click-through audit yet |
+| 13.5 | Runs on Windows with one command (Docker Desktop) | 🟡 | `docker-compose.yml`, `docs/RUN_ON_WINDOWS.md`. Missing: `docker compose up` has **never been run** anywhere; add a CI job that builds all images and starts them |
+| 13.6 | Manage it remotely from phone/other PCs (Tailscale) | 🟡 | Mentioned in `docs/ARCHITECTURE.md`, `docs/SIMBOX_SETUP.md`. Missing: simple step-by-step for the owner in `docs/RUN_ON_WINDOWS.md` |
+| 13.7 | Light on resources, modules switch on/off | 🟡 | Feature switches exist; SIM Box is an optional compose profile. Missing: measured memory use |
+| 13.8 | Private GitHub repo | ✅ | `samie3/nida` is private (checked 2026-12-11) |
+| 13.9 | Automatic tests on every push (CI) | ✅ | `.github/workflows/ci.yml`; green on `main` (see GitHub Actions) |
+| 13.10 | Handover so any AI can continue (README, AGENTS.md, HANDOVER.md) | ✅ | `HANDOVER.md` rewritten in plain words 2026-12-11 |
+| 13.11 | Phase 5 merged into `main` | ✅ | Merged 2026-12-11, line limit tested (`test_phone_lines_count_toward_plan_limit`), CI green |
+| 13.12 | Clean repo: remove old branches and leftovers | 🟡 | One-off `gen-p5-messages.py` removed. Old branches (`phase-1`, `phase-1-5`, `phase-1-5-wip`, `phase-2`, `phase-5`, `phase-5-wip`, `integ-wip`) are already on `main` and can be deleted; work branches listed in HANDOVER.md must be merged first |
+| 13.13 | Scale-ready: login limit + voice tickets shared across servers | 🟡 | Work for one server only (in-memory). Move to Redis before running several copies |
+
+---
+
+## Ruled out (decided NOT to do, with reason)
+| Item | Why |
+|---|---|
+| Twilio / Vapi / Plivo-type phone APIs | Owner wants his own SIM cards, no per-minute phone API |
+| Android phone as the phone line | Owner dropped it: one line, can freeze or sleep |
+| Dinstar SIM gateway (for now) | Too expensive at the start; EC25 modems instead (one modem = one call) |
+| Running the AI on the owner's PC (local AI models) | GTX 1650 (4 GB) is too weak for good Arabic voice in real time; AI runs in the cloud |
+| LiteLLM | Owner wants it light; own key manager does the job |
+| n8n, Twenty, EspoCRM, Mautic inside the product | Their licences block reselling; own CRM + automations instead |
+| Any AGPL / LGPL / GPL code inside the product | Would block selling it. Asterisk/chan_quectel (GPL) stay in the separate SIM Box container and are only talked to over the network |
+| Unofficial WhatsApp (Evolution API) as default | Number can be banned; official Cloud API by default |
+| Many free accounts per provider to dodge limits | Breaks provider rules, accounts get banned; one account each + paid overflow |
+| Public GitHub repo | Owner will sell it; repo is private |
+| FreePBX + AVA (third-party agent) | Replaced by Nida's own voice worker (needed for multi-company + resale) |
+
+---
+
+## Counts (2026-12-11)
+- ✅ Done: **55**
+- 🟡 Partly done: **21**
+- ❌ Missing: **36**
+- ⛔ Needs the owner: **7**
+- Total: **119** items
+
+## Next items to build, in order
+1. ~~Merge Phase 5~~ (done 2026-12-11). ~~AI agent on phone calls~~ (done 2026-12-11). ~~Busy vs no-answer~~ (done 2026-12-11).
+2. **Sounds mixed into phone calls** (1.9): hold / thinking / greeting sounds played on the 8 kHz line.
+3. **Voicemail detection** (1.8) and **missed-call callback in 60 s** (3.10).
+4. **Prove it runs**: CI job that builds every Docker image and starts the stack (13.5).
+5. **Messages**: SMS via EC25, email with unsubscribe, WhatsApp Cloud API, unified Inbox, opt-out on every channel (7.1–7.4, 5.3, 6.6).
+6. **Google Workspace**: Calendar booking during calls + Calendar screen, Sheets/Contacts import, Gmail, Drive backup (8.1–8.5, 4.9, 6.3).
+7. **Automations engine** "when → then" + daily WhatsApp/email report (7.7, 7.8).
+8. **Live listen / whisper / take over**, real call transfer + warm handoff (9.2, 3.6, 3.7).
+9. **Reports screen** + cost per call/meeting + latency meter (9.3, 9.5, 1.15, 9.4).
+10. **CRM screens**: kanban pipeline, deals, companies (6.1).
+11. **PDPL tools**: export/delete a person's data, sensitive-sector mode (5.11, 5.12).
+12. **Phase 4 smart upgrades**: enrichment/pre-call research, mid-call WhatsApp, voice notes, sparring, self-coaching, A/B scripts, best time to call, SIM reputation, reactivation, referral ask, voice per lead, dialect voice switch, watchdog (6.5, 7.5, 7.6, 10.1–10.5, 4.6–4.8, 3.9, 1.7, 3.14).
+13. **Polish & ship**: PWA service worker, full UI click-through audit, Tailscale guide, split SIM Box setup, Redis for scale, branch cleanup, staging + security review, customer help docs (13.3, 13.4, 13.6, 3.13, 13.13, 13.12, 11.10, 11.11).
+14. **Phase 6**: social DMs (12.1).
+
+**Owner-only items (⛔), whenever ready:** real API keys for a voice test (1.16), EC25-EUX + STC SIM test (3.12), CR (5.14), legal check (5.13), payment account (11.12), Google Cloud project (8.6), product name (11.13).
