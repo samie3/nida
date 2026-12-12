@@ -47,6 +47,7 @@ from app.models.phase3 import (
     Message,
     MessageTemplate,
     Notification,
+    NotificationRead,
     Task,
 )
 from app.models.studio import Agent, AgentVersion, SoundAsset, Voice
@@ -69,6 +70,7 @@ __all__ = [
     "Message",
     "MessageTemplate",
     "Notification",
+    "NotificationRead",
     "Task",
     "ACTIVE_CALL_STATUSES",
     "Call",

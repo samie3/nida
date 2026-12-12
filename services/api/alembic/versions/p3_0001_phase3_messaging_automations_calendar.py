@@ -128,7 +128,6 @@ def upgrade() -> None:
         sa.Column("title", sa.String(length=300), nullable=False),
         sa.Column("body", sa.Text(), nullable=False),
         sa.Column("link", sa.String(length=300), nullable=False),
-        sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
@@ -143,6 +142,34 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_notifications_org_id"), "notifications", ["org_id"], unique=False)
     op.create_index(op.f("ix_notifications_user_id"), "notifications", ["user_id"], unique=False)
+    # "read" is per user (a company-wide notice stays unread for the others)
+    op.create_table(
+        "notification_reads",
+        sa.Column("notification_id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("read_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("org_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["org_id"], ["orgs.id"], name=op.f("fk_notification_reads_org_id_orgs"), ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(
+            ["notification_id"],
+            ["notifications.id"],
+            name=op.f("fk_notification_reads_notification_id_notifications"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name=op.f("fk_notification_reads_user_id_users"), ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_notification_reads")),
+        sa.UniqueConstraint("notification_id", "user_id", name="uq_notification_reads_user"),
+    )
+    op.create_index(op.f("ix_notification_reads_org_id"), "notification_reads", ["org_id"], unique=False)
+    op.create_index(
+        op.f("ix_notification_reads_notification_id"), "notification_reads", ["notification_id"], unique=False
+    )
+    op.create_index(op.f("ix_notification_reads_user_id"), "notification_reads", ["user_id"], unique=False)
     op.create_table(
         "automation_runs",
         sa.Column("automation_id", sa.Uuid(), nullable=False),
@@ -308,6 +335,7 @@ def downgrade() -> None:
     op.drop_index("ix_automation_runs_due", table_name="automation_runs")
     op.drop_index(op.f("ix_automation_runs_contact_id"), table_name="automation_runs")
     op.drop_table("automation_runs")
+    op.drop_table("notification_reads")
     op.drop_index(op.f("ix_notifications_user_id"), table_name="notifications")
     op.drop_index(op.f("ix_notifications_org_id"), table_name="notifications")
     op.drop_table("notifications")

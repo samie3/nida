@@ -218,3 +218,28 @@ def test_callback_due_trigger(client, internal_token, at):
     _tick(client)  # second tick: no duplicate
     sms = [m for m in FAKE_OUTBOX.items if m.channel == "sms"]
     assert len(sms) == 1
+
+
+def test_notification_read_is_per_user(client):
+    """A company-wide notice read by one teammate stays unread for the others; private ones stay private."""
+    from app.models import Role, User
+    from tests.helpers import add_user
+
+    org_id, _ = make_org("Bell", "o@bell.sa")
+    add_user(org_id, "a@bell.sa", Role.agent)
+    with scoped(org_id) as db:
+        agent = db.execute(select(User).where(User.email == "a@bell.sa")).scalar_one()
+        db.add(Notification(title="Everyone"))
+        db.add(Notification(title="Only the agent", user_id=agent.id))
+        db.commit()
+    owner, agent_c = login("o@bell.sa"), login("a@bell.sa")
+    assert owner.get("/notifications").json()["unread"] == 1
+    assert agent_c.get("/notifications").json()["unread"] == 2
+    assert agent_c.post("/notifications/read").status_code == 204
+    assert agent_c.get("/notifications").json()["unread"] == 0
+    assert all(n["read"] for n in agent_c.get("/notifications").json()["items"])
+    owner_view = owner.get("/notifications").json()
+    assert owner_view["unread"] == 1 and owner_view["items"][0]["read"] is False
+    assert owner.post("/notifications/read").status_code == 204
+    assert owner.post("/notifications/read").status_code == 204  # twice is harmless
+    assert owner.get("/notifications").json()["unread"] == 0

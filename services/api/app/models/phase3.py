@@ -161,7 +161,21 @@ class Notification(IdMixin, TimestampMixin, OrgScoped, Base):
     title: Mapped[str] = mapped_column(String(300))
     body: Mapped[str] = mapped_column(Text, default="")
     link: Mapped[str] = mapped_column(String(300), default="")
-    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class NotificationRead(IdMixin, OrgScoped, Base):
+    """One row per (notification, user) once that user has seen it.
+
+    "Read" is per person: one teammate opening the bell must not clear a company-wide notice for the others.
+    """
+
+    __tablename__ = "notification_reads"
+    __table_args__ = (UniqueConstraint("notification_id", "user_id", name="uq_notification_reads_user"),)
+    notification_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("notifications.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class CalendarSettings(IdMixin, TimestampMixin, OrgScoped, Base):

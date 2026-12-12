@@ -11,11 +11,12 @@ import struct
 import uuid
 import wave
 
-from fakes import FakeProviders, agent, default_keys
+from fakes import FakeProviders, FakeRealtime, agent, default_keys
 
 from voice_worker.engine import phone
 from voice_worker.engine.phone import EnergyVAD, PhoneDeps, phone_agent, run_agent_call
 from voice_worker.keys import KeyedCaller, MemoryKeySource
+from voice_worker.providers.realtime import RTEvent
 from voice_worker.telephony import handlers
 from voice_worker.telephony.audio import FRAME_BYTES, SILENCE_FRAME
 from voice_worker.telephony.config import TelephonySettings
@@ -269,3 +270,96 @@ def test_silero_vad_runs_on_8khz_phone_audio():
         assert vad.analyzer.sample_rate == 8000
 
     run(scenario())
+
+
+class ToolRealtime(FakeRealtime):
+    """Live voice that, after its greeting, asks to book a meeting (as Gemini Live would)."""
+
+    def __init__(self):
+        super().__init__()
+        self.tool_results: list[tuple[str, dict]] = []
+
+    async def send_text(self, text):
+        await super().send_text(text)
+        await self.queue.put(
+            RTEvent(
+                "tool_call", call_id="t1", name="book_meeting", args={"start": "2026-12-14T10:00:00+03:00"}
+            )
+        )
+
+    async def send_tool_result(self, call_id, name, result):
+        self.tool_results.append((name, result))
+
+
+class RecordingTools:
+    names = {"book_meeting", "find_free_slots", "send_whatsapp"}
+    specs: list = []
+
+    def __init__(self, call_id):
+        self.call_id = call_id
+        self.calls: list[tuple[str, dict]] = []
+
+    async def run(self, name, args):
+        self.calls.append((name, args))
+        return {"ok": True, "meeting_id": "m-1"}
+
+
+def test_the_ai_can_book_a_meeting_during_a_real_phone_call():
+    """Phase 3 call tools are wired into the phone handler: the tool gets this call's id."""
+
+    async def scenario():
+        rt = ToolRealtime()
+        fake = FakeProviders(realtime_fail=False, realtime_session=rt)
+        cfg = agent(wait_for_callee=False)
+        cfg["voice"]["mode"] = "realtime"
+        m, t, api = setup(fake, cfg, direction="in")
+        made: list[RecordingTools] = []
+        closed: list[bool] = []
+
+        async def close():
+            closed.append(True)
+
+        def factory(call_id):
+            made.append(RecordingTools(call_id))
+            return made[-1], close
+
+        deps = PhoneDeps(
+            keys_factory=lambda org_id, agent_id: (
+                KeyedCaller(MemoryKeySource(default_keys()), timeout=2),
+                None,
+                _noop,
+            ),
+            providers=fake.providers(),
+            vad_factory=lambda: EnergyVAD(start_frames=2, stop_frames=6),
+            tick_seconds=0.02,
+            tools_factory=factory,
+        )
+
+        async def handler(session):
+            await run_agent_call(session, deps)
+
+        handlers.register_handler("agent-test", handler)
+        await t.start(m.attach)
+        res = await m.inbound("main", "quectel0", "+966501234567")
+        session, _link = await t.answer(res["call_id"])
+        await until(lambda: rt.tool_results)
+        assert made[0].call_id == res["call_id"]
+        assert made[0].calls == [("book_meeting", {"start": "2026-12-14T10:00:00+03:00"})]
+        assert rt.tool_results == [("book_meeting", {"ok": True, "meeting_id": "m-1"})]
+        assert {"type": "tool", "name": "book_meeting", "ok": True} in session.events
+        await session.remote_hangup()
+        await until(lambda: "completed" in api.statuses(res["call_id"]))
+        await until(lambda: closed == [True])
+        await m.close()
+
+    run(scenario())
+
+
+def test_default_tools_need_the_internal_token(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "")
+    tools, _close = phone._default_tools("call-1")
+    assert tools is None
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "tok")
+    tools, close = phone._default_tools("call-1")
+    assert tools is not None and tools.call_id == "call-1"
+    asyncio.run(close())

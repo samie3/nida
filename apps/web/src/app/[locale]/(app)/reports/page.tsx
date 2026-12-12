@@ -155,8 +155,10 @@ export default function ReportsPage() {
   const tcs = useTranslations("calls");
   const f = useFormat();
   const [preset, setPreset] = React.useState("30");
-  const [from, setFrom] = React.useState(ymd(new Date(Date.now() - 29 * 86_400_000)));
-  const [to, setTo] = React.useState(ymd(new Date()));
+  // "Now" is read once when the page opens (render must stay pure).
+  const [now] = React.useState(() => Date.now());
+  const [from, setFrom] = React.useState(() => ymd(new Date(now - 29 * 86_400_000)));
+  const [to, setTo] = React.useState(() => ymd(new Date(now)));
   const [campaign, setCampaign] = React.useState("");
   const [agent, setAgent] = React.useState("");
   const [line, setLine] = React.useState("");
@@ -165,8 +167,8 @@ export default function ReportsPage() {
   const range = React.useMemo(() => {
     if (preset === "custom") return { start: from, end: to };
     const days = Number(preset);
-    return { start: ymd(new Date(Date.now() - (days - 1) * 86_400_000)), end: ymd(new Date()) };
-  }, [preset, from, to]);
+    return { start: ymd(new Date(now - (days - 1) * 86_400_000)), end: ymd(new Date(now)) };
+  }, [preset, from, to, now]);
   const params = new URLSearchParams(range);
   if (campaign) params.set("campaign_id", campaign);
   if (agent) params.set("agent_id", agent);

@@ -11,7 +11,7 @@ from app import clock
 from app.audit import audit
 from app.automations.engine import ACTIONS, OPS, TRIGGERS, matches, validate
 from app.deps import CanAdmin, CanEdit, CanView, TenantContext
-from app.models import Automation, AutomationRun, Contact, Notification, Task
+from app.models import Automation, AutomationRun, Contact, Notification, NotificationRead, Task
 
 router = APIRouter(tags=["automations"])
 
@@ -219,14 +219,29 @@ def update_task(task_id: uuid.UUID, body: TaskPatch, ctx: TenantContext = CanEdi
 
 
 # ---------------------------------------------------------------- notifications
+def _mine(ctx: TenantContext):
+    return or_(Notification.user_id == ctx.user.id, Notification.user_id.is_(None))
+
+
+def _read_ids(ctx: TenantContext):
+    return select(NotificationRead.notification_id).where(NotificationRead.user_id == ctx.user.id)
+
+
 @router.get("/notifications")
 def list_notifications(ctx: TenantContext = CanView) -> dict:
-    mine = or_(Notification.user_id == ctx.user.id, Notification.user_id.is_(None))
-    rows = ctx.db.execute(
-        select(Notification).where(mine).order_by(Notification.created_at.desc()).limit(50)
-    ).scalars()
+    """The bell: this user's own notices plus company-wide ones. "Read" is per user."""
+    rows = (
+        ctx.db.execute(
+            select(Notification).where(_mine(ctx)).order_by(Notification.created_at.desc()).limit(50)
+        )
+        .scalars()
+        .all()
+    )
+    seen = set(ctx.db.execute(_read_ids(ctx)).scalars())
     unread = ctx.db.execute(
-        select(func.count()).select_from(Notification).where(mine, Notification.read_at.is_(None))
+        select(func.count())
+        .select_from(Notification)
+        .where(_mine(ctx), Notification.id.not_in(_read_ids(ctx)))
     ).scalar_one()
     return {
         "unread": unread,
@@ -236,7 +251,7 @@ def list_notifications(ctx: TenantContext = CanView) -> dict:
                 "title": n.title,
                 "body": n.body,
                 "link": n.link,
-                "read": n.read_at is not None,
+                "read": n.id in seen,
                 "created_at": n.created_at.isoformat(),
             }
             for n in rows
@@ -246,9 +261,12 @@ def list_notifications(ctx: TenantContext = CanView) -> dict:
 
 @router.post("/notifications/read", status_code=204)
 def read_notifications(ctx: TenantContext = CanView):
+    """Mark everything this user can see as read, for this user only."""
     now = clock.now()
-    mine = or_(Notification.user_id == ctx.user.id, Notification.user_id.is_(None))
-    for n in ctx.db.execute(select(Notification).where(mine, Notification.read_at.is_(None))).scalars():
-        n.read_at = now
+    ids = ctx.db.execute(
+        select(Notification.id).where(_mine(ctx), Notification.id.not_in(_read_ids(ctx)))
+    ).scalars()
+    for nid in ids:
+        ctx.db.add(NotificationRead(notification_id=nid, user_id=ctx.user.id, read_at=now))
     ctx.db.commit()
     return Response(status_code=204)

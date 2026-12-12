@@ -170,7 +170,12 @@ def test_inbound_sms_creates_contact_and_opt_out_everywhere(client, internal_tok
     r = client.post(
         "/internal/messages/sms/inbound/form",
         headers=INTERNAL,
-        data={"box": "office", "device": "quectel0", "from": "0559998800", "b64": base64.b64encode(b"hi").decode()},
+        data={
+            "box": "office",
+            "device": "quectel0",
+            "from": "0559998800",
+            "b64": base64.b64encode(b"hi").decode(),
+        },
     )
     assert r.status_code == 200 and r.json()["message_id"]
     # unknown line -> 404

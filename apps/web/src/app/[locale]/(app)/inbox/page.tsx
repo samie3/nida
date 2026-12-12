@@ -264,7 +264,8 @@ function ThreadView({ contactId, onBack }: { contactId: string; onBack: () => vo
   if (loading && !data) return <div className="p-6"><SkeletonRows rows={5} /></div>;
   if (!data) return null;
   const c = data.contact;
-  let lastDay = "";
+  const dayOf = data.messages.map((m) => f.date(m.created_at));
+  const timeFmt = new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-GB", { timeStyle: "short", timeZone: "Asia/Riyadh" });
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-3 border-b border-border px-4 py-3">
@@ -288,10 +289,9 @@ function ThreadView({ contactId, onBack }: { contactId: string; onBack: () => vo
       <div className="min-h-0 flex-1 overflow-y-auto bg-surface-muted/40 px-3 py-4 sm:px-5">
         {data.messages.length === 0 && <EmptyState icon={Send} title={t("noMessagesTitle")} description={t("noMessagesBody")} />}
         <div className="flex flex-col gap-2">
-          {data.messages.map((m) => {
-            const day = f.date(m.created_at);
-            const showDay = day !== lastDay;
-            lastDay = day;
+          {data.messages.map((m, i) => {
+            const day = dayOf[i];
+            const showDay = i === 0 || day !== dayOf[i - 1];
             const mine = m.direction === "out";
             return (
               <React.Fragment key={m.id}>
@@ -310,7 +310,7 @@ function ThreadView({ contactId, onBack }: { contactId: string; onBack: () => vo
                   </div>
                   <div className="flex items-center gap-1.5 px-1 text-[11px] text-subtle">
                     <ChannelIcon channel={m.channel} className="size-3" />
-                    <span title={f.dateTime(m.created_at)}>{new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-GB", { timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(m.created_at))}</span>
+                    <span title={f.dateTime(m.created_at)}>{timeFmt.format(new Date(m.created_at))}</span>
                     {mine && m.sent_by && m.sent_by !== "system" && <span>· {t.has(`by.${m.sent_by}`) ? t(`by.${m.sent_by}`) : m.sent_by}</span>}
                     <MessageStatus m={m} />
                   </div>
