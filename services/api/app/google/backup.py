@@ -8,7 +8,7 @@ must never sit in a Drive folder. The full PostgreSQL backup of the server is a 
 
 Layout in Drive (created with the `drive.file` scope, so Nida only ever sees its own files):
   Nida backups – <company>/
-      data/        nida-backup-<company>-YYYY-MM-DD-HHMM.zip   (manifest.json + one .jsonl per table)
+      data/        backup-<company>-YYYY-MM-DD-HHMM.zip   (manifest.json + one .jsonl per table)
       recordings/  YYYY-MM-DD_<call id>.wav
 Retention: files older than `retention_days` are deleted from both folders; recordings older than that
 are not uploaded again.
@@ -143,7 +143,7 @@ def run_backup(db: Session, org: Org, trigger: str = "nightly") -> BackupRun:
         conn.drive = {**(conn.drive or {}), **folders}
         tz = ZoneInfo(org.timezone or "Asia/Riyadh")
         stamp = clock.now().astimezone(tz).strftime("%Y-%m-%d-%H%M")
-        name = f"nida-backup-{org.slug}-{stamp}.zip"
+        name = f"backup-{org.slug}-{stamp}.zip"
         path = os.path.join(tmpdir, name)
         run.rows, _ = export_org(db, org.id, path)
         run.size_bytes = os.path.getsize(path)

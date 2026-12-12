@@ -31,7 +31,6 @@ function useHourLabel() {
 
 function BackupSettings({ status, onSaved }: { status: GoogleStatus; onSaved: () => void }) {
   const t = useTranslations("google.drive");
-  const f = useFormat();
   const toast = useToast();
   const errorText = useErrorText();
   const hour = useHourLabel();
@@ -74,7 +73,7 @@ function BackupSettings({ status, onSaved }: { status: GoogleStatus; onSaved: ()
           <Select id="bk-keep" value={form.retention_days} onChange={(e) => set("retention_days", Number(e.target.value))}>
             {(RETENTION.includes(form.retention_days) ? RETENTION : [...RETENTION, form.retention_days].sort((a, b) => a - b)).map((d) => (
               <option key={d} value={d}>
-                {t("days", { n: f.number(d) })}
+                {t("days", { n: d })}
               </option>
             ))}
           </Select>
@@ -173,7 +172,7 @@ export function BackupCard({ status, onSaved }: { status: GoogleStatus; onSaved:
           <Badge tone={d.enabled ? "success" : "neutral"}>
             {d.enabled ? t("nightlyAt", { time: hour(d.hour) }) : t("off")}
           </Badge>
-          <Badge>{t("keeps", { n: f.number(d.retention_days) })}</Badge>
+          <Badge>{t("keeps", { n: d.retention_days })}</Badge>
           <Badge>
             <Lock className="size-3" /> {t("noSecrets")}
           </Badge>

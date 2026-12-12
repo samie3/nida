@@ -124,7 +124,7 @@ function SetupCard({ status, onSaved }: { status: GoogleStatus; onSaved: () => v
             <CardDescription>{status.uses_platform_client && !editing ? t("platform") : t("body")}</CardDescription>
           </div>
           {status.configured && !status.uses_platform_client && (
-            <Badge tone="success">
+            <Badge tone="success" className="shrink-0 whitespace-nowrap">
               <Check className="size-3" /> {t("secretSaved")}
             </Badge>
           )}

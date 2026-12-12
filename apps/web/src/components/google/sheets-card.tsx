@@ -45,7 +45,7 @@ function useFieldLabel() {
 function useEvery() {
   const t = useTranslations("google.sheets");
   const f = useFormat();
-  return (m: number) => (m < 60 ? t("everyMinutes", { n: f.number(m) }) : t("everyHours", { n: f.number(m / 60) }));
+  return (m: number) => (m < 60 ? t("everyMinutes", { n: f.number(m) }) : t("everyHours", { n: m / 60 }));
 }
 
 function LinkSheet({ open, onClose, onLinked }: { open: boolean; onClose: () => void; onLinked: () => void }) {
@@ -142,7 +142,7 @@ function LinkSheet({ open, onClose, onLinked }: { open: boolean; onClose: () => 
         </Field>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-medium">{t("kind")}</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2">
             {(["products", "leads"] as const).map((k) => {
               const Icon = k === "products" ? Package : Users;
               return (
