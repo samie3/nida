@@ -881,7 +881,7 @@
       "compliance": "Trust & compliance",
       "complianceHint": "Required for many markets. We recommend keeping disclosure on.",
       "engine": "Voice engine",
-      "engineHint": "Live voice is fastest. If it fails, Nida switches to the pipeline mid-call, without silence.",
+      "engineHint": "Live voice is fastest. If it fails, {brand} switches to the pipeline mid-call, without silence.",
       "speaking": "Speaking voice",
       "speakingHint": "Used in pipeline mode and as backup. Other providers in your fallback order step in if this one fails.",
       "thinking": "Thinking",
@@ -1176,7 +1176,7 @@
   },
   "campaigns": {
     "title": "Campaigns",
-    "subtitle": "Choose who to call, when, and from which SIM. Nida respects hours, prayer times, consent and Do-Not-Call automatically.",
+    "subtitle": "Choose who to call, when, and from which SIM. {brand} respects hours, prayer times, consent and Do-Not-Call automatically.",
     "new": "New campaign",
     "emptyTitle": "No campaigns yet",
     "emptyBody": "A campaign calls a group of leads on a schedule. Start with a small one (20 leads) to see how it goes.",
@@ -1348,7 +1348,7 @@
   "callRules": {
     "tab": "Call rules",
     "title": "When the AI may call",
-    "subtitle": "Saudi rules: calls between 9am and 10pm, never during prayer. You can change the hours, but outside 9am–10pm Nida shows a warning.",
+    "subtitle": "Saudi rules: calls between 9am and 10pm, never during prayer. You can change the hours, but outside 9am–10pm {brand} shows a warning.",
     "hours": "Allowed hours",
     "from": "From",
     "to": "Until",

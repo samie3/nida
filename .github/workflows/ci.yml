@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "phase-*", platform, "integ-*", google-workspace]
+    branches: [main, "phase-*", "platform*", "integ-*", "google-workspace*", "*-wip"]
   pull_request:
 
 concurrency:
