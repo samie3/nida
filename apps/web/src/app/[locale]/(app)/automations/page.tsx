@@ -101,7 +101,7 @@ function AutomationRow({ a, onChanged }: { a: Automation; onChanged: () => void 
       </Link>
       <div className="flex items-center justify-between gap-4 border-t border-border pt-3 sm:border-0 sm:pt-0">
         <div className="text-xs text-subtle sm:text-end">
-          <p className="tabular">{t("runs", { n: f.number(a.run_count) })}</p>
+          <p className="tabular">{t("runs", { n: a.run_count })}</p>
           <p>{a.last_run_at ? t("lastRun", { when: f.ago(a.last_run_at) }) : t("neverRan")}</p>
         </div>
         <Switch

@@ -72,7 +72,9 @@ export const EMPTY: Draft = { name: "", enabled: true, trigger: "no_answer", tri
 
 /** Ready-made recipes: a good starting point for most businesses (the owner edits the text). */
 export function useRecipes(): { key: string; draft: Draft }[] {
-  const t = useTranslations("automations.recipes");
+  const tr = useTranslations("automations.recipes");
+  // Placeholders stay as {{...}}: they are filled in for each customer when the message is sent.
+  const t = (key: string) => tr(key, { name: "{{first_name}}", company: "{{company}}" });
   return [
     {
       key: "noAnswer",
