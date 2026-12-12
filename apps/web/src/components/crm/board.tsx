@@ -2,6 +2,7 @@
 import { ArrowLeftRight, GripVertical } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
+import { useFormat } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type BoardCol<T> = {
@@ -35,6 +36,7 @@ export function Board<T extends { id: string }>({
   emptyColumn: string;
 }) {
   const t = useTranslations("crm.board");
+  const f = useFormat();
   const [dragging, setDragging] = React.useState<{ id: string; from: string } | null>(null);
   const [over, setOver] = React.useState<string | null>(null);
 
@@ -42,13 +44,13 @@ export function Board<T extends { id: string }>({
     <div
       role="list"
       aria-label={label}
-      className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-4 sm:mx-0 sm:px-0 lg:snap-none"
+      className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 sm:mx-0 sm:scroll-px-0 sm:px-0 lg:snap-none"
     >
       {columns.map((col) => (
         <section
           key={col.id || "none"}
           role="listitem"
-          aria-label={`${col.title} (${col.count})`}
+          aria-label={`${col.title} (${f.number(col.count)})`}
           onDragOver={(e) => {
             if (!dragging || !canMove) return;
             e.preventDefault();
@@ -73,7 +75,7 @@ export function Board<T extends { id: string }>({
           <header className="flex items-center gap-2 px-2.5 pb-2 pt-1.5">
             <span className={cn("size-2 rounded-full", TONE_DOT[col.tone])} aria-hidden />
             <h3 className="flex-1 truncate text-sm font-semibold">{col.title}</h3>
-            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs tabular text-muted">{col.count}</span>
+            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs tabular text-muted">{f.number(col.count)}</span>
           </header>
           {col.footer && <div className="px-2.5 pb-2 text-xs text-muted">{col.footer}</div>}
           <div className="flex min-h-24 flex-1 flex-col gap-2">

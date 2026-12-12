@@ -89,8 +89,8 @@ export function ContactPrivacy({ contactId, name }: { contactId: string; name: s
       <Sheet open={open} onClose={() => setOpen(false)} title={t("eraseTitle", { name: name || "—" })} description={t("eraseBody")} closeLabel={tc("close")}>
         <div className="flex flex-col gap-4">
           <ul className="flex list-disc flex-col gap-1.5 ps-5 text-sm text-muted">
-            <li>{t("eraseItems.calls", { n: f.number(data?.calls ?? 0) })}</li>
-            <li>{t("eraseItems.recordings", { n: f.number(data?.recordings ?? 0) })}</li>
+            <li>{t("eraseItems.calls", { n: f.number(data?.calls ?? 0), count: data?.calls ?? 0 })}</li>
+            <li>{t("eraseItems.recordings", { n: f.number(data?.recordings ?? 0), count: data?.recordings ?? 0 })}</li>
             <li>{t("eraseItems.timeline")}</li>
             <li>{t("eraseItems.deals")}</li>
           </ul>

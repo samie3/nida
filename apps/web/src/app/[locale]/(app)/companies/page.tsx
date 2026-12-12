@@ -37,7 +37,7 @@ export default function CompaniesPage() {
     <>
       <PageHeader
         title={t("title")}
-        description={data ? t("count", { n: f.number(data.length) }) : t("subtitle")}
+        description={data ? t("count", { n: f.number(data.length), count: data.length }) : t("subtitle")}
         actions={
           canEdit && (
             <Button onClick={() => setAdding(true)}>

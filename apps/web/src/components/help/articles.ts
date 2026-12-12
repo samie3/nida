@@ -192,8 +192,8 @@ export const ARTICLES: Article[] = [
         h: b("طلبات الأفراد (نظام حماية البيانات)", "Personal data requests (PDPL)"),
         steps: [
           b("افتح صفحة العميل.", "Open the contact's page."),
-          b("«تحميل كل البيانات» يعطيك ملف ZIP فيه كل ما نحفظه عنه (JSON وملفات Excel والتسجيلات).", "“Download all data” gives you a ZIP with everything we hold about them (JSON, Excel files and recordings)."),
-          b("«حذف كل البيانات» يحذفه مع مكالماته ونصوصها وتسجيلاتها ورسائله. يبقى رقمه في قائمة عدم الاتصال احترامًا لطلبه.", "“Erase all data” removes them with their calls, transcripts, recordings and messages. Their number stays on Do-Not-Call to keep honouring their request."),
+          b("«تنزيل بياناته» يعطيك ملف ZIP فيه كل ما نحفظه عنه (ملف JSON، وجداول CSV تفتح في Excel، والتسجيلات).", "“Download their data” gives you a ZIP with everything we hold about them (a JSON file, CSV tables that open in Excel, and recordings)."),
+          b("«حذف كل شيء» يحذفه مع مكالماته ونصوصها وتسجيلاتها ورسائله. يبقى رقمه في قائمة عدم الاتصال احترامًا لطلبه.", "“Erase everything” removes them with their calls, transcripts, recordings and messages. Their number stays on Do-Not-Call to keep honouring their request."),
         ],
       },
       {

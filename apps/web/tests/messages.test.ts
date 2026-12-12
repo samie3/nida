@@ -48,3 +48,14 @@ test("the product name is never hard-coded in messages (it comes from src/config
     }
   }
 });
+
+test("every message is valid ICU and formats in its own language", async () => {
+  const { IntlMessageFormat } = await import("intl-messageformat");
+  for (const l of ["ar", "en"]) {
+    const all = load(l);
+    for (const k of keys(all)) {
+      const v = k.split(".").reduce((o: any, p) => o[p], all); // eslint-disable-line @typescript-eslint/no-explicit-any
+      assert.doesNotThrow(() => new IntlMessageFormat(String(v), l), `${l}:${k} is not valid ICU`);
+    }
+  }
+});

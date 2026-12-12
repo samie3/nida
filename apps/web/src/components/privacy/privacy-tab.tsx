@@ -56,7 +56,7 @@ export function PrivacyTab() {
 
   if (!data) return <Card className="p-6"><SkeletonRows rows={3} /></Card>;
   const rules = [
-    { icon: FileClock, text: t("rules.retention", { n: f.number(data.sensitive_retention_days) }) },
+    { icon: FileClock, text: t("rules.retention", { n: f.number(data.sensitive_retention_days), count: data.sensitive_retention_days }) },
     { icon: EyeOff, text: t("rules.noText") },
     { icon: MicOff, text: t("rules.recording") },
     { icon: ShieldCheck, text: t("rules.masked") },
@@ -114,11 +114,11 @@ export function PrivacyTab() {
             </div>
             <div className="rounded-2xl border border-border p-3">
               <dt className="text-xs text-muted">{t("recordingsKept")}</dt>
-              <dd className="font-medium">{data.effective_recording_days ? t("nDays", { n: f.number(data.effective_recording_days) }) : t("forever")}</dd>
+              <dd className="font-medium">{data.effective_recording_days ? t("nDays", { n: f.number(data.effective_recording_days), count: data.effective_recording_days }) : t("forever")}</dd>
             </div>
             <div className="rounded-2xl border border-border p-3">
               <dt className="text-xs text-muted">{t("transcriptsKept")}</dt>
-              <dd className="font-medium">{data.effective_transcript_days ? t("nDays", { n: f.number(data.effective_transcript_days) }) : t("untilDeleted")}</dd>
+              <dd className="font-medium">{data.effective_transcript_days ? t("nDays", { n: f.number(data.effective_transcript_days), count: data.effective_transcript_days }) : t("untilDeleted")}</dd>
             </div>
           </dl>
           <p className="text-xs text-subtle">

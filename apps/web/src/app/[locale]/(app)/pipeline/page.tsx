@@ -77,7 +77,7 @@ export default function PipelinePage() {
     <>
       <PageHeader
         title={t("title")}
-        description={data ? t("count", { n: f.number(data.total) }) : t("subtitle")}
+        description={data ? t("count", { n: f.number(data.total), count: data.total }) : t("subtitle")}
         actions={
           <>
             <div className="material inline-flex rounded-xl p-1" role="group" aria-label={tb("view")}>

@@ -122,8 +122,8 @@ export default function DealsPage() {
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { icon: HandCoins, label: t("openValue"), value: totals ? f.sar(totals.open_value) : null, sub: totals ? t("nDeals", { n: f.number(totals.open_count) }) : "" },
-          { icon: Trophy, label: t("wonValue"), value: totals ? f.sar(totals.won_value) : null, sub: totals ? t("nDeals", { n: f.number(totals.won_count) }) : "", tone: "text-success" },
+          { icon: HandCoins, label: t("openValue"), value: totals ? f.sar(totals.open_value) : null, sub: totals ? t("nDeals", { n: f.number(totals.open_count), count: totals.open_count }) : "" },
+          { icon: Trophy, label: t("wonValue"), value: totals ? f.sar(totals.won_value) : null, sub: totals ? t("nDeals", { n: f.number(totals.won_count), count: totals.won_count }) : "", tone: "text-success" },
           { icon: XCircle, label: t("lost"), value: totals ? f.number(totals.lost_count) : null, sub: t("lostHint"), tone: "text-danger" },
           {
             icon: CircleDollarSign,
