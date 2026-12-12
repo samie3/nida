@@ -128,9 +128,12 @@ function Result({ s }: { s: Sparring }) {
             <div key={k} className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted">{t(`scores.${k}`)}</span>
-                <span className="font-medium tabular">{f.number(s.scores[k])}</span>
+                <span className="font-medium tabular">
+                  {f.number(s.scores[k])}
+                  <span className="text-subtle">/{f.number(10)}</span>
+                </span>
               </div>
-              <Bar value={s.scores[k] / 100} tone={scoreTone(s.scores[k])} />
+              <Bar value={s.scores[k] / 10} tone={scoreTone(s.scores[k] * 10)} />
             </div>
           ))}
         </div>
