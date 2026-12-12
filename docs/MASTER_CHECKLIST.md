@@ -1,6 +1,6 @@
 # MASTER CHECKLIST — Nida AI
 
-_Checked against the real code on 2026-12-11 (Riyadh time). `main` = commit `259a471` (CI green). Branch `integ-wip` = commit `8abb451` (the Phase 5 merge, not yet on `main`, no CI run yet)._
+_Checked against the real code on 2026-12-11 (Riyadh time). Phase 5 and the AI agent on phone calls are merged into `main` (CI green); `main` is the only branch left._
 _Nothing here is taken from earlier "done" messages. Every ✅ points at a file or a test you can open._
 
 ## How to use this file
@@ -51,7 +51,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 |---|---|---|---|
 | 3.1 | Calls through your own SIM: Quectel EC25-EUX + STC VoLTE, Asterisk + chan_quectel | 🟡 | Software built: `services/simbox/` (own container), guide `docs/SIMBOX_SETUP.md`. Never run on a real modem (see 3.12) |
 | 3.2 | Two-way calls: outbound and inbound | ✅ | On a fake line: `test_outbound_answered_echo_recorded_then_completed`, `test_inbound_answer_and_reject`, `test_asterisk_transport_dials_through_ari_and_audio_arrives_on_audiosocket` |
-| 3.3 | **The AI agent actually talks on phone calls** | ❌ | On `main` the AI engine is **not plugged into phone calls**: `register_handler("agent", …)` is never called, so phone calls are answered by the `echo` test handler (`services/voice-worker/voice_worker/telephony/handlers.py`). Same on `integ-wip` |
+| 3.3 | **The AI agent actually talks on phone calls** | ✅ | On a fake line with pretend AI: `services/voice-worker/voice_worker/engine/phone.py`; `test_outbound_call_waits_greets_answers_and_hangs_up_itself`, `test_barge_in_stops_the_ai_at_once`, `test_inbound_call_is_greeted_at_once`, `test_silent_customer_gets_a_polite_goodbye_and_the_ai_hangs_up` (`services/voice-worker/tests/test_phone_agent.py`). Real modem test: 3.12 |
 | 3.4 | Every call recorded | ✅ | Stereo WAV (left customer, right AI): `test_stereo_wav_left_customer_right_agent`; player with seeking on the call page |
 | 3.5 | Transcript + summary after every call | ✅ | `test_recording_upload_playback_and_stt_fallback`, `services/api/app/calls/after_call.py` |
 | 3.6 | Transfer to a human when needed | 🟡 | API picks the team member: `test_transfer_to_team_and_self_hangup_reporting`. Missing: the voice worker never bridges the call to that person; needs a 2nd modem (see `docs/DECISIONS.md`) |
@@ -59,7 +59,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 3.8 | Daily call cap per SIM, rest between calls | ✅ | `test_daily_cap_per_sim_and_rest_between_calls`, Phones screen |
 | 3.9 | SIM reputation: watch answer rate and rest a SIM before it gets flagged | ❌ | Answer rate is shown; nothing rests a SIM automatically |
 | 3.10 | Missed inbound call → AI calls back within 60 seconds | ❌ | Not built |
-| 3.11 | Busy vs no-answer told apart | 🟡 | Both show "No answer" (known issue in `HANDOVER.md`) |
+| 3.11 | Busy vs no-answer told apart | ✅ | Asterisk hangup handler `[nida-hangup]` reports the cause: `test_no_answer_and_line_error_and_ring_timeout` (busy, late cause, wrong number). Not yet seen on the real modem (3.12) |
 | 3.12 | First real call on the modem (buy EC25-EUX + STC SIM, follow `docs/SIMBOX_SETUP.md`) | ⛔ | Owner said: keep for later |
 | 3.13 | SIM Box at the office, app in the cloud (over Tailscale) | 🟡 | Steps in `docs/SIMBOX_SETUP.md` (section "Tailscale"). Missing: a ready-made split setup file |
 | 3.14 | Self-healing watchdog (restart a stuck modem/service + WhatsApp alert) | ❌ | Not built |
@@ -70,7 +70,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 4.1 | Daily scheduled outbound calling, fully hands-off | ✅ | `test_twenty_lead_daily_campaign_runs_itself` (fake line); jobs worker `services/jobs/jobs/worker.py` |
 | 4.2 | Retries for no-answer | ✅ | `test_no_answer_is_retried_after_delay_up_to_max_attempts` |
 | 4.3 | "Call me in 10 minutes / tomorrow" goes on the list at that exact time | ✅ | `test_call_me_tomorrow_appears_on_tomorrows_list`, `test_parse_callback`, `test_due_callback_goes_first_and_skips_promo_consent` |
-| 4.4 | Contact memory: remembers past calls when calling again or when they call in | 🟡 | Memory saved after each call (`after_call.py`) and sent to the call (`memory` in `services/api/app/routers/internal_calls.py` → `build_context`). Missing: unused on real calls until 3.3 is done |
+| 4.4 | Contact memory: remembers past calls when calling again or when they call in | ✅ | Memory saved after each call (`after_call.py`) and written into the agent's prompt for the next call (`_call_agent` in `services/api/app/routers/internal_calls.py`); `test_call_me_tomorrow_appears_on_tomorrows_list`, `test_call_context_carries_the_compiled_agent_with_compliance_lines` |
 | 4.5 | Big red **Stop All** button | ✅ | `test_stop_all_pauses_campaigns_ends_calls_and_blocks_the_dialer`, `apps/web/src/components/calls/stop-all.tsx` |
 | 4.6 | Best time to call (learns when each lead answers) | ❌ | Not built |
 | 4.7 | A/B test two scripts, report which books more | ❌ | Not built |
@@ -83,7 +83,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 5.1 | Promo calls only with provable opt-in | ✅ | `test_promo_without_consent_is_blocked_service_is_not`, consent column in import |
 | 5.2 | "Don't call me" → blocked at once (within 24 h rule) | ✅ | `test_opt_out_on_the_call_adds_dnc_and_cancels_everything`, `test_dnc_is_honored_immediately_even_for_an_already_queued_call` |
 | 5.3 | Opt-out honoured on every channel (SMS, WhatsApp, email) | ❌ | Those channels do not exist yet (see section 7) |
-| 5.4 | Say company name + reason at the start of every call | ✅ | `statements` in `build_context` (`services/api/app/routers/internal_calls.py`) |
+| 5.4 | Say company name + reason at the start of every call | ✅ | Built into the phone greeting: `test_call_context_carries_the_compiled_agent_with_compliance_lines` |
 | 5.5 | Calling hours 9am–10pm Riyadh (with warning if changed) | ✅ | `test_allowed_hours_default_9_to_22`, `test_call_rules_validation_and_warnings` |
 | 5.6 | Pause during prayer times, Jumu'ah, Ramadan mode | ✅ | `test_prayer_times_match_umm_al_qura_within_two_minutes`, `test_friday_jumuah_pause_is_longer`, `test_ramadan_moves_isha_to_two_hours_after_maghrib` |
 | 5.7 | AI disclosure ON by default ("I'm the digital assistant of …") | ✅ | `agent_prompt.py` (`ai_disclosure`), company switch can enforce it |
@@ -145,7 +145,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 10.3 | Shadow mode (learns from your best human calls) | ❌ | Not built |
 | 10.4 | Referral ask on happy calls | ❌ | Not built |
 | 10.5 | Voice choice per lead (male/female) | ❌ | Not built |
-| 10.6 | Sector template packs (clinic, hospital, college, travel, real estate, e-commerce, restaurant, B2B) | 🟡 | On `integ-wip`: `services/api/app/sector_templates.py`, used at sign-up. Missing: merge to `main`; adding new sectors from the dashboard |
+| 10.6 | Sector template packs (clinic, hospital, college, travel, real estate, e-commerce, restaurant, B2B) | 🟡 | `services/api/app/sector_templates.py`, used at sign-up. Missing: adding new sectors from the dashboard |
 
 ## 11. Selling it (multi-company SaaS, Phase 5)
 | # | What was asked | Status | Proof / what is missing |
@@ -155,10 +155,10 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 11.3 | Business Workspace (services, products, prices, instructions, knowledge, team) | ✅ | `test_profile_products_instructions_team`, `test_knowledge_upload_txt_docx_pdf_and_note` |
 | 11.4 | Feature switches (turn modules on/off) | ✅ | `test_default_feature_flags`, Settings |
 | 11.5 | Everything changeable (keys, providers, voices, prompts) — nothing hard-coded | ✅ | Integrations & Keys, Agent Studio, Voice Studio, Workspace (tests above) |
-| 11.6 | Landing page (hero, demo, sectors, pricing, FAQ, AR/EN) | 🟡 | On `integ-wip` only (`apps/web/src/app/[locale]/(site)/…`). Missing: merge to `main`; the "live audio demo" is an animation (`call-mock.tsx`), no real audio |
-| 11.7 | Sign-up, email verify, onboarding wizard | 🟡 | On `integ-wip` only, tests `test_signup.py`. Missing: merge to `main` + CI run |
-| 11.8 | Plans and billing (Moyasar / Tap / Stripe) | 🟡 | On `integ-wip` only, `test_payment_providers.py`, `test_renewals.py`. Missing: merge; real payment keys (⛔ 11.12) |
-| 11.9 | Platform-owner console | 🟡 | On `integ-wip` only, `test_platform_console.py`. Missing: merge |
+| 11.6 | Landing page (hero, demo, sectors, pricing, FAQ, AR/EN) | 🟡 | `apps/web/src/app/[locale]/(site)/…`. Missing: the "live audio demo" is an animation (`call-mock.tsx`), no real audio |
+| 11.7 | Sign-up, email verify, onboarding wizard | ✅ | `services/api/tests/test_signup.py`, onboarding page `apps/web/src/app/[locale]/(app)/onboarding/page.tsx` |
+| 11.8 | Plans and billing (Moyasar / Tap / Stripe) | ✅ | `test_payment_providers.py`, `test_renewals.py`, `test_billing.py` (incl. `test_phone_lines_count_toward_plan_limit`); tested with a pretend provider, real keys = ⛔ 11.12 |
+| 11.9 | Platform-owner console | ✅ | `test_platform_console.py`, `apps/web/src/app/[locale]/(app)/console/page.tsx` |
 | 11.10 | Staging copy before production, security review | ❌ | Not done |
 | 11.11 | Help docs for customers | ❌ | Not written |
 | 11.12 | Payment provider account + keys (Moyasar or Tap) | ⛔ | Owner (needs CR) |
@@ -180,10 +180,10 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 13.6 | Manage it remotely from phone/other PCs (Tailscale) | 🟡 | Mentioned in `docs/ARCHITECTURE.md`, `docs/SIMBOX_SETUP.md`. Missing: simple step-by-step for the owner in `docs/RUN_ON_WINDOWS.md` |
 | 13.7 | Light on resources, modules switch on/off | 🟡 | Feature switches exist; SIM Box is an optional compose profile. Missing: measured memory use |
 | 13.8 | Private GitHub repo | ✅ | `samie3/nida` is private (checked 2026-12-11) |
-| 13.9 | Automatic tests on every push (CI) | ✅ | `.github/workflows/ci.yml`; last run on `main` 259a471 = success |
-| 13.10 | Handover so any AI can continue (README, AGENTS.md, HANDOVER.md) | 🟡 | Files exist. Missing: `HANDOVER.md` is out of date (dated 2026-12-10, mixes old and new status) — rewrite in plain words |
-| 13.11 | Phase 5 merged into `main` | 🟡 | Sits on `integ-wip` (8abb451, "line-limit change untested"). Missing: test, CI, merge |
-| 13.12 | Clean repo: remove old branches and leftovers | 🟡 | Old branches still there: `phase-1`, `phase-1-5`, `phase-1-5-wip`, `phase-2`, `phase-5`, `phase-5-wip`; `apps/web/scripts/gen-p5-messages.py` on `integ-wip` looks like a one-off script |
+| 13.9 | Automatic tests on every push (CI) | ✅ | `.github/workflows/ci.yml`; green on `main` (see GitHub Actions) |
+| 13.10 | Handover so any AI can continue (README, AGENTS.md, HANDOVER.md) | ✅ | `HANDOVER.md` rewritten in plain words 2026-12-11 |
+| 13.11 | Phase 5 merged into `main` | ✅ | Merged 2026-12-11, line limit tested (`test_phone_lines_count_toward_plan_limit`), CI green |
+| 13.12 | Clean repo: remove old branches and leftovers | 🟡 | One-off `gen-p5-messages.py` removed. Old branches (`phase-1`, `phase-1-5`, `phase-1-5-wip`, `phase-2`, `phase-5`, `phase-5-wip`, `integ-wip`) are already on `main` and can be deleted; work branches listed in HANDOVER.md must be merged first |
 | 13.13 | Scale-ready: login limit + voice tickets shared across servers | 🟡 | Work for one server only (in-memory). Move to Redis before running several copies |
 
 ---
@@ -206,17 +206,17 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 ---
 
 ## Counts (2026-12-11)
-- ✅ Done: **46**
-- 🟡 Partly done: **29**
-- ❌ Missing: **37**
+- ✅ Done: **55**
+- 🟡 Partly done: **21**
+- ❌ Missing: **36**
 - ⛔ Needs the owner: **7**
 - Total: **119** items
 
 ## Next items to build, in order
-1. **Merge Phase 5** (`integ-wip` → `main`), finish the untested line-limit change, green CI (13.11; unlocks 10.6, 11.6–11.9).
-2. **Put the AI agent on real phone calls** (3.3): register the `agent` handler, 8 kHz ↔ 16/24 kHz audio, contact memory and statements from `build_context`, sounds mixed into the call (1.9, 4.4).
-3. **Voicemail detection** and **busy vs no-answer** (1.8, 3.11), **missed-call callback in 60 s** (3.10).
-4. **Prove it runs**: CI job that builds every Docker image and starts the stack (13.5); rewrite `HANDOVER.md` plainly (13.10).
+1. ~~Merge Phase 5~~ (done 2026-12-11). ~~AI agent on phone calls~~ (done 2026-12-11). ~~Busy vs no-answer~~ (done 2026-12-11).
+2. **Sounds mixed into phone calls** (1.9): hold / thinking / greeting sounds played on the 8 kHz line.
+3. **Voicemail detection** (1.8) and **missed-call callback in 60 s** (3.10).
+4. **Prove it runs**: CI job that builds every Docker image and starts the stack (13.5).
 5. **Messages**: SMS via EC25, email with unsubscribe, WhatsApp Cloud API, unified Inbox, opt-out on every channel (7.1–7.4, 5.3, 6.6).
 6. **Google Workspace**: Calendar booking during calls + Calendar screen, Sheets/Contacts import, Gmail, Drive backup (8.1–8.5, 4.9, 6.3).
 7. **Automations engine** "when → then" + daily WhatsApp/email report (7.7, 7.8).
