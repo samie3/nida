@@ -456,6 +456,11 @@ class ConversationEngine:
             await self._handle(self.turns.bot_stopped())
 
     # ------------------------------------------------------------------ pipeline reply
+    async def transcribe(self, audio: bytes) -> str:
+        """Speech-to-text for one caller turn through the org's STT chain (also used while a human
+        has taken over a phone call, for the transcript and shadow mode)."""
+        return await self._transcribe(audio)
+
     async def _transcribe(self, audio: bytes) -> str:
         langs = self.agent.get("languages") or ["ar"]
         hint = langs[0] if len(langs) == 1 else ""

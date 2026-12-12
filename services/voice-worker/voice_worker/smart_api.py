@@ -66,3 +66,26 @@ async def shadow_draft(
             return None
         data = r.json()
         return data.get("suggestion") if data.get("ok") else None
+
+
+class SmartApi:
+    """The three Phase 4 calls bound to one API (what the phone `agent` handler uses; tests pass a fake)."""
+
+    def __init__(self, base_url: str, token: str, transport=None):
+        self.base_url, self.token, self.transport = base_url, token, transport
+
+    async def agent(self, call_id: str) -> dict | None:
+        return await smart_agent(self.base_url, self.token, call_id, self.transport)
+
+    async def metrics(self, call_id: str, metrics: dict) -> bool:
+        return await report_metrics(self.base_url, self.token, call_id, metrics, self.transport)
+
+    async def shadow(self, call_id: str, customer_text: str, history: list[dict]) -> str | None:
+        return await shadow_draft(self.base_url, self.token, call_id, customer_text, history, self.transport)
+
+
+def default_smart_api() -> SmartApi:
+    from voice_worker.config import get_settings
+
+    s = get_settings()
+    return SmartApi(s.api_internal_url, s.internal_api_token)

@@ -13,6 +13,14 @@ transcript). We run the very same `ConversationEngine` as the browser "Talk to i
 * The AI hangs up by itself after its goodbye (`[END_CALL]`, silence, or the time limit).
 * Every line said goes to `session.add_transcript` ("customer" / "agent"), sent with the final call
   event so the after-call AI can summarise it.
+* Phase 4 smart upgrades (`voice_worker.smart_api`):
+  - at the start the API's smart agent is loaded (A/B variant, Hijri dates, research, referral ask,
+    voice per lead, dialect voices); if the API can't give it, the context's agent is used;
+  - every provider call is tagged with the call id (cost meter, `ApiKeySource(call_id=...)`);
+  - at the end the first-reply latencies are reported (latency meter);
+  - while a human has taken over (`session.takeover`, Phase 3.4) the AI is muted and does not
+    listen; the customer's lines are still transcribed and, with shadow mode on, the API drafts
+    what the AI would have said (`shadow_draft`, logged only, never played).
 
 `install()` registers the handler; `CALL_HANDLER=auto` (default) then uses it for every call.
 """
@@ -24,7 +32,13 @@ from array import array
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from voice_worker.engine.conversation import IN_RATE, OUT_RATE, ConversationEngine, Providers
+from voice_worker.engine.conversation import (
+    IN_RATE,
+    MIN_TURN_BYTES,
+    OUT_RATE,
+    ConversationEngine,
+    Providers,
+)
 from voice_worker.telephony import handlers
 from voice_worker.telephony.audio import FRAME_MS, PHONE_RATE, resample
 from voice_worker.telephony.session import CallSession
@@ -145,7 +159,9 @@ class PhoneIO:
 class PhoneDeps:
     """What the handler needs from the outside world; tests pass fakes."""
 
-    keys_factory: Callable | None = None  # (org_id) -> (KeyedCaller, knowledge, close coroutine fn)
+    keys_factory: Callable | None = None  # (org_id, agent_id, call_id) -> (KeyedCaller, knowledge, close fn)
+    smart: object | None = None  # `smart_api.SmartApi`-like: agent(), metrics(), shadow(); None = the API
+    smart_timeout: float = 2.0
     providers: Providers | None = None
     vad_factory: Callable = default_vad
     tick_seconds: float = 0.1
@@ -165,7 +181,7 @@ def phone_agent(agent: dict, context: dict, max_seconds: int) -> dict:
     return agent
 
 
-def _default_keys(org_id: str, agent_id: str):
+def _default_keys(org_id: str, agent_id: str, call_id: str = ""):
     import httpx
 
     from voice_worker.config import get_settings
@@ -175,17 +191,95 @@ def _default_keys(org_id: str, agent_id: str):
     s = get_settings()
     client = httpx.AsyncClient(timeout=5.0, trust_env=False)
     keys = KeyedCaller(
-        ApiKeySource(org_id, s.api_internal_url, s.internal_api_token, client),
+        ApiKeySource(org_id, s.api_internal_url, s.internal_api_token, client, call_id=call_id or None),
         timeout=s.provider_timeout_seconds,
     )
     knowledge = ApiKnowledge(client, s.api_internal_url, s.internal_api_token, org_id, agent_id)
     return keys, knowledge, client.aclose
 
 
+class TakeoverShadow:
+    """While a human has taken over: transcribe the customer's turns and (shadow mode) ask the API
+    what the AI would have said. Nothing is played; the suggestions are only logged and shown."""
+
+    def __init__(self, session: CallSession, engine: ConversationEngine, smart, enabled: bool):
+        self.session, self.engine, self.smart, self.enabled = session, engine, smart, enabled
+        self.audio = bytearray()
+        self.speaking = False
+        self.tasks: set[asyncio.Task] = set()
+        self.suggestions: list[str] = []
+
+    def reset(self) -> None:
+        self.audio, self.speaking = bytearray(), False
+
+    async def feed(self, frame16: bytes, change: str | None) -> None:
+        self.engine.turns.touch()  # the human is talking: the AI's silence timer must not end the call
+        if change == "start":
+            self.speaking, self.audio = True, bytearray()
+        if self.speaking:
+            self.audio.extend(frame16)
+        if change == "stop" and self.speaking:
+            self.speaking = False
+            audio, self.audio = bytes(self.audio), bytearray()
+            task = asyncio.create_task(self._turn(audio))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
+
+    def _history(self) -> list[dict]:
+        roles = {"customer", "agent", "supervisor"}
+        return [
+            {"role": t["role"], "text": t["text"]}
+            for t in self.session.transcript
+            if t.get("role") in roles and t.get("text")
+        ][-30:]
+
+    async def _turn(self, audio: bytes) -> None:
+        if len(audio) < MIN_TURN_BYTES:
+            return
+        try:
+            text = await self.engine.transcribe(audio)
+        except Exception as exc:  # noqa: BLE001 - no STT key: the human call goes on regardless
+            log.info("takeover transcript failed on %s: %s", self.session.call_id, type(exc).__name__)
+            return
+        if not text:
+            return
+        history = self._history()
+        self.session.add_transcript("customer", text)
+        await self.session.event({"type": "transcript", "role": "customer", "text": text, "takeover": True})
+        if not self.enabled or self.smart is None:
+            return
+        with contextlib.suppress(Exception):
+            suggestion = await self.smart.shadow(self.session.call_id, text, history)
+            if suggestion:
+                self.suggestions.append(suggestion)
+                await self.session.event({"type": "shadow", "text": suggestion, "customer_text": text})
+
+    async def drain(self, timeout: float = 10.0) -> None:
+        if self.tasks:
+            await asyncio.wait(list(self.tasks), timeout=timeout)
+
+
+async def _smart_agent(smart, call_id: str, timeout: float) -> dict | None:
+    if smart is None or not call_id:
+        return None
+    try:
+        got = await asyncio.wait_for(smart.agent(call_id), timeout)
+    except Exception as exc:  # noqa: BLE001 - a smart upgrade must never block a call
+        log.info("smart agent unavailable for %s: %s", call_id, type(exc).__name__)
+        return None
+    return got if isinstance(got, dict) and got.get("system_prompt") is not None else None
+
+
 async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) -> None:
     deps = deps or PhoneDeps()
     ctx = session.context or {}
-    compiled = ctx.get("agent")
+    smart = deps.smart
+    if smart is None:
+        from voice_worker.smart_api import default_smart_api
+
+        smart = default_smart_api()
+    # Phase 4: the API's smart agent (every upgrade applied); the context's agent if it can't answer.
+    compiled = await _smart_agent(smart, session.call_id, deps.smart_timeout) or ctx.get("agent")
     if not compiled:
         log.warning("call %s has no AI agent (create one in Agent Studio); hanging up", session.call_id)
         session.add_transcript("system", "no_agent")
@@ -193,7 +287,9 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
         return
     agent = phone_agent(compiled, ctx, session.max_seconds)
     org_id = str(ctx.get("org_id") or compiled.get("org_id") or "")
-    keys, knowledge, close = (deps.keys_factory or _default_keys)(org_id, str(compiled.get("agent_id") or ""))
+    keys, knowledge, close = (deps.keys_factory or _default_keys)(
+        org_id, str(compiled.get("agent_id") or ""), session.call_id
+    )
     io = PhoneIO(session)
     engine = ConversationEngine(
         agent,
@@ -207,6 +303,7 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
     )
     io.engine = engine
     vad = deps.vad_factory()
+    shadow = TakeoverShadow(session, engine, smart, bool(compiled.get("shadow")))
 
     async def watch_playback() -> None:
         while not session.ended.is_set():
@@ -214,11 +311,26 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
             await asyncio.sleep(session.frame_seconds or FRAME_MS / 1000)
 
     watcher = asyncio.create_task(watch_playback())
+    taken = False
     try:
         await engine.start()
         async for frame in session.frames():
-            await engine.on_audio(resample(frame, PHONE_RATE, IN_RATE))
             change = await vad.feed(frame)
+            pcm16 = resample(frame, PHONE_RATE, IN_RATE)
+            if getattr(session, "takeover", False):  # a human is on the call: the AI only listens
+                if not taken:
+                    taken = True
+                    shadow.reset()
+                    if change == "stop":
+                        change = None
+                    if vad.speaking and change is None:
+                        change = "start"  # the customer was mid-sentence when the human took over
+                await shadow.feed(pcm16, change)
+                continue
+            if taken:  # handed back to the AI
+                taken = False
+                engine.turns.touch()
+            await engine.on_audio(pcm16)
             if change == "start":
                 await engine.on_user_started()
             elif change == "stop":
@@ -228,6 +340,10 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
         if not engine._closed:  # the customer hung up first
             with contextlib.suppress(Exception):
                 await engine.hang_up("customer")
+        with contextlib.suppress(Exception):
+            await shadow.drain()
+        with contextlib.suppress(Exception):  # latency meter (never breaks a call)
+            await asyncio.wait_for(smart.metrics(session.call_id, engine.metrics()), deps.smart_timeout * 2)
         with contextlib.suppress(Exception):
             await close()
 
