@@ -117,8 +117,10 @@ def build_context(db, org: Org, call: Call) -> dict:
         for lang, s in STATEMENTS.items()
     }
     memory = memory_for_call(db, call.contact_id)
+    # Phase 4: Hijri dates, research, referral ask, voice per lead, dialect voices, A/B variant.
+    smart = _smart(db, org, call)
     return {
-        "agent": _call_agent(db, org, call, contact, camp, flags, statements, memory),
+        "agent": _call_agent(db, org, call, contact, camp, flags, statements, memory, smart),
         "call_id": str(call.id),
         "org_id": str(org.id),
         "direction": call.direction,
@@ -149,16 +151,31 @@ def build_context(db, org: Org, call: Call) -> dict:
         "transfer_targets": [{"id": str(i), "name": n} for i, n in transfer_to],
         # The agent must wait for the other side to speak first on outbound calls ("ألو").
         "wait_for_greeting": call.direction == "out",
+        "smart": smart,
     }
 
 
+def _smart(db, org: Org, call: Call) -> dict:
+    from app.smart.context import smart_context
+
+    try:
+        with db.begin_nested():
+            return smart_context(db, org, call)
+    except Exception:  # noqa: BLE001 - a smart upgrade must never block a call
+        return {}
+
+
 def _call_agent(
-    db, org: Org, call: Call, contact, camp, flags: dict, statements: dict, memory
+    db, org: Org, call: Call, contact, camp, flags: dict, statements: dict, memory, smart: dict | None = None
 ) -> dict | None:
     """The compiled AI agent for this phone call (the voice-worker runs it as the "agent" handler).
 
     The call's own agent (campaign or line), else the company's first active agent. None = no agent yet.
+    Phase 4 upgrades (`smart`, from `smart_context`) are applied on top: the A/B variant's pinned
+    version, the prompt addendum (Hijri, research, referral, dialect), voice per lead and dialect voices.
     """
+    from app.smart.context import apply_smart, variant_agent
+
     agent = db.get(Agent, call.agent_id) if call.agent_id else None
     if agent is None or not agent.is_active:
         agent = (
@@ -168,6 +185,7 @@ def _call_agent(
         )
     if agent is None:
         return None
+    agent = variant_agent(db, agent, smart)
     notes = ["This call:"]
     notes.append(
         "- Direction: "
@@ -200,7 +218,7 @@ def _call_agent(
     compiled["tts_order"] = km.provider_order("tts")
     compiled["realtime_order"] = km.provider_order("realtime")
     compiled["session_id"] = str(call.id)
-    return compiled
+    return apply_smart(compiled, smart, call)
 
 
 @router.get("/calls/{call_id}/context")

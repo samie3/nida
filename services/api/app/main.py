@@ -87,6 +87,7 @@ def _feature_routers():
         internal_calls,
         internal_google,
         internal_phase3,
+        internal_smart,
         internal_usage,
         knowledge,
         lines,
@@ -96,6 +97,7 @@ def _feature_routers():
         reports,
         settings,
         signup,
+        smart,
         supervise,
         users,
         voice,
@@ -132,6 +134,8 @@ def _feature_routers():
     modules += [inbox, automations_router, calendar_router, reports, supervise, webhooks, internal_phase3]
     # Google Workspace: per-company OAuth, Calendar, Gmail, Contacts, Sheets, Drive backup.
     modules += [google, internal_google]
+    # Phase 4: smart upgrades (best time, A/B, reactivation, research, sparring, coaching, shadow, meters).
+    modules += [smart, internal_smart]
     return [m.router for m in modules]
 
 

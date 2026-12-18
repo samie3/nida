@@ -108,6 +108,7 @@ class ReportIn(BaseModel):
     unit_type: str = Field(default="requests", max_length=16)
     cost_usd: float = 0
     latency_ms: int = 0
+    call_id: uuid.UUID | None = None  # Phase 4 cost meter: which phone call this spend belongs to
 
 
 @router.post("/keys/report", dependencies=[Internal])
@@ -120,6 +121,11 @@ def report_key(body: ReportIn) -> dict:
         if body.ok:
             result = CallResult(units=body.units, unit_type=body.unit_type, cost_usd=body.cost_usd)
             km.report_success(key, body.capability, body.operation, result, body.latency_ms)
+            if body.call_id and body.cost_usd:
+                from app.smart.metrics import add_cost
+
+                add_cost(db, body.call_id, body.capability, body.cost_usd)
+                db.commit()
         else:
             err = ProviderError(body.error_kind or "server", body.message, retry_after=body.retry_after)
             km.report_failure(key, body.capability, body.operation, err, body.latency_ms)

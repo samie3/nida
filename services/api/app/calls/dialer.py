@@ -36,6 +36,7 @@ from app.models import (
     Org,
     SimLine,
 )
+from app.smart import dialer_hooks as smart_hooks
 from app.tenancy import scope_session
 
 log = logging.getLogger("nida.dialer")
@@ -265,6 +266,13 @@ def _place_campaign_lead(db, org, camp, line, now, dispatcher, company, res) -> 
             res.blocked[reason] = res.blocked.get(reason, 0) + 1
             db.commit()
             continue
+        # Phase 4.6: a clearly better (and allowed) hour soon for this lead? Move it there.
+        later = smart_hooks.defer_until(db, org, camp, contact, lead, now)
+        if later is not None:
+            lead.next_attempt_at = later
+            res.blocked["best_time"] = res.blocked.get("best_time", 0) + 1
+            db.commit()
+            continue
         call = Call(
             direction="out",
             status="queued",
@@ -280,6 +288,7 @@ def _place_campaign_lead(db, org, camp, line, now, dispatcher, company, res) -> 
         lead.attempts += 1
         db.flush()
         lead.last_call_id = call.id
+        smart_hooks.on_call_created(db, camp, contact, call)  # Phase 4.7: A/B variant
         return _dispatch(db, org, call, line, now, dispatcher, company, camp.reason, res)
     return False
 

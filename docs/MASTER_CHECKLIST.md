@@ -24,7 +24,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 1.4 | Stays silent while ringing, speaks only after the other side says "ألو" | ✅ | `test_waits_for_caller_before_greeting`, `test_greets_anyway_after_a_quiet_pickup` |
 | 1.5 | Good manners: polite exit when not interested, "شكراً لوقتك" | ✅ | `test_goodbye_is_not_interrupted`, `test_end_token_closes_the_call`, agent Script tab (goodbye) |
 | 1.6 | Hangs up by itself | ✅ | `test_end_token_closes_the_call`, `test_silence_reprompts_then_says_goodbye_and_hangs_up` |
-| 1.7 | Dialect mirror as an on/off switch, **OFF by default** | 🟡 | Switch exists and is OFF by default (`services/api/app/compliance/engine.py`, `agent_prompt.py` line ~198). Missing: it only tells the AI to copy the dialect in words; it does **not** switch to a matching dialect voice as promised |
+| 1.7 | Dialect mirror as an on/off switch, **OFF by default** | ✅ | Switch OFF by default (`compliance/engine.py`). With it on, the AI also switches to a matching dialect voice mid-call (`voice_worker/engine/dialect.py`, `ConversationEngine._hear`; per-dialect voices in Smart → Personal). Tests: `services/voice-worker/tests/test_smart.py`, `test_call_context_carries_hijri_referral_voice_and_dialect`. Real voices per dialect need real TTS keys (⛔) |
 | 1.8 | Voicemail detection (hang up or leave a short message) | 🟡 | Campaign setting `voicemail_action` and handling in `services/api/app/calls/lifecycle.py`. Missing: nothing in the voice worker actually **detects** a voicemail greeting |
 | 1.9 | Your own MP3/WAV sounds (background, hold, thinking, greeting, closing) | 🟡 | Upload + library + link to agent: `test_sound_library_upload_play_and_link_to_agent`. Missing: sounds play only in the browser test, they are **not mixed into real phone calls** |
 | 1.10 | Hear and compare voices before choosing (voice preview) | ✅ | `test_preview_uses_provider_keys_with_rotation`, Voice Studio page `apps/web/src/app/[locale]/(app)/voice-studio/page.tsx` |
@@ -32,7 +32,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 1.12 | A tab to train the prompt / instructions | ✅ | Agent Studio (Persona, Script, Behaviour, Voice, Knowledge, History): `test_prompt_versioning_history_and_restore`, `test_compiled_prompt_uses_workspace_and_behaviour` |
 | 1.13 | "Talk to it" test in the browser (no SIM needed) | ✅ | `services/voice-worker/tests/test_talk_ws.py`, `test_pipecat_session.py`, `apps/web/src/components/agents/test-panel.tsx` |
 | 1.14 | Uses your Business Workspace knowledge while talking | ✅ | `test_notes_are_embedded_and_vector_search_finds_them`, `test_agent_knowledge_links_limit_search` |
-| 1.15 | First answer in under 1.2 seconds | ❌ | Never measured. Needs a latency meter per call and a report |
+| 1.15 | First answer in under 1.2 seconds | 🟡 | Measured now: every phone call reports its first-reply latencies (`engine.metrics()` → `POST /internal/smart/calls/{id}/metrics`), shown in Smart → Meters against the 1.2 s target. Tests: `test_smart_agent_is_used_and_latency_is_reported_at_the_end`, `test_cost_and_latency_meters`. Missing: a real measurement with real AI keys and the real SIM line (⛔) |
 | 1.16 | First real voice test with real API keys | ⛔ | Owner adds a Gemini key (and one backup) in Integrations & Keys, then presses "Talk to it" |
 
 ## 2. AI providers, keys and fallbacks
@@ -72,9 +72,9 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 4.3 | "Call me in 10 minutes / tomorrow" goes on the list at that exact time | ✅ | `test_call_me_tomorrow_appears_on_tomorrows_list`, `test_parse_callback`, `test_due_callback_goes_first_and_skips_promo_consent` |
 | 4.4 | Contact memory: remembers past calls when calling again or when they call in | ✅ | Memory saved after each call (`after_call.py`) and written into the agent's prompt for the next call (`_call_agent` in `services/api/app/routers/internal_calls.py`); `test_call_me_tomorrow_appears_on_tomorrows_list`, `test_call_context_carries_the_compiled_agent_with_compliance_lines` |
 | 4.5 | Big red **Stop All** button | ✅ | `test_stop_all_pauses_campaigns_ends_calls_and_blocks_the_dialer`, `apps/web/src/components/calls/stop-all.tsx` |
-| 4.6 | Best time to call (learns when each lead answers) | ❌ | Not built |
-| 4.7 | A/B test two scripts, report which books more | ❌ | Not built |
-| 4.8 | Reactivation: call old/lost clients every 90 days | ❌ | Not built |
+| 4.6 | Best time to call (learns when each lead answers) | ✅ | `services/api/app/smart/best_time.py` + dialer hook; Smart → Best time. Tests: `test_best_time_moves_a_lead_to_its_better_hour_then_calls_it`, `test_best_time_never_lands_in_a_prayer_pause` |
+| 4.7 | A/B test two scripts, report which books more | ✅ | `services/api/app/smart/ab_test.py`; Smart → A/B tests. Test: `test_ab_test_splits_leads_and_auto_picks_the_winner` |
+| 4.8 | Reactivation: call old/lost clients every 90 days | ✅ | `services/api/app/smart/reactivation.py` (consent only), jobs `smart_daily`; Smart → Reactivation. Test: `test_reactivation_adds_only_old_clients_with_consent` |
 | 4.9 | Calendar booking during the call | ❌ | Not built (Calendar screen is a "coming soon" page) |
 
 ## 5. Saudi rules (compliance)
@@ -102,9 +102,9 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 6.2 | Import from Excel / CSV / copy-paste, duplicates merged | ✅ | `test_1000_leads_import_with_duplicates_merged`, `test_xlsx_import_and_paste`, `test_headerless_paste_detects_columns_by_content` |
 | 6.3 | Import from Google Sheets / Google Contacts | ✅ | Tested with a pretend Google: `test_google_contacts_import_merges`, `test_leads_sheet_preview_link_and_auto_sync` (`services/api/tests/test_google.py`) |
 | 6.4 | Filled in **after** the call (summary, fields, score, sentiment, next step) | ✅ | `services/api/app/calls/after_call.py`, `test_after_call.py` |
-| 6.5 | Pre-filled **before** the call (enrichment / pre-call research) | ❌ | Not built |
+| 6.5 | Pre-filled **before** the call (enrichment / pre-call research) | ✅ | `services/api/app/smart/research.py` (OFF by default; public business info only, skips individuals, sensitive sectors and opt-outs; robots.txt respected), fed into the call prompt. Tests: `test_research_*` in `test_smart_ai.py` / `test_smart_units.py` |
 | 6.6 | Contact timeline (calls, recordings, transcripts, SMS, WhatsApp, emails) | 🟡 | Calls are in the timeline. Missing: SMS/WhatsApp/email (channels not built) |
-| 6.7 | Hijri + Gregorian dates | 🟡 | Hijri shown in the dashboard (`apps/web/src/lib/format.tsx`). Missing: AI saying Hijri dates on calls |
+| 6.7 | Hijri + Gregorian dates | ✅ | Dashboard (`apps/web/src/lib/format.tsx`) and on calls: the AI gets the week's Umm al-Qura dates (`services/api/app/smart/hijri.py`, `hijridate`, MIT). Tests: `test_hijri_umm_al_qura_dates_are_exact`, `test_call_context_carries_hijri_referral_voice_and_dialect` |
 
 ## 7. Messages and follow-ups (Phase 3)
 | # | What was asked | Status | Proof / what is missing |
@@ -135,16 +135,16 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 9.2 | Listen live / whisper / take over a call | ❌ | Not built |
 | 9.3 | Reports screen (funnel, per campaign, per SIM, cost per meeting) | ❌ | "Coming soon" page only |
 | 9.4 | Home dashboard (today's calls, meetings, hot leads, costs, health) | 🟡 | `services/api/app/routers/dashboard.py`, Home page. Missing: meetings booked (needs 8.1) |
-| 9.5 | Cost meter | 🟡 | Per provider usage + cost: `test_providers_catalogue_and_usage`. Missing: cost per call and per meeting |
+| 9.5 | Cost meter | ✅ | Per provider: `test_providers_catalogue_and_usage`. Per call: every provider call on a phone call is tagged with the call id (`ApiKeySource(call_id=...)`, `smart/metrics.py`), cost per call and per meeting in Smart → Meters. Tests: `test_cost_and_latency_meters`, `test_default_keys_tag_spend_with_the_call` |
 
 ## 10. Smart upgrades (Phase 4)
 | # | What was asked | Status | Proof / what is missing |
 |---|---|---|---|
-| 10.1 | AI sparring partner (fake difficult customers test the agent nightly) | ❌ | Not built |
-| 10.2 | Weekly self-coaching (suggests script fixes, owner approves) | ❌ | Not built |
-| 10.3 | Shadow mode (learns from your best human calls) | ❌ | Not built |
-| 10.4 | Referral ask on happy calls | ❌ | Not built |
-| 10.5 | Voice choice per lead (male/female) | ❌ | Not built |
+| 10.1 | AI sparring partner (fake difficult customers test the agent nightly) | ✅ | `services/api/app/smart/sparring.py` (nightly + manual, auto or a person plays the customer); Smart → Practice. Tests: `test_sparring_auto_and_human`, `test_sparring_without_ai_key_fails_gracefully` |
+| 10.2 | Weekly self-coaching (suggests script fixes, owner approves) | ✅ | `services/api/app/smart/coaching.py`; accepted fixes become a new agent version; Smart → Coaching. Tests: `test_weekly_coaching_suggests_and_owner_accepts_into_a_new_version`, `test_coaching_without_ai_still_counts_objections_and_runs_weekly` |
+| 10.3 | Shadow mode (learns from your best human calls) | ✅ | `services/api/app/smart/shadow.py`: while a team member has taken over a phone call the AI is muted, the customer's lines are still transcribed and the AI drafts what it would say (`TakeoverShadow` in `voice_worker/engine/phone.py`); after the call, Shadow review compares the drafts with what the human said (Smart → Coaching). Tests: `test_takeover_mutes_the_ai_and_drafts_shadow_replies`, `test_shadow_mode_live_and_review` |
+| 10.4 | Referral ask on happy calls | ✅ | Smart setting (OFF by default) adds the referral ask to the call prompt (`smart/context.py`). Test: `test_call_context_carries_hijri_referral_voice_and_dialect` |
+| 10.5 | Voice choice per lead (male/female) | ✅ | `services/api/app/smart/voices.py` (lead's own voice → dialect voice → rules like gender/city → agent voice); Smart → Personal. Test: `test_call_context_carries_hijri_referral_voice_and_dialect` |
 | 10.6 | Sector template packs (clinic, hospital, college, travel, real estate, e-commerce, restaurant, B2B) | 🟡 | `services/api/app/sector_templates.py`, used at sign-up. Missing: adding new sectors from the dashboard |
 
 ## 11. Selling it (multi-company SaaS, Phase 5)
@@ -224,7 +224,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 9. **Reports screen** + cost per call/meeting + latency meter (9.3, 9.5, 1.15, 9.4).
 10. **CRM screens**: kanban pipeline, deals, companies (6.1).
 11. **PDPL tools**: export/delete a person's data, sensitive-sector mode (5.11, 5.12).
-12. **Phase 4 smart upgrades**: enrichment/pre-call research, mid-call WhatsApp, voice notes, sparring, self-coaching, A/B scripts, best time to call, SIM reputation, reactivation, referral ask, voice per lead, dialect voice switch, watchdog (6.5, 7.5, 7.6, 10.1–10.5, 4.6–4.8, 3.9, 1.7, 3.14).
+12. **Phase 4 smart upgrades, what is left**: SIM reputation and the self-healing watchdog (3.9, 3.14), plus a real latency test with real keys (1.15). Mid-call WhatsApp and voice notes (7.5, 7.6) came with Phase 3: see their lines. Built and merged 2026-12-18: pre-call research, sparring, self-coaching, A/B scripts, best time to call, reactivation, referral ask, voice per lead, dialect voice switch, shadow mode, Hijri on calls, cost + speed meters (6.5, 10.1–10.5, 4.6–4.8, 1.7, 6.7, 9.5).
 13. **Polish & ship**: PWA service worker, full UI click-through audit, Tailscale guide, split SIM Box setup, Redis for scale, branch cleanup, staging + security review, customer help docs (13.3, 13.4, 13.6, 3.13, 13.13, 13.12, 11.10, 11.11).
 14. **Phase 6**: social DMs (12.1).
 

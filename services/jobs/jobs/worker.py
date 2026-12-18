@@ -13,6 +13,8 @@ Timed tasks:
                          replies into contact timelines, and due Google Sheet syncs (live prices).
   * google_backup        every 15 minutes: the API runs each company's nightly Drive backup once its
                          local backup hour has come (once per night).
+  * smart_tick / smart_daily  Phase 4 smart upgrades (A/B winners, research, reactivation, sparring,
+                         weekly coaching); the API decides what is due.
 All call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
 API (one place, one set of tests); the worker only keeps time. If the token is empty, phone calling
 is switched off and the timed tasks do nothing.
@@ -133,6 +135,18 @@ def _minutes(every_seconds: int) -> set[int]:
 
 
 GOOGLE_TICK_SECONDS = int(os.environ.get("GOOGLE_TICK_SECONDS", "300"))
+
+
+async def smart_tick(ctx: dict) -> dict:
+    """Phase 4, every 5 min: A/B winners, pre-call research for queued leads, expired research purge."""
+    return await _call_api(ctx, "/internal/smart/tick")
+
+
+async def smart_daily(ctx: dict) -> dict:
+    """Phase 4, hourly (the API decides what is due): reactivation, nightly sparring, weekly coaching."""
+    return await _call_api(ctx, "/internal/smart/daily")
+
+
 DIALER_TICK_SECONDS = int(os.environ.get("DIALER_TICK_SECONDS", "10"))
 AFTER_CALL_SECONDS = int(os.environ.get("AFTER_CALL_SECONDS", "30"))
 MESSAGING_SECONDS = int(os.environ.get("MESSAGING_SECONDS", "30"))
@@ -150,6 +164,8 @@ class WorkerSettings:
         daily_report_tick,
         google_tick,
         google_backup,
+        smart_tick,
+        smart_daily,
     ]
     on_startup = startup
     on_shutdown = shutdown
@@ -182,6 +198,9 @@ class WorkerSettings:
         cron(google_tick, minute=_minutes(GOOGLE_TICK_SECONDS), second={20}, timeout=600, max_tries=1),
         # A backup uploads recordings: allow up to an hour. The API decides which companies are due.
         cron(google_backup, minute={7, 22, 37, 52}, second={40}, timeout=3600, max_tries=1),
+        # Phase 4: smart upgrades (the API decides what is due).
+        cron(smart_tick, minute=set(range(2, 60, 5)), second={20}, timeout=280, max_tries=1),
+        cron(smart_daily, minute={7}, second={40}, timeout=900, max_tries=1),
     ]
     redis_settings = RedisSettings.from_dsn(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
     max_jobs = 10

@@ -51,6 +51,17 @@ from app.models.phase3 import (
     NotificationRead,
     Task,
 )
+from app.models.smart import (
+    AbAssignment,
+    AbTest,
+    CallMetric,
+    CoachingReport,
+    ContactResearch,
+    ReactivationRule,
+    ShadowSuggestion,
+    SmartSettings,
+    SparringSession,
+)
 from app.models.studio import Agent, AgentVersion, SoundAsset, Voice
 from app.models.workspace import (
     BusinessProfile,
@@ -77,6 +88,15 @@ __all__ = [
     "GmailMessage",
     "GoogleConnection",
     "GoogleSheetSync",
+    "AbAssignment",
+    "AbTest",
+    "CallMetric",
+    "CoachingReport",
+    "ContactResearch",
+    "ReactivationRule",
+    "ShadowSuggestion",
+    "SmartSettings",
+    "SparringSession",
     "ACTIVE_CALL_STATUSES",
     "Call",
     "Callback",

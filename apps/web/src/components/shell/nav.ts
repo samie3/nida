@@ -19,6 +19,7 @@ import {
   AudioLines,
   CreditCard,
   ShieldCheck,
+  Sparkles,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -60,6 +61,7 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "agentStudio", href: "/agent-studio", icon: Bot },
       { key: "voiceStudio", href: "/voice-studio", icon: AudioLines },
+      { key: "smart", href: "/smart", icon: Sparkles },
       { key: "reports", href: "/reports", icon: ChartNoAxesColumn },
     ],
   },

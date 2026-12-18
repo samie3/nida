@@ -316,7 +316,9 @@ def _update_memory(db: Session, contact: Contact, call: Call, analysis: dict, lo
         if isinstance(fact, str) and fact.strip() and fact.strip() not in plain:
             plain.insert(0, fact.strip()[:300])
     calls, plain = calls[:MEMORY_KEEP], plain[:FACTS_KEEP]
-    mem.facts = plain + calls
+    # Phase 4: keep the pre-call research note (smart/research.py) across calls.
+    research = [f for f in facts if isinstance(f, dict) and f.get("type") == "research"]
+    mem.facts = plain + calls + research
     lines = [f"- {c['date']} ({c['outcome']}): {c['summary']}" for c in calls]
     mem.summary = "\n".join(([" · ".join(plain[:8])] if plain else []) + lines)[:4000]
 

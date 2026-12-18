@@ -138,3 +138,14 @@ def test_google_jobs_call_the_api(token):
 def test_google_jobs_skip_without_token(monkeypatch):
     monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
     assert asyncio.run(worker.google_tick({})) == {"skipped": "internal_api_token_not_set"}
+
+
+# ---------------- Phase 4: smart upgrades ----------------
+def test_smart_jobs_post_to_their_endpoints_and_are_scheduled(token):
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen, body={"orgs": 1}))}
+    assert asyncio.run(worker.smart_tick(ctx)) == {"orgs": 1}
+    assert asyncio.run(worker.smart_daily(ctx)) == {"orgs": 1}
+    assert [r.url.path for r in seen] == ["/internal/smart/tick", "/internal/smart/daily"]
+    scheduled = {c.coroutine.__name__ for c in WorkerSettings.cron_jobs}
+    assert {"smart_tick", "smart_daily"} <= scheduled

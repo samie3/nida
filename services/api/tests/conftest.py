@@ -67,6 +67,9 @@ def client():
 # Phase 2 fixtures (fake voice-worker dispatcher, frozen clock).
 from tests.calls_helpers import at, dispatcher, internal_token  # noqa: E402, F401
 
+# Phase 4 fixture (scripted fake LLM for smart upgrades).
+from tests.smart_helpers import script_llm  # noqa: E402, F401
+
 
 def _reset_phase5_state():
     """Phase 5: in-memory rate limiters and the fake mailer outbox start empty in every test."""
