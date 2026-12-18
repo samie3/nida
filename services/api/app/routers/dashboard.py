@@ -16,7 +16,9 @@ from app.models import (
     Consent,
     Contact,
     DncEntry,
+    GoogleConnection,
     KnowledgeDoc,
+    Meeting,
     PipelineStage,
     ProductService,
     TeamMember,
@@ -61,6 +63,37 @@ def summary(ctx: TenantContext = CanView) -> dict:
         "checklist": checklist,
         "calls_today": count(Call, Call.created_at >= day_start),
         "answered_today": count(Call, Call.created_at >= day_start, Call.answered_at.is_not(None)),
-        "meetings_booked": count(Call, Call.created_at >= day_start, Call.outcome == "meeting"),
+        "meetings_booked": _meetings_booked(db, day_start),
+        "meetings_today": count(
+            Meeting,
+            Meeting.status == "booked",
+            Meeting.starts_at >= day_start,
+            Meeting.starts_at < day_start + timedelta(days=1),
+        ),
         "callbacks_pending": count(Callback, Callback.status == "pending"),
+        "calendar_connected": _calendar_connected(db),
     }
+
+
+def _calendar_connected(db) -> bool:
+    conn = db.execute(select(GoogleConnection)).scalar_one_or_none()
+    return bool(conn and conn.status == "connected" and "calendar" in (conn.features or []))
+
+
+def _meetings_booked(db, day_start) -> int:
+    """Meetings booked today: calendar bookings by the AI or the team, plus calls that ended in a meeting
+    without a calendar entry (so nothing is counted twice)."""
+    booked = db.execute(
+        select(func.count()).where(
+            Meeting.created_at >= day_start,
+            Meeting.booked_by.in_(("ai", "user", "automation")),
+            Meeting.status == "booked",
+        )
+    ).scalar_one()
+    linked = select(Meeting.call_id).where(Meeting.call_id.is_not(None))
+    calls = db.execute(
+        select(func.count()).where(
+            Call.created_at >= day_start, Call.outcome == "meeting", Call.id.not_in(linked)
+        )
+    ).scalar_one()
+    return booked + calls

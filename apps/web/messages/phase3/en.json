@@ -23,8 +23,7 @@
     "otherState": {
       "ready": "Ready",
       "setup": "Needs setup",
-      "off": "Turned off",
-      "later": "Connects with your Google account"
+      "off": "Turned off"
     }
   },
   "errors": {
@@ -200,7 +199,7 @@
       "whatsapp": "WhatsApp",
       "email": "Email"
     },
-    "googleSoon": "Meetings are kept in your built-in calendar. Google Calendar sync is added when you connect a Google account."
+    "googleSoon": "Meetings are kept in your built-in calendar. Connect Google Calendar in Integrations → Google to put them in Google too."
   },
   "reports": {
     "title": "Reports",

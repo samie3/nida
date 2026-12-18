@@ -3,10 +3,12 @@
 `CalendarProvider` is the interface every calendar implements:
     busy(start, end) -> [(start, end)]       times that are taken
     create_event(meeting) -> external id      write the meeting
+    move_event(meeting)                       the meeting got a new time
     cancel_event(meeting)                     remove it
-The built-in provider stores meetings in our own `meetings` table. Google Calendar (owned by the
-google-workspace builder) plugs in with `register_provider("google", factory)` and the org setting
-`calendar_settings.provider = "google"`; nothing else changes.
+The built-in provider stores meetings in our own `meetings` table. Google Calendar
+(`app/google/calendar.py`) plugs in with `register_provider("google", factory)`; connecting Google
+Calendar sets `calendar_settings.provider = "google"`. Every provider keeps the meeting row here too
+(one `meetings` table); a provider may raise BookingError when its calendar can't be reached.
 
 Free slots = working days/hours (calendar settings) - busy times - buffer - minimum notice - prayer
 windows (Saudi prayer times, optional), within the booking horizon.
@@ -33,6 +35,8 @@ class CalendarProvider(Protocol):
 
     def create_event(self, meeting: Meeting) -> str | None: ...
 
+    def move_event(self, meeting: Meeting) -> None: ...
+
     def cancel_event(self, meeting: Meeting) -> None: ...
 
 
@@ -53,6 +57,9 @@ class BuiltinCalendar:
         return [(s, e) for s, e in rows]
 
     def create_event(self, meeting: Meeting) -> str | None:  # noqa: ARG002 - the row is the event
+        return None
+
+    def move_event(self, meeting: Meeting) -> None:  # noqa: ARG002
         return None
 
     def cancel_event(self, meeting: Meeting) -> None:  # noqa: ARG002
@@ -191,6 +198,8 @@ def book_meeting(
         booked_by=booked_by,
         call_id=call_id,
         owner_user_id=owner_user_id,
+        confirmation={},
+        attendees=[],
     )
     db.add(meeting)
     db.flush()
@@ -201,6 +210,7 @@ def book_meeting(
                 contact_id=contact.id,
                 kind="meeting",
                 title=meeting.title,
+                body=meeting.meet_url,
                 meta={"meeting_id": str(meeting.id), "starts_at": start.isoformat(), "by": booked_by},
             )
         )
@@ -278,3 +288,10 @@ def cancel_meeting(db: Session, org: Org, meeting: Meeting) -> None:
     meeting.status = "canceled"
     if meeting.contact_id:
         db.add(ContactEvent(contact_id=meeting.contact_id, kind="meeting_canceled", title=meeting.title))
+
+
+def move_meeting(db: Session, org: Org, meeting: Meeting, start: datetime) -> None:
+    """New time for a booked meeting (checked against free slots by the caller)."""
+    duration = meeting.ends_at - meeting.starts_at
+    meeting.starts_at, meeting.ends_at = start, start + duration
+    get_provider(db, org).move_event(meeting)

@@ -36,6 +36,7 @@ from app.models.crm import (
     PipelineStage,
     Tag,
 )
+from app.models.google import BackupRun, GmailMessage, GoogleConnection, GoogleSheetSync
 from app.models.integrations import ApiKey, ProviderSetting, UsageCost
 from app.models.phase3 import (
     CHANNELS,
@@ -72,6 +73,10 @@ __all__ = [
     "Notification",
     "NotificationRead",
     "Task",
+    "BackupRun",
+    "GmailMessage",
+    "GoogleConnection",
+    "GoogleSheetSync",
     "ACTIVE_CALL_STATUSES",
     "Call",
     "Callback",

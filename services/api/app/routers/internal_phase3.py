@@ -222,6 +222,9 @@ def tool_free_slots(body: SlotsIn) -> dict:
         slots = free_slots(db, org, start_day=start, days=body.days, limit=12)
         db.commit()
         return {"slots": slots, "timezone": org.timezone}
+    except BookingError as exc:  # the calendar can't be reached: the AI offers a call back instead
+        db.commit()
+        return {"slots": [], "timezone": org.timezone, "error": exc.code}
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_day") from exc
     finally:
@@ -244,7 +247,11 @@ def tool_book_meeting(body: BookIn) -> dict:
                 db, org, contact=contact, start=body.start, notes=body.notes, booked_by="ai", call_id=call.id
             )
         except BookingError as exc:
-            alternatives = free_slots(db, org, start_day=body.start.date(), days=3, limit=5)
+            db.rollback()
+            try:
+                alternatives = free_slots(db, org, start_day=body.start.date(), days=3, limit=5)
+            except BookingError:
+                alternatives = []
             db.commit()
             return {"ok": False, "error": exc.code, "alternatives": alternatives}
         db.commit()
@@ -254,6 +261,7 @@ def tool_book_meeting(body: BookIn) -> dict:
             "start": m.starts_at.isoformat(),
             "end": m.ends_at.isoformat(),
             "confirmation": (m.confirmation or {}).get("channel"),
+            "meet_url": m.meet_url,
         }
     finally:
         db.close()

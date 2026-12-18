@@ -125,7 +125,22 @@ async def commit(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_mapping") from exc
     if "phone" not in cols.values() and "email" not in cols.values():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "phone_or_email_column_required")
+    return commit_table(
+        ctx, table, cols, source=source, filename=filename, source_label=source_label, tag=tag
+    )
 
+
+def commit_table(
+    ctx: TenantContext,
+    table: Table,
+    cols: dict[str, str],
+    *,
+    source: str,
+    filename: str = "",
+    source_label: str = "",
+    tag: str = "",
+) -> CommitOut:
+    """Write prepared leads into the CRM (also used by Google Sheets / Google Contacts import)."""
     prepared = importer.prepare(table, cols, get_settings().default_country)
     leads = prepared.leads
     db = ctx.db

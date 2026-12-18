@@ -109,6 +109,20 @@ class Settings(BaseSettings):
     def public_api_base(self) -> str:
         return (self.public_api_url or self.app_url.rstrip("/") + "/api").rstrip("/")
 
+    # --- Google Workspace (per company) ----------------------------------------------------
+    # Each company pastes its own Google OAuth client id/secret in Integrations → Google.
+    # Optional platform-wide default client (used when a company leaves the fields empty).
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    # Public base URL Google redirects back to (defaults to APP_URL). The redirect URL to paste in
+    # Google Cloud is "<base>/api/google/oauth/callback".
+    google_redirect_base: str = ""
+    google_client: str = "http"  # http | fake (tests / demo without Google)
+    google_timeout_seconds: float = 30.0
+    # Nightly Drive backup: local hour (company timezone) and how many days of backups to keep.
+    google_backup_hour: int = 2
+    google_backup_retention_days: int = 30
+
     @field_validator("database_url")
     @classmethod
     def _psycopg_driver(cls, v: str) -> str:

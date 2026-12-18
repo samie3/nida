@@ -1,5 +1,5 @@
 "use client";
-import { Bot, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock, MapPin, Settings2, UserRound } from "lucide-react";
+import { Bot, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock, ExternalLink, MapPin, Settings2, UserRound, Video } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { ChannelIcon } from "@/components/phase3/shared";
@@ -82,6 +82,8 @@ function MeetingCard({ m, onOpen }: { m: Meeting; onOpen: () => void }) {
               <Bot className="size-3" /> {t("byAi")}
             </Badge>
           )}
+          {m.booked_by === "google" && <Badge>{t("byGoogle")}</Badge>}
+          {m.meet_url && <Video className="size-3.5 text-accent" aria-label={t("join")} />}
           {m.confirmation?.channel && (
             <span className="flex items-center gap-1 text-[11px] text-subtle">
               <ChannelIcon channel={m.confirmation.channel} className="size-3" /> {t("confirmed")}
@@ -264,7 +266,7 @@ function MeetingSheet({ m, onClose, onChanged }: { m: Meeting | null; onClose: (
         </div>
         <div className="flex flex-wrap gap-2">
           <Badge tone={STATUS_TONE[m.status]}>{t(`status.${m.status}`)}</Badge>
-          <Badge>{m.booked_by === "ai" ? t("byAi") : t("byTeam")}</Badge>
+          <Badge>{m.booked_by === "ai" ? t("byAi") : m.booked_by === "google" ? t("byGoogle") : t("byTeam")}</Badge>
           {m.confirmation?.channel ? (
             <Badge tone="success" className="gap-1">
               <ChannelIcon channel={m.confirmation.channel} className="size-3" /> {t("confirmationSent")}
@@ -275,6 +277,20 @@ function MeetingSheet({ m, onClose, onChanged }: { m: Meeting | null; onClose: (
         </div>
         {m.notes && <p className="whitespace-pre-wrap rounded-xl border border-border p-3" dir="auto">{m.notes}</p>}
         <div className="flex flex-wrap gap-2">
+          {m.meet_url && (
+            <a href={m.meet_url} target="_blank" rel="noopener noreferrer">
+              <Button size="sm">
+                <Video /> {t("join")}
+              </Button>
+            </a>
+          )}
+          {m.html_link && (
+            <a href={m.html_link} target="_blank" rel="noopener noreferrer">
+              <Button variant="secondary" size="sm">
+                <ExternalLink /> {t("openInGoogle")}
+              </Button>
+            </a>
+          )}
           {m.contact_id && (
             <Link href={`/leads/${m.contact_id}`}>
               <Button variant="secondary" size="sm">
@@ -444,7 +460,9 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
               })}
             </div>
           </div>
-          <p className="rounded-xl border border-dashed border-border p-3 text-xs text-subtle">{t("googleSoon")}</p>
+          <Link href="/integrations?tab=google" className="rounded-xl border border-dashed border-border p-3 text-xs text-subtle transition hover:border-accent hover:text-accent">
+            {data.provider === "google" ? t("googleOn") : t("googleSoon")}
+          </Link>
         </div>
       )}
     </Sheet>

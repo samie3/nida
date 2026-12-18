@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, ArrowRight, CheckCircle2, Circle, PhoneCall, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarCheck, CheckCircle2, Circle, PhoneCall, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { CallingBanner, usePoll } from "@/components/calls/shared";
 import { StopAllButton } from "@/components/calls/stop-all";
@@ -21,6 +21,7 @@ type Summary = {
   checklist: Record<string, boolean>;
   calls_today: number | null;
   meetings_booked: number | null;
+  meetings_today?: number;
 };
 type ProviderHealth = { provider: string; name: string; health: Health; keys: number }[];
 
@@ -105,7 +106,14 @@ export default function HomePage() {
                   : undefined
               }
             />
-            <Stat label={t("meetings")} value="—" icon={UserPlus} hint={t("meetingsSoon")} />
+            <Link href="/calendar" className="block rounded-[var(--radius-card)] transition hover:opacity-90">
+              <Stat
+                label={t("meetingsLabel")}
+                value={f.number(data.meetings_booked ?? 0)}
+                icon={CalendarCheck}
+                hint={t("meetingsToday", { n: f.number(data.meetings_today ?? 0) })}
+              />
+            </Link>
           </>
         )}
       </div>

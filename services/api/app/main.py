@@ -79,11 +79,13 @@ def _feature_routers():
         compliance,
         crm,
         dashboard,
+        google,
         imports,
         inbox,
         integrations,
         internal,
         internal_calls,
+        internal_google,
         internal_phase3,
         internal_usage,
         knowledge,
@@ -128,6 +130,8 @@ def _feature_routers():
     modules += [crm_views, privacy]
     # Phase 3: messaging + inbox, automations, calendar, reports, live supervision, webhooks.
     modules += [inbox, automations_router, calendar_router, reports, supervise, webhooks, internal_phase3]
+    # Google Workspace: per-company OAuth, Calendar, Gmail, Contacts, Sheets, Drive backup.
+    modules += [google, internal_google]
     return [m.router for m in modules]
 
 

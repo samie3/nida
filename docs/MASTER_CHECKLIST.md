@@ -100,7 +100,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 |---|---|---|---|
 | 6.1 | Built-in CRM: contacts, companies, tags, stages, deals | 🟡 | Data + API: `test_contact_crud_notes_consent_tags_dnc`. Screens: leads table + contact page. Missing: **kanban pipeline, deals screen, companies screen** |
 | 6.2 | Import from Excel / CSV / copy-paste, duplicates merged | ✅ | `test_1000_leads_import_with_duplicates_merged`, `test_xlsx_import_and_paste`, `test_headerless_paste_detects_columns_by_content` |
-| 6.3 | Import from Google Sheets / Google Contacts | ❌ | Not built |
+| 6.3 | Import from Google Sheets / Google Contacts | ✅ | Tested with a pretend Google: `test_google_contacts_import_merges`, `test_leads_sheet_preview_link_and_auto_sync` (`services/api/tests/test_google.py`) |
 | 6.4 | Filled in **after** the call (summary, fields, score, sentiment, next step) | ✅ | `services/api/app/calls/after_call.py`, `test_after_call.py` |
 | 6.5 | Pre-filled **before** the call (enrichment / pre-call research) | ❌ | Not built |
 | 6.6 | Contact timeline (calls, recordings, transcripts, SMS, WhatsApp, emails) | 🟡 | Calls are in the timeline. Missing: SMS/WhatsApp/email (channels not built) |
@@ -121,11 +121,11 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 ## 8. Google Workspace
 | # | What was asked | Status | Proof / what is missing |
 |---|---|---|---|
-| 8.1 | Google Calendar (AI books meetings) | ❌ | Not built |
-| 8.2 | Gmail (send + track follow-ups) | ❌ | Not built |
-| 8.3 | Google Contacts | ❌ | Not built |
-| 8.4 | Google Sheets (import leads, export reports, live price sync) | ❌ | Not built |
-| 8.5 | Google Drive nightly backup of database + recordings | ❌ | Not built |
+| 8.1 | Google Calendar (AI books meetings) | ✅ | Google is a provider of the one built-in calendar (`services/api/app/google/calendar.py`): `test_internal_tick_and_ai_booking_through_google`, `test_book_through_google_with_meet_link_then_move_and_cancel`, `test_two_way_sync_moves_cancels_and_mirrors` (`services/api/tests/test_google.py`). Real Google test = ⛔ 8.6 |
+| 8.2 | Gmail (send + track follow-ups) | ✅ | `test_gmail_send_and_replies_into_timeline` (`services/api/tests/test_google.py`); replies polled every 5 min |
+| 8.3 | Google Contacts | ✅ | `test_google_contacts_import_merges` (`services/api/tests/test_google.py`) |
+| 8.4 | Google Sheets (import leads, export reports, live price sync) | 🟡 | Leads import + live prices: `test_leads_sheet_preview_link_and_auto_sync`, `test_products_sheet_live_price_sync` (`services/api/tests/test_google.py`). Missing: export reports to a sheet (Excel export exists) |
+| 8.5 | Google Drive nightly backup of database + recordings | ✅ | Per company, no secrets: `test_drive_backup_only_this_company_no_secrets_and_retention`, `test_nightly_backup_runs_once_per_night` (`services/api/tests/test_google.py`) |
 | 8.6 | Google sign-in keys (OAuth client) for the product | ⛔ | Owner creates a Google Cloud project when 8.1–8.5 are built |
 
 ## 9. Live control and reports
@@ -206,9 +206,9 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 ---
 
 ## Counts (2026-12-11)
-- ✅ Done: **55**
-- 🟡 Partly done: **21**
-- ❌ Missing: **36**
+- ✅ Done: **60**
+- 🟡 Partly done: **22**
+- ❌ Missing: **30**
 - ⛔ Needs the owner: **7**
 - Total: **119** items
 
@@ -218,7 +218,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 3. **Voicemail detection** (1.8) and **missed-call callback in 60 s** (3.10).
 4. **Prove it runs**: CI job that builds every Docker image and starts the stack (13.5).
 5. **Messages**: SMS via EC25, email with unsubscribe, WhatsApp Cloud API, unified Inbox, opt-out on every channel (7.1–7.4, 5.3, 6.6).
-6. **Google Workspace**: Calendar booking during calls + Calendar screen, Sheets/Contacts import, Gmail, Drive backup (8.1–8.5, 4.9, 6.3).
+6. ~~**Google Workspace**~~ (merged 2026-12-18: Calendar as a provider of the one meetings table, Gmail, Contacts/Sheets import, Drive backup). Left: export reports to Google Sheets (8.4).
 7. **Automations engine** "when → then" + daily WhatsApp/email report (7.7, 7.8).
 8. **Live listen / whisper / take over**, real call transfer + warm handoff (9.2, 3.6, 3.7).
 9. **Reports screen** + cost per call/meeting + latency meter (9.3, 9.5, 1.15, 9.4).

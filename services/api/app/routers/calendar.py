@@ -17,6 +17,7 @@ from app.booking.providers import (
     free_slots,
     get_calendar_settings,
     is_free,
+    move_meeting,
 )
 from app.deps import CanAdmin, CanEdit, CanView, TenantContext
 from app.models import Contact, Meeting
@@ -103,7 +104,11 @@ def slots(
     days: int = Query(7, ge=1, le=62),
     duration: int | None = Query(None, ge=10, le=240),
 ) -> dict:
-    out = free_slots(ctx.db, ctx.org, start_day=start, days=days, duration=duration)
+    try:
+        out = free_slots(ctx.db, ctx.org, start_day=start, days=days, duration=duration)
+    except BookingError as exc:  # the calendar provider (e.g. Google) can't be reached
+        ctx.db.commit()  # keep a refreshed token / reconnect flag
+        raise HTTPException(status.HTTP_409_CONFLICT, exc.code) from exc
     ctx.db.commit()
     return {"slots": out, "timezone": ctx.org.timezone}
 
@@ -119,6 +124,9 @@ class MeetingOut(BaseModel):
     location: str
     notes: str
     provider: str
+    meet_url: str = ""
+    html_link: str = ""
+    attendees: list[str] = []
     booked_by: str
     call_id: uuid.UUID | None
     confirmation: dict
@@ -223,19 +231,22 @@ def update_meeting(meeting_id: uuid.UUID, body: MeetingPatch, ctx: TenantContext
     m = ctx.db.get(Meeting, meeting_id)
     if m is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    if body.starts_at is not None and body.starts_at != m.starts_at:
-        duration = int((m.ends_at - m.starts_at).total_seconds() // 60)
-        old_status, m.status = m.status, "canceled"  # free its own slot while checking
-        ctx.db.flush()
-        ok = is_free(ctx.db, ctx.org, body.starts_at, duration)
-        m.status = old_status
-        if not ok:
-            raise HTTPException(status.HTTP_409_CONFLICT, "slot_unavailable")
-        m.starts_at, m.ends_at = body.starts_at, body.starts_at + timedelta(minutes=duration)
-    if body.status == "canceled":
-        cancel_meeting(ctx.db, ctx.org, m)
-    elif body.status:
-        m.status = body.status
+    try:
+        if body.starts_at is not None and body.starts_at != m.starts_at:
+            duration = int((m.ends_at - m.starts_at).total_seconds() // 60)
+            old_status, m.status = m.status, "canceled"  # free its own slot while checking
+            ctx.db.flush()
+            ok = is_free(ctx.db, ctx.org, body.starts_at, duration)
+            m.status = old_status
+            if not ok:
+                raise HTTPException(status.HTTP_409_CONFLICT, "slot_unavailable")
+            move_meeting(ctx.db, ctx.org, m, body.starts_at)
+        if body.status == "canceled":
+            cancel_meeting(ctx.db, ctx.org, m)
+        elif body.status:
+            m.status = body.status
+    except BookingError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, exc.code) from exc
     if body.title is not None:
         m.title = body.title
     if body.notes is not None:
@@ -251,7 +262,10 @@ def delete_meeting(meeting_id: uuid.UUID, ctx: TenantContext = CanAdmin):
     m = ctx.db.get(Meeting, meeting_id)
     if m is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    cancel_meeting(ctx.db, ctx.org, m)
+    try:
+        cancel_meeting(ctx.db, ctx.org, m)
+    except BookingError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, exc.code) from exc
     ctx.db.delete(m)
     ctx.db.commit()
     return Response(status_code=204)

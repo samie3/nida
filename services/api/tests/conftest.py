@@ -17,6 +17,7 @@ os.environ.setdefault("RECORDINGS_DIR", "/tmp/nida-test-recordings")
 os.environ.setdefault("MAILER", "fake")  # emails are captured in memory, never sent
 os.environ.setdefault("BILLING_PROVIDER", "fake")
 os.environ.setdefault("MESSAGING_TRANSPORT", "fake")  # Phase 3: messages go to an in-memory outbox
+os.environ.setdefault("GOOGLE_CLIENT", "fake")  # in-memory Google (app/google/client.py: FakeGoogle)
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

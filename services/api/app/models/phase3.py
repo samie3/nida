@@ -198,8 +198,15 @@ class CalendarSettings(IdMixin, TimestampMixin, OrgScoped, Base):
 
 
 class Meeting(IdMixin, TimestampMixin, OrgScoped, Base):
+    """Every meeting, whoever booked it (AI during a call, the team, an automation) or wherever it was
+    made (Google Calendar events come in through the sync). `provider` = where the event lives."""
+
     __tablename__ = "meetings"
-    __table_args__ = (Index("ix_meetings_org_start", "org_id", "starts_at"),)
+    __table_args__ = (
+        Index("ix_meetings_org_start", "org_id", "starts_at"),
+        # One row per external calendar event (Google two-way sync never duplicates).
+        Index("uq_meetings_org_external", "org_id", "provider", "external_id", unique=True),
+    )
     contact_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("contacts.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -210,8 +217,11 @@ class Meeting(IdMixin, TimestampMixin, OrgScoped, Base):
     location: Mapped[str] = mapped_column(String(300), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
     provider: Mapped[str] = mapped_column(String(32), default="builtin")
-    external_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
-    booked_by: Mapped[str] = mapped_column(String(32), default="user")  # user | ai | automation
+    external_id: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    meet_url: Mapped[str] = mapped_column(String(500), default="")  # video link (Google Meet)
+    html_link: Mapped[str] = mapped_column(String(1000), default="")  # the event in the provider's calendar
+    attendees: Mapped[list] = mapped_column(JSON, default=list)  # guest emails
+    booked_by: Mapped[str] = mapped_column(String(32), default="user")  # user | ai | automation | google
     call_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True

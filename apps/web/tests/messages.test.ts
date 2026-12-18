@@ -11,7 +11,7 @@ function keys(obj: Record<string, unknown>, prefix = ""): string[] {
 
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../messages/${f}.json`, import.meta.url), "utf8"));
 /** Message files per area (merged at runtime in src/i18n/request.ts). */
-const FILES = ["", "site/", "account/", "platform/", "phase3/"];
+const FILES = ["", "site/", "account/", "platform/", "phase3/", "google/"];
 const deepMerge = (a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> => {
   const out: Record<string, unknown> = { ...a };
   for (const [k, v] of Object.entries(b)) {
@@ -69,4 +69,14 @@ test("every message is valid ICU and formats in its own language", async () => {
       assert.doesNotThrow(() => new IntlMessageFormat(String(v), l), `${l}:${k} is not valid ICU`);
     }
   }
+});
+
+test("no message key contains a dot (next-intl uses dots for nesting)", () => {
+  const walk = (obj: Record<string, unknown>, path: string) => {
+    for (const [k, v] of Object.entries(obj)) {
+      assert.ok(!k.includes("."), `${path}${k} has a "." in its key`);
+      if (v && typeof v === "object") walk(v as Record<string, unknown>, `${path}${k}/`);
+    }
+  };
+  for (const l of ["ar", "en"]) for (const dir of FILES) walk(read(`${dir}${l}`), `${dir}${l}:`);
 });

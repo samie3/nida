@@ -68,7 +68,10 @@ export type Meeting = {
   location: string;
   notes: string;
   provider: string;
-  booked_by: string;
+  meet_url: string;
+  html_link: string;
+  attendees: string[];
+  booked_by: string; // user | ai | automation | google
   call_id: string | null;
   confirmation: { channel?: Channel | null; tried?: { channel: Channel; status: string; error: string | null }[] };
   created_at: string;
