@@ -21,6 +21,19 @@ def split_frames(pcm: bytes, size: int = FRAME_BYTES) -> list[bytes]:
     return out
 
 
+def mix(a: bytes, b: bytes) -> bytes:
+    """Add two PCM16 frames with clipping (customer + AI, for live listening)."""
+    x, y = array("h"), array("h")
+    x.frombytes(a[: len(a) - len(a) % 2])
+    y.frombytes(b[: len(b) - len(b) % 2])
+    n = max(len(x), len(y))
+    out = array("h", bytes(2 * n))
+    for i in range(n):
+        v = (x[i] if i < len(x) else 0) + (y[i] if i < len(y) else 0)
+        out[i] = 32767 if v > 32767 else (-32768 if v < -32768 else v)
+    return out.tobytes()
+
+
 def resample(pcm: bytes, src_rate: int, dst_rate: int) -> bytes:
     """Linear-interpolation resampler for 16-bit mono PCM. Good enough for speech."""
     if src_rate == dst_rate or not pcm:

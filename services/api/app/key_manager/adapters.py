@@ -64,6 +64,18 @@ def _azure_test(client: httpx.Client, key: str, config: dict) -> None:
     _check(client.post(url, headers={"Ocp-Apim-Subscription-Key": key, "Content-Length": "0"}))
 
 
+def _wa_test(client: httpx.Client, key: str, config: dict) -> None:
+    from app.messaging.channels import test_whatsapp_key
+
+    test_whatsapp_key(client, key, config)
+
+
+def _smtp_test(client: httpx.Client, key: str, config: dict) -> None:
+    from app.messaging.channels import test_smtp_key
+
+    test_smtp_key(client, key, config)
+
+
 PROVIDERS: dict[str, ProviderInfo] = {
     p.key: p
     for p in [
@@ -145,6 +157,25 @@ PROVIDERS: dict[str, ProviderInfo] = {
             optional_fields=("tts_model",),
         ),
         ProviderInfo("silma", "SILMA (Arabic TTS)", ("tts",), "https://silma.ai", note="stub"),
+        # Phase 3 messaging. The key is the secret (access token / SMTP password); the rest is config.
+        ProviderInfo(
+            "whatsapp_cloud",
+            "WhatsApp Cloud API",
+            ("whatsapp",),
+            "https://developers.facebook.com/docs/whatsapp/cloud-api/get-started",
+            test=_wa_test,
+            config_fields=("phone_number_id",),
+            optional_fields=("waba_id",),
+        ),
+        ProviderInfo(
+            "smtp",
+            "Email (SMTP)",
+            ("email",),
+            "https://support.google.com/a/answer/176600",
+            test=_smtp_test,
+            config_fields=("host", "port", "from_address"),
+            optional_fields=("username", "security"),
+        ),
     ]
 }
 

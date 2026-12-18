@@ -77,6 +77,8 @@ class Contact(IdMixin, TimestampMixin, OrgScoped, Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     custom: Mapped[dict] = mapped_column(JSON, default=dict)
     last_contacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Phase 3: opted out of messages ("STOP", "إيقاف", email unsubscribe). Every channel checks it.
+    opted_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Tag(IdMixin, TimestampMixin, OrgScoped, Base):

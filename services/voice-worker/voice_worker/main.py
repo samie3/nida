@@ -8,6 +8,7 @@ Flow for one browser test:
   4. Pipecat runs the session; every provider call leases a key from the API's key_manager.
 """
 
+import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 
@@ -152,6 +153,59 @@ def create_app(
                 app.state.active_sessions -= 1
         finally:
             await client.aclose()
+
+    @app.websocket("/ws/supervise")
+    async def supervise(websocket: WebSocket) -> None:
+        """Phase 3.4: a team member listens to / whispers on / takes over a live phone call."""
+        from voice_worker.telephony import router as telephony_router
+        from voice_worker.telephony.supervise import (
+            CLOSE_BAD_ORIGIN as S_ORIGIN,
+        )
+        from voice_worker.telephony.supervise import (
+            CLOSE_BAD_TICKET as S_TICKET,
+        )
+        from voice_worker.telephony.supervise import (
+            CLOSE_NOT_CONFIGURED as S_CONF,
+        )
+        from voice_worker.telephony.supervise import (
+            CLOSE_NOT_LIVE,
+            resolve_supervise_ticket,
+            run_supervisor,
+        )
+
+        s = settings_factory()
+        await websocket.accept()
+        if not origin_allowed(websocket.headers.get("origin", ""), s.allowed_origins):
+            await websocket.close(code=S_ORIGIN, reason="origin_not_allowed")
+            return
+        if not s.internal_api_token:
+            await websocket.close(code=S_CONF, reason="not_configured")
+            return
+        ticket = websocket.query_params.get("ticket", "")
+        if not (10 <= len(ticket) <= 4000) or not app.state.used_tickets.claim(ticket):
+            await websocket.close(code=S_TICKET, reason="bad_ticket")
+            return
+        client = make_client()
+        try:
+            claims = await resolve_supervise_ticket(client, s.api_internal_url, s.internal_api_token, ticket)
+        finally:
+            await client.aclose()
+        if not claims:
+            await websocket.close(code=S_TICKET, reason="bad_ticket")
+            return
+        try:
+            session = telephony_router.manager().sessions.get(claims["call_id"])
+        except Exception:  # noqa: BLE001 - telephony not started
+            session = None
+        if session is None or session.ended.is_set():
+            await websocket.close(code=CLOSE_NOT_LIVE, reason="call_not_live")
+            return
+        try:
+            await run_supervisor(websocket, session, claims)
+        except WebSocketDisconnect:
+            pass
+        with contextlib.suppress(RuntimeError):
+            await websocket.close()
 
     return app
 

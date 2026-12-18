@@ -11,8 +11,19 @@ function keys(obj: Record<string, unknown>, prefix = ""): string[] {
 
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../messages/${f}.json`, import.meta.url), "utf8"));
 /** Message files per area (merged at runtime in src/i18n/request.ts). */
-const FILES = ["", "site/", "account/", "platform/"];
-const load = (l: string) => Object.assign({}, ...FILES.map((dir) => read(`${dir}${l}`)));
+const FILES = ["", "site/", "account/", "platform/", "phase3/"];
+const deepMerge = (a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> => {
+  const out: Record<string, unknown> = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    const cur = out[k];
+    out[k] =
+      v && typeof v === "object" && cur && typeof cur === "object"
+        ? deepMerge(cur as Record<string, unknown>, v as Record<string, unknown>)
+        : v;
+  }
+  return out;
+};
+const load = (l: string) => FILES.map((dir) => read(`${dir}${l}`)).reduce(deepMerge, {});
 
 test("each area file has the same keys in ar and en", () => {
   for (const dir of FILES) {

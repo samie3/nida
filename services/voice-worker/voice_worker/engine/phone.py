@@ -13,6 +13,9 @@ transcript). We run the very same `ConversationEngine` as the browser "Talk to i
 * The AI hangs up by itself after its goodbye (`[END_CALL]`, silence, or the time limit).
 * Every line said goes to `session.add_transcript` ("customer" / "agent"), sent with the final call
   event so the after-call AI can summarise it.
+* Phase 3 call tools (`agent_tools.CallTools`): with live voice the AI can look up free times, book a
+  meeting and send a WhatsApp message *during* the call. Every tool is one call to the API with this
+  call's id, so opt-out, consent and the WhatsApp window are checked there.
 
 `install()` registers the handler; `CALL_HANDLER=auto` (default) then uses it for every call.
 """
@@ -150,6 +153,8 @@ class PhoneDeps:
     vad_factory: Callable = default_vad
     tick_seconds: float = 0.1
     engine_kwargs: dict = field(default_factory=dict)
+    # (call_id) -> (tools or None, close coroutine fn). None = the default: the API's agent tools.
+    tools_factory: Callable | None = None
 
 
 def phone_agent(agent: dict, context: dict, max_seconds: int) -> dict:
@@ -182,6 +187,24 @@ def _default_keys(org_id: str, agent_id: str):
     return keys, knowledge, client.aclose
 
 
+async def _nothing() -> None:
+    return None
+
+
+def _default_tools(call_id: str):
+    """The API's call tools (book a meeting, free times, WhatsApp) for this call, when it can be reached."""
+    import httpx
+
+    from voice_worker.agent_tools import CallTools
+    from voice_worker.config import get_settings
+
+    s = get_settings()
+    if not call_id or not s.internal_api_token:
+        return None, _nothing
+    client = httpx.AsyncClient(timeout=10.0, trust_env=False)
+    return CallTools(client, s.api_internal_url, s.internal_api_token, call_id), client.aclose
+
+
 async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) -> None:
     deps = deps or PhoneDeps()
     ctx = session.context or {}
@@ -194,6 +217,10 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
     agent = phone_agent(compiled, ctx, session.max_seconds)
     org_id = str(ctx.get("org_id") or compiled.get("org_id") or "")
     keys, knowledge, close = (deps.keys_factory or _default_keys)(org_id, str(compiled.get("agent_id") or ""))
+    tools, close_tools = None, _nothing
+    if "tools" not in deps.engine_kwargs:
+        with contextlib.suppress(Exception):  # never lose a call over the tools
+            tools, close_tools = (deps.tools_factory or _default_tools)(str(session.call_id or ""))
     io = PhoneIO(session)
     engine = ConversationEngine(
         agent,
@@ -203,6 +230,7 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
         providers=deps.providers,
         playback_events=True,
         tick_seconds=deps.tick_seconds,
+        **({"tools": tools} if tools is not None else {}),
         **deps.engine_kwargs,
     )
     io.engine = engine
@@ -230,6 +258,8 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
                 await engine.hang_up("customer")
         with contextlib.suppress(Exception):
             await close()
+        with contextlib.suppress(Exception):
+            await close_tools()
 
 
 async def agent_handler(session: CallSession) -> None:

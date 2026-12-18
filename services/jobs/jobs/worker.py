@@ -6,7 +6,10 @@ Timed tasks:
                          (callbacks first, then campaign leads) on free SIM lines.
   * after_call_run       every AFTER_CALL_SECONDS (default 30 s): the API writes transcript, summary,
                          callbacks, opt-outs and contact memory for finished calls.
-Both call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
+  * messaging_tick       every MESSAGING_SECONDS (default 30 s): held messages (allowed hours) go out.
+  * automations_tick     every AUTOMATIONS_SECONDS (default 30 s): "when -> then" rules run their due steps.
+  * daily_report_tick    every 5 minutes: each org's daily summary by WhatsApp / email at its chosen hour.
+All of them call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
 API (one place, one set of tests); the worker only keeps time. If the token is empty, phone calling
 is switched off and the timed tasks do nothing.
 Run:  arq jobs.worker.WorkerSettings
@@ -99,12 +102,34 @@ async def after_call_run(ctx: dict) -> dict:
     return await _call_api(ctx, "/internal/after-call/run")
 
 
+async def messaging_tick(ctx: dict) -> dict:
+    return await _call_api(ctx, "/internal/messaging/tick")
+
+
+async def automations_tick(ctx: dict) -> dict:
+    return await _call_api(ctx, "/internal/automations/tick")
+
+
+async def daily_report_tick(ctx: dict) -> dict:
+    return await _call_api(ctx, "/internal/reports/daily/tick")
+
+
 DIALER_TICK_SECONDS = int(os.environ.get("DIALER_TICK_SECONDS", "10"))
 AFTER_CALL_SECONDS = int(os.environ.get("AFTER_CALL_SECONDS", "30"))
+MESSAGING_SECONDS = int(os.environ.get("MESSAGING_SECONDS", "30"))
+AUTOMATIONS_SECONDS = int(os.environ.get("AUTOMATIONS_SECONDS", "30"))
 
 
 class WorkerSettings:
-    functions = [echo, heartbeat, dialer_tick, after_call_run]
+    functions = [
+        echo,
+        heartbeat,
+        dialer_tick,
+        after_call_run,
+        messaging_tick,
+        automations_tick,
+        daily_report_tick,
+    ]
     on_startup = startup
     on_shutdown = shutdown
     cron_jobs = [
@@ -117,6 +142,20 @@ class WorkerSettings:
             timeout=300,
             max_tries=1,
         ),
+        # Phase 3: offsets keep the ticks from all starting on the same second.
+        cron(
+            messaging_tick,
+            second={(s + 15) % 60 for s in _every(MESSAGING_SECONDS)},
+            timeout=120,
+            max_tries=1,
+        ),
+        cron(
+            automations_tick,
+            second={(s + 20) % 60 for s in _every(AUTOMATIONS_SECONDS)},
+            timeout=120,
+            max_tries=1,
+        ),
+        cron(daily_report_tick, minute=set(range(0, 60, 5)), second={40}, timeout=120, max_tries=1),
     ]
     redis_settings = RedisSettings.from_dsn(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
     max_jobs = 10

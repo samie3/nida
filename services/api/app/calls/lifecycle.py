@@ -78,6 +78,19 @@ def finish_call(
                 if cb.note.count("retry") > 1:
                     cb.status = "canceled"
 
+    if call.contact_id and status in ("no_answer", "busy"):
+        from app.automations.engine import emit  # Phase 3 automations ("no answer -> SMS")
+
+        emit(
+            db,
+            None,
+            "no_answer",
+            call.contact_id,
+            {"call_id": str(call.id), "status": status},
+            dedupe=f"call:{call.id}",
+            now=now,
+        )
+
     lead = db.get(CampaignLead, call.campaign_lead_id) if call.campaign_lead_id else None
     if lead is None and call.campaign_id and call.contact_id:
         lead = db.execute(

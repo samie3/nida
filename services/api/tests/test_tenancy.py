@@ -104,5 +104,6 @@ def test_forged_cookie_for_other_org_rejected(two_orgs):
 
     a_org, a_user, b_org, _ = two_orgs
     c = login("owner@a.com")
+    c.cookies.clear()  # replace (not add beside) the real session cookie
     c.cookies.set("nida_session", create_session_token(a_user, b_org, 0))
     assert c.get("/auth/me").status_code == 401

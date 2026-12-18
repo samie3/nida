@@ -76,7 +76,8 @@ def test_tampered_cookie_rejected(client):
     make_org("Org A", "a@example.com")
     c = login("a@example.com")
     token = c.cookies.get("nida_session")
-    c.cookies.set("nida_session", token[:-3] + "abc")
+    c.cookies.clear()  # replace (not add beside) the real session cookie
+    c.cookies.set("nida_session", token[:-3] + ("abc" if not token.endswith("abc") else "xyz"))
     assert c.get("/auth/me").status_code == 401
 
 

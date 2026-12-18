@@ -86,8 +86,11 @@ class ConversationEngine:
         clock: Callable[[], float] = time.monotonic,
         playback_events: bool = False,
         tick_seconds: float = 0.1,
+        tools=None,
     ):
         self.agent = agent
+        # Phase 3 call tools (agent_tools.CallTools): book_meeting, find_free_slots, send_whatsapp.
+        self.tools = tools
         self.keys = keys
         self.io = io
         self.knowledge = knowledge or NoKnowledge()
@@ -190,6 +193,8 @@ class ConversationEngine:
         async def call(provider: str, key: str, config: dict) -> CallResult:
             voice = self.voice.get("realtime_voice") if provider == preferred else ""
             setup = realtime.RealtimeSetup(system_prompt=prompt, voice=voice or "", language=self.lang)
+            if self.tools is not None:
+                setup.tools = [*setup.tools, *self.tools.specs]
             session = await self.p.realtime(provider, key, config, setup)
             return CallResult(value=session, units=1, unit_type="sessions")
 
@@ -549,6 +554,12 @@ class ConversationEngine:
                         self.turns.ending = True
                         await rt.send_tool_result(ev.call_id, ev.name, {"ok": True})
                         self._spawn(self._hang_up_later(6))
+                    elif self.tools is not None and ev.name in self.tools.names:
+                        result: dict = {"ok": False, "error": "unavailable"}
+                        with contextlib.suppress(Exception):
+                            result = await asyncio.wait_for(self.tools.run(ev.name, dict(ev.args or {})), 9)
+                        await self.io.event({"type": "tool", "name": ev.name, "ok": bool(result.get("ok"))})
+                        await rt.send_tool_result(ev.call_id, ev.name, result)
                 elif ev.kind == "closed":
                     break
         except asyncio.CancelledError:

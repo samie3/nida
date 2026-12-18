@@ -26,6 +26,7 @@ FIELDS = [
     "notes",
     "tags",
     "consent",
+    "consent_source",
     "source",
     "custom",
     "ignore",
@@ -151,6 +152,17 @@ SYNONYMS: dict[str, list[str]] = {
         "اذن",
         "إذن",
         "الاشتراك",
+    ],
+    "consent_source": [
+        "consent source",
+        "opt in source",
+        "optin source",
+        "consent proof",
+        "consent method",
+        "مصدر الموافقة",
+        "طريقة الموافقة",
+        "اثبات الموافقة",
+        "إثبات الموافقة",
     ],
     "source": ["source", "lead source", "channel", "المصدر", "مصدر", "القناة"],
 }
@@ -352,6 +364,7 @@ class Lead:
     tags: list[str] = field(default_factory=list)
     consent: bool | None = None
     consent_raw: str = ""
+    consent_source: str = ""
     custom: dict[str, str] = field(default_factory=dict)
     row_numbers: list[int] = field(default_factory=list)
 
@@ -416,6 +429,8 @@ def prepare(table: Table, mapping: dict[str, str], default_region: str = "SA") -
                 lead.tags += [t.strip() for t in re.split(r"[,،;|]", value) if t.strip()]
             elif target == "consent":
                 lead.consent, lead.consent_raw = parse_consent(value), f"{header}={value}"
+            elif target == "consent_source":
+                lead.consent_source = value[:120]
             elif target == "custom":
                 lead.custom[header[:64]] = value[:500]
             elif target in ("full_name", "company", "city", "notes", "source"):

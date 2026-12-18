@@ -63,3 +63,12 @@ export function createFramer(size: number = FRAME_SAMPLES) {
     return frames;
   };
 }
+
+/** Phone audio (live call supervision): 8 kHz mono PCM16 in 20 ms frames. */
+export const PHONE_RATE = 8000;
+export const PHONE_FRAME = 160;
+
+/** Pack Float32 mic samples recorded at `rate` into 8 kHz PCM16 phone frames. */
+export function micToPhoneFrames(samples: Float32Array, rate: number, framer: (c: Int16Array) => Int16Array[]): Int16Array[] {
+  return framer(floatToPcm16(downsample(samples, rate, PHONE_RATE)));
+}

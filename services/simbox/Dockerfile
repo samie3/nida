@@ -37,10 +37,10 @@ RUN MODDIR="$(dirname "$(find /usr/lib -name app_audiosocket.so | head -n1)")" \
  && echo "chan_quectel installed in $MODDIR"
 
 COPY config/ /opt/nida/templates/
-COPY health_reporter.py entrypoint.sh /opt/nida/
+COPY health_reporter.py sms_gateway.py entrypoint.sh /opt/nida/
 RUN chmod +x /opt/nida/entrypoint.sh \
  && usermod -a -G dialout,audio asterisk
 
-# 8088 = ARI (HTTP, private network only). The voice-worker's AudioSocket port is on the cloud side.
-EXPOSE 8088
+# 8088 = ARI (HTTP, private network only). 8089 = SMS gateway (private network only, token). The voice-worker's AudioSocket port is on the cloud side.
+EXPOSE 8088 8089
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/nida/entrypoint.sh"]

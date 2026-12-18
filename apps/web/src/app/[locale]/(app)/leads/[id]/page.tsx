@@ -5,10 +5,13 @@ import {
   Ban,
   Brain,
   Building2,
+  CalendarCheck,
+  CalendarX,
   CircleDot,
   FileUp,
   GitMerge,
   Mail,
+  MessageCircle,
   MessageSquareText,
   PhoneCall,
   PhoneForwarded,
@@ -24,6 +27,9 @@ import { useParams } from "next/navigation";
 import * as React from "react";
 import { ContactCalls } from "@/components/calls/contact-calls";
 import { ContactPrivacy } from "@/components/privacy/contact-privacy";
+import { ContactFollowUps } from "@/components/phase3/contact-activity";
+import { ChannelIcon } from "@/components/phase3/shared";
+import type { Channel } from "@/components/phase3/types";
 import { type ContactDetail, type Stage, type Tag, stageTone } from "@/components/leads/types";
 import { useCan } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +59,9 @@ const EVENT_ICON: Record<string, typeof CircleDot> = {
   call: PhoneCall,
   call_summary: Sparkles,
   call_transfer: PhoneForwarded,
+  message: MessageCircle,
+  meeting: CalendarCheck,
+  meeting_canceled: CalendarX,
 };
 
 export default function ContactPage() {
@@ -61,6 +70,7 @@ export default function ContactPage() {
   const tc = useTranslations("common");
   const te = useTranslations("contactEvents");
   const tcs = useTranslations("calls");
+  const ti = useTranslations("inbox");
   const f = useFormat();
   const locale = useLocale();
   const canEdit = useCan("agent");
@@ -198,11 +208,17 @@ export default function ContactPage() {
               {c.events.map((ev) => {
                 const Icon = EVENT_ICON[ev.kind] ?? CircleDot;
                 const callId = typeof ev.meta.call_id === "string" ? ev.meta.call_id : null;
+                // Phase 3: messages ("<channel>:<direction>") open the inbox, meetings open the calendar.
+                const msgChannel = ev.kind === "message" && typeof ev.meta.channel === "string" ? (ev.meta.channel as Channel) : null;
+                const href = callId ? `/calls/${callId}` : msgChannel ? `/inbox?c=${c.id}` : ev.kind === "meeting" || ev.kind === "meeting_canceled" ? "/calendar" : null;
                 const label = t.has(`events.${ev.kind}`) ? t(`events.${ev.kind}`) : te.has(ev.kind) ? te(ev.kind) : ev.kind;
                 // "call" events are titled "<direction>:<status>", call summaries by outcome.
                 const [dir, st] = ev.kind === "call" && ev.title?.includes(":") ? ev.title.split(":") : [null, null];
-                const title =
-                  ev.kind === "call" && dir && st
+                const msgDir = msgChannel && typeof ev.meta.direction === "string" ? ev.meta.direction : null;
+                const msgStatus = msgChannel && typeof ev.meta.status === "string" ? ev.meta.status : null;
+                const title = msgChannel
+                  ? `${ti(`channel.${msgChannel}`)} · ${msgDir === "in" ? ti("received") : ti.has(`status.${msgStatus}`) ? ti(`status.${msgStatus}`) : (msgStatus ?? "")}`
+                  : ev.kind === "call" && dir && st
                     ? `${tcs.has(`direction.${dir}`) ? tcs(`direction.${dir}`) : dir} · ${tcs.has(`status.${st}`) ? tcs(`status.${st}`) : st}`
                     : ev.kind === "call_summary" && ev.title && tcs.has(`outcome.${ev.title}`)
                       ? tcs(`outcome.${ev.title}`)
@@ -210,12 +226,12 @@ export default function ContactPage() {
                 return (
                   <li key={ev.id} className="relative flex gap-3 animate-fade-in">
                     <div className="z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-solid text-muted">
-                      <Icon className="size-4" />
+                      {msgChannel ? <ChannelIcon channel={msgChannel} /> : <Icon className="size-4" />}
                     </div>
                     <div className="min-w-0 flex-1 pt-1">
                       <p className="text-sm">
-                        {callId ? (
-                          <Link href={`/calls/${callId}`} className="font-medium hover:underline">
+                        {href ? (
+                          <Link href={href} className="font-medium hover:underline">
                             {label}
                           </Link>
                         ) : (
@@ -238,6 +254,7 @@ export default function ContactPage() {
 
         <div className="flex flex-col gap-5">
           <ContactCalls contactId={c.id} />
+          <ContactFollowUps contactId={c.id} />
 
           {/* Memory */}
           <Card>
