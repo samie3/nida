@@ -114,6 +114,9 @@ def apply_sector(db, org, sector: str) -> None:
     if not prof.tone:
         prof.tone = pack["tone"][lang]
     org.sector = sector
+    from app.privacy import apply_sector_defaults
+
+    apply_sector_defaults(db, org, sector)  # 5.12: clinics/hospitals start in sensitive mode
     ob.update(
         step="business",
         sector=sector,

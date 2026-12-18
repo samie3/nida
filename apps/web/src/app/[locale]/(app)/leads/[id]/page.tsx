@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Ban,
   Brain,
+  Building2,
   CircleDot,
   FileUp,
   GitMerge,
@@ -15,7 +16,6 @@ import {
   ShieldCheck,
   ShieldOff,
   Sparkles,
-  Trash2,
   UserPlus,
   X,
 } from "lucide-react";
@@ -23,6 +23,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import * as React from "react";
 import { ContactCalls } from "@/components/calls/contact-calls";
+import { ContactPrivacy } from "@/components/privacy/contact-privacy";
 import { type ContactDetail, type Stage, type Tag, stageTone } from "@/components/leads/types";
 import { useCan } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +35,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { Phone, useFormat } from "@/lib/format";
@@ -62,7 +63,6 @@ export default function ContactPage() {
   const tcs = useTranslations("calls");
   const f = useFormat();
   const locale = useLocale();
-  const router = useRouter();
   const canEdit = useCan("agent");
   const canAdmin = useCan("admin");
   const toast = useToast();
@@ -142,7 +142,14 @@ export default function ContactPage() {
                 <Mail className="size-3.5" /> {c.email}
               </a>
             )}
-            {c.company_name && <span>{c.company_name}</span>}
+            {c.company_name &&
+              (c.company_id ? (
+                <Link href={`/companies/${c.company_id}`} className="flex items-center gap-1.5 hover:text-fg hover:underline">
+                  <Building2 className="size-3.5" /> {c.company_name}
+                </Link>
+              ) : (
+                <span>{c.company_name}</span>
+              ))}
             {c.city && <span>{c.city}</span>}
           </div>
         </div>
@@ -354,21 +361,9 @@ export default function ContactPage() {
                   </div>
                 ))}
               </dl>
-              {canAdmin && (
-                <ConfirmButton
-                  size="sm"
-                  className="mt-4 w-full"
-                  onConfirm={async () => {
-                    await api(`/contacts/${c.id}`, { method: "DELETE" });
-                    toast(tc("deleted"));
-                    router.replace("/leads");
-                  }}
-                >
-                  <Trash2 /> {t("delete")}
-                </ConfirmButton>
-              )}
             </CardContent>
           </Card>
+          {canAdmin && <ContactPrivacy contactId={c.id} name={c.full_name} />}
         </div>
       </div>
 

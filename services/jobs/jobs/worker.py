@@ -20,6 +20,8 @@ import httpx
 from arq import cron
 from arq.connections import RedisSettings
 
+from jobs.health import start_health_server
+
 log = logging.getLogger("nida.jobs")
 HEARTBEAT_KEY = "nida:jobs:heartbeat"
 LAST_TICK_KEY = "nida:jobs:dialer:last"
@@ -42,9 +44,16 @@ def api_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.Async
 
 async def startup(ctx: dict) -> None:
     ctx["http"] = api_client()
+    if os.environ.get("JOBS_HEALTH_PORT", "8200") != "0":  # 0 = no health endpoint
+        try:
+            ctx["health_server"] = await start_health_server(ctx.get("redis"))
+        except OSError as exc:  # port taken: the worker still runs
+            log.warning("health endpoint not started: %s", exc)
 
 
 async def shutdown(ctx: dict) -> None:
+    if ctx.get("health_server"):
+        ctx["health_server"].close()
     if ctx.get("http"):
         await ctx["http"].aclose()
 

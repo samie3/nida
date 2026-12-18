@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # Login brute-force protection.
     login_max_attempts: int = 5
     login_window_seconds: int = 300
+    # Where rate-limit counters live: auto (Redis, memory in tests) | redis | memory.
+    rate_limit_backend: str = "auto"
 
     # Uploads.
     upload_dir: str = "/data/uploads"

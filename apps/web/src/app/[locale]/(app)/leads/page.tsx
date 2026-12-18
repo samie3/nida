@@ -1,5 +1,5 @@
 "use client";
-import { ChevronLeft, ChevronRight, Plus, Search, ShieldCheck, Upload, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, KanbanSquare, Plus, Search, ShieldCheck, Upload, Users, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { type ContactPage, type Stage, type Tag, stageTone } from "@/components/leads/types";
@@ -24,6 +24,7 @@ const PAGE_SIZE = 25;
 export default function LeadsPage() {
   const t = useTranslations("leads");
   const tc = useTranslations("common");
+  const tb = useTranslations("crm.board");
   const f = useFormat();
   const locale = useLocale();
   const router = useRouter();
@@ -92,16 +93,21 @@ export default function LeadsPage() {
         title={t("title")}
         description={data ? t("count", { n: f.number(data.total) }) : t("subtitle")}
         actions={
-          canEdit && (
-            <>
-              <Link href="/import" className={buttonVariants({ variant: "secondary" })}>
-                <Upload /> {t("import")}
-              </Link>
-              <Button onClick={() => setAdding(true)}>
-                <Plus /> {t("add")}
-              </Button>
-            </>
-          )
+          <>
+            <Link href="/pipeline" className={buttonVariants({ variant: "secondary" })}>
+              <KanbanSquare /> {tb("board")}
+            </Link>
+            {canEdit && (
+              <>
+                <Link href="/import" className={buttonVariants({ variant: "secondary" })}>
+                  <Upload /> {t("import")}
+                </Link>
+                <Button onClick={() => setAdding(true)}>
+                  <Plus /> {t("add")}
+                </Button>
+              </>
+            )}
+          </>
         }
       />
 

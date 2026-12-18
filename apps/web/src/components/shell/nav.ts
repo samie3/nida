@@ -1,6 +1,10 @@
 import {
   Bot,
+  Building,
   Building2,
+  HandCoins,
+  KanbanSquare,
+  LifeBuoy,
   CalendarDays,
   ChartNoAxesColumn,
   House,
@@ -40,6 +44,9 @@ export const NAV: NavGroup[] = [
     key: "customers",
     items: [
       { key: "leads", href: "/leads", icon: Users },
+      { key: "pipeline", href: "/pipeline", icon: KanbanSquare },
+      { key: "deals", href: "/deals", icon: HandCoins },
+      { key: "companies", href: "/companies", icon: Building },
       { key: "import", href: "/import", icon: Upload },
       { key: "campaigns", href: "/campaigns", icon: Megaphone },
       { key: "calls", href: "/calls", icon: PhoneCall },
@@ -63,6 +70,7 @@ export const NAV: NavGroup[] = [
       { key: "integrations", href: "/integrations", icon: KeyRound },
       { key: "billing", href: "/billing", icon: CreditCard, minRole: "admin" },
       { key: "settings", href: "/settings", icon: Settings },
+      { key: "help", href: "/help", icon: LifeBuoy },
     ],
   },
   {

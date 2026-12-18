@@ -104,7 +104,10 @@ def process_pending(now: datetime | None = None, limit: int = 20) -> dict:
                 failed += 1
                 log.exception("after-call failed for %s", call_id)
     purged = purge_old_recordings(now)
-    return {"processed": done, "failed": failed, "purged": purged}
+    from app.privacy import purge_sensitive_transcripts
+
+    cleared = purge_sensitive_transcripts(now)  # 5.12 stricter retention for sensitive companies
+    return {"processed": done, "failed": failed, "purged": purged, "transcripts_cleared": cleared}
 
 
 def _customer_text(transcript: list[dict]) -> list[str]:
@@ -138,6 +141,12 @@ def _ensure_transcript(db: Session, org: Org, call: Call) -> list[dict]:
     return turns
 
 
+def _sensitive(db: Session, org: Org) -> bool:
+    from app.privacy import is_sensitive
+
+    return is_sensitive(db, org.id)
+
+
 def _memory_text(mem: ContactMemory | None) -> str:
     if not mem:
         return ""
@@ -160,7 +169,9 @@ def _analyse(db: Session, org: Org, call: Call, contact: Contact | None, transcr
         f"Transcript:\n{lines[:12000]}"
     )
     try:
-        return complete_json(db, SYSTEM, user)
+        from app.privacy import SENSITIVE_RULE, is_sensitive
+
+        return complete_json(db, SYSTEM + (SENSITIVE_RULE if is_sensitive(db, org.id) else ""), user)
     except (AllProvidersFailed, ProviderError, ValueError, json.JSONDecodeError, KeyError) as exc:
         call.ai_error = f"llm: {type(exc).__name__}: {exc}"[:500]
         return {}
@@ -242,7 +253,7 @@ def process_call(db: Session, org: Org, call: Call, now: datetime) -> None:
                 contact_id=contact.id,
                 kind="call_summary",
                 title=call.outcome,
-                body=call.summary,
+                body="" if _sensitive(db, org) else call.summary,  # 5.12: no call text in the timeline
                 meta={"call_id": str(call.id), "by": "ai", "next_step": call.next_step},
             )
         )
@@ -316,10 +327,11 @@ def purge_old_recordings(now: datetime) -> int:
 
     count = 0
     with SessionLocal() as raw:
-        settings = raw.execute(
-            select(ComplianceSettings.org_id, ComplianceSettings.recording_retention_days)
-        ).all()
-    for org_id, days in settings:
+        settings = raw.execute(select(ComplianceSettings.org_id, ComplianceSettings)).all()
+    from app.privacy import effective_retention
+
+    for org_id, row in settings:
+        days = effective_retention(row)[0]  # sensitive mode keeps recordings for less time
         if not days or days <= 0:
             continue
         cutoff = now - timedelta(days=days)

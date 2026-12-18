@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "phase-*"]
+    branches: [main, "phase-*", "platform*", "integ-*", "google-workspace*", "*-wip"]
   pull_request:
 
 concurrency:
@@ -81,3 +81,45 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  stack:
+    name: Docker stack (build every image, compose up, smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write a CI .env (random secrets, fake phone line, fake billing)
+        run: |
+          cp .env.example .env
+          sed -i "s|^SECRET_KEY=.*|SECRET_KEY=$(openssl rand -hex 32)|" .env
+          sed -i "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')|" .env
+          sed -i "s|^INTERNAL_API_TOKEN=.*|INTERNAL_API_TOKEN=ci-$(openssl rand -hex 24)|" .env
+      - name: Build every image (api, jobs, voice-worker, web, simbox)
+        run: |
+          docker compose build
+          docker compose --profile simbox build simbox
+      - name: Start the stack and wait for every health check
+        run: docker compose up -d --wait --wait-timeout 420
+      - name: Smoke test (/health of api, web, voice-worker, jobs)
+        run: bash scripts/smoke.sh
+      - name: Memory use of each container (docs/OPERATIONS.md)
+        if: always()
+        run: |
+          sleep 20
+          {
+            echo "### Memory use (idle, right after start)"
+            echo '```'
+            docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}"
+            echo '```'
+            echo '```'
+            docker image ls --format "table {{.Repository}}\t{{.Size}}" | grep -E "nida|REPOSITORY"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 150
+      - name: Stop
+        if: always()
+        run: docker compose down -v

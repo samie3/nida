@@ -56,6 +56,12 @@ def get_settings(db: Session) -> ComplianceSettings:
     row = db.execute(select(ComplianceSettings)).scalar_one_or_none()
     if row is None:
         row = ComplianceSettings()
+        from app.models import Org
+        from app.privacy import new_settings_defaults
+        from app.tenancy import current_org
+
+        org_id = current_org(db)
+        new_settings_defaults(row, db.get(Org, org_id) if org_id else None)  # clinics: sensitive mode
         db.add(row)
         db.flush()
     return row

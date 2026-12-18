@@ -68,11 +68,13 @@ services:
     depends_on:
       redis: { condition: service_healthy }
       api: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:8200:8200"   # GET /health (local only; for monitors and the smoke test)
     healthcheck:
-      test: ["CMD", "arq", "--check", "jobs.worker.WorkerSettings"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8200/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
 
   voice-worker:
     <<: *restart
@@ -81,6 +83,8 @@ services:
     environment:
       # The worker reaches the API over the internal Docker network (never through the web app).
       API_INTERNAL_URL: http://api:8000
+      # Single-use "Talk to it" tickets are shared here, so several voice-worker copies can run.
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       redis: { condition: service_healthy }
       api: { condition: service_healthy }
@@ -108,6 +112,11 @@ services:
       api: { condition: service_healthy }
     ports:
       - "3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/ar/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
 
   # SIM Box (Asterisk + chan_quectel, GPL, separate service). Only starts with:
   #   docker compose --profile simbox up -d --build

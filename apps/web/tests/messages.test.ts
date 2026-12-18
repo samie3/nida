@@ -11,7 +11,7 @@ function keys(obj: Record<string, unknown>, prefix = ""): string[] {
 
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../messages/${f}.json`, import.meta.url), "utf8"));
 /** Message files per area (merged at runtime in src/i18n/request.ts). */
-const FILES = ["", "site/", "account/"];
+const FILES = ["", "site/", "account/", "platform/"];
 const load = (l: string) => Object.assign({}, ...FILES.map((dir) => read(`${dir}${l}`)));
 
 test("each area file has the same keys in ar and en", () => {
@@ -45,6 +45,17 @@ test("the product name is never hard-coded in messages (it comes from src/config
       const raw = readFileSync(new URL(`../messages/${dir}${l}.json`, import.meta.url), "utf8");
       const appName = /"appName":\s*"[^"]*"/g;
       assert.ok(!/Nida|نداء/.test(raw.replace(appName, "")), `${dir}${l}.json hard-codes the brand name; use {brand}`);
+    }
+  }
+});
+
+test("every message is valid ICU and formats in its own language", async () => {
+  const { IntlMessageFormat } = await import("intl-messageformat");
+  for (const l of ["ar", "en"]) {
+    const all = load(l);
+    for (const k of keys(all)) {
+      const v = k.split(".").reduce((o: any, p) => o[p], all); // eslint-disable-line @typescript-eslint/no-explicit-any
+      assert.doesNotThrow(() => new IntlMessageFormat(String(v), l), `${l}:${k} is not valid ICU`);
     }
   }
 });
