@@ -105,7 +105,8 @@ class ConversationEngine:
             TurnConfig(
                 wait_for_callee=b.get("wait_for_callee", True),
                 barge_in=b.get("barge_in", True),
-                fillers=b.get("fillers", True),
+                # A linked "thinking" sound plays on a slow reply even with spoken fillers off (1.9).
+                fillers=bool(b.get("fillers", True) or (agent.get("sounds") or {}).get("thinking")),
                 silence_timeout_s=float(b.get("silence_timeout_s", 7)),
                 max_silence_prompts=int(b.get("max_silence_prompts", 2)),
             ),
@@ -284,6 +285,40 @@ class ConversationEngine:
             await self.rt.close()
         await self.io.event({"type": "ended", "reason": reason})
         await self.io.hang_up()
+
+    # ------------------------------------------------------------------ outside control (phone)
+    async def stop_talking(self) -> None:
+        """Stop everything the AI is saying or preparing, and stop reacting (voicemail detected)."""
+        self.turns.ending = True
+        await self._cancel_reply()
+        for t in list(self._tasks):
+            if t is not asyncio.current_task() and not t.done():
+                t.cancel()
+        if self._ticker and not self._ticker.done():
+            self._ticker.cancel()
+        if self.rt is not None:
+            with contextlib.suppress(Exception):
+                await self.rt.interrupt()
+        await self.io.flush()
+        self._playing = False
+
+    async def say_line(self, text: str, timeout: float = 30.0) -> bool:
+        """Speak one fixed line (e.g. the voicemail message) and return when its audio is produced.
+        Pipeline TTS first; with live voice only, the realtime model is asked to say it verbatim."""
+        text = (text or "").strip()
+        if not text or self._closed:
+            return False
+        await self.io.event({"type": "transcript", "role": "assistant", "text": text})
+        try:
+            await asyncio.wait_for(self._say_sentences([text], []), timeout)
+            return True
+        except (AllProvidersFailed, ProviderError, TimeoutError):
+            pass
+        if self.rt is not None:
+            with contextlib.suppress(Exception):
+                await self.rt.send_text(f"(Say exactly this, then stop talking: {text})")
+                return True
+        return False
 
     # ------------------------------------------------------------------ the brain
     async def _handle(self, actions: list[Action]) -> None:
@@ -619,6 +654,10 @@ class ConversationEngine:
                         await rt.send_tool_result(ev.call_id, ev.name, {"ok": True})
                         self._spawn(self._hang_up_later(6))
                     elif self.tools is not None and ev.name in self.tools.names:
+                        if self.sounds.get("hold"):  # the caller hears hold music while we work
+                            await self.io.event(
+                                {"type": "sound", "slot": "hold", "sound_id": self.sounds["hold"]}
+                            )
                         result: dict = {"ok": False, "error": "unavailable"}
                         with contextlib.suppress(Exception):
                             result = await asyncio.wait_for(self.tools.run(ev.name, dict(ev.args or {})), 9)

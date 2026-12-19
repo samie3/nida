@@ -25,8 +25,8 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 1.5 | Good manners: polite exit when not interested, "شكراً لوقتك" | ✅ | `test_goodbye_is_not_interrupted`, `test_end_token_closes_the_call`, agent Script tab (goodbye) |
 | 1.6 | Hangs up by itself | ✅ | `test_end_token_closes_the_call`, `test_silence_reprompts_then_says_goodbye_and_hangs_up` |
 | 1.7 | Dialect mirror as an on/off switch, **OFF by default** | ✅ | Switch OFF by default (`compliance/engine.py`). With it on, the AI also switches to a matching dialect voice mid-call (`voice_worker/engine/dialect.py`, `ConversationEngine._hear`; per-dialect voices in Smart → Personal). Tests: `services/voice-worker/tests/test_smart.py`, `test_call_context_carries_hijri_referral_voice_and_dialect`. Real voices per dialect need real TTS keys (⛔) |
-| 1.8 | Voicemail detection (hang up or leave a short message) | 🟡 | Campaign setting `voicemail_action` and handling in `services/api/app/calls/lifecycle.py`. Missing: nothing in the voice worker actually **detects** a voicemail greeting |
-| 1.9 | Your own MP3/WAV sounds (background, hold, thinking, greeting, closing) | 🟡 | Upload + library + link to agent: `test_sound_library_upload_play_and_link_to_agent`. Missing: sounds play only in the browser test, they are **not mixed into real phone calls** |
+| 1.8 | Voicemail detection (hang up or leave a short message) | 🟡 | Built and tested on the pretend line: `services/voice-worker/voice_worker/telephony/voicemail.py` (first-seconds energy/duration + Arabic/English keywords such as "الرجاء ترك رسالة", "the number you have dialed"), wired in `engine/phone.py` (`VoicemailGuard`): follows the campaign's `voicemail_action` (hang up / retry later / leave the campaign's short message after the beep, then hang up) and reports `voicemail` to the API (`app/calls/lifecycle.py`). Tests: `test_long_voicemail_greeting_hangs_up_and_reports_voicemail`, `test_voicemail_keyword_leaves_the_short_message_after_the_beep`, `test_a_person_saying_hello_is_not_voicemail_and_retry_action_is_reported`, `test_detector_keywords_arabic_and_english_and_the_window` (voice-worker), `test_context_carries_voicemail_action_and_message`, `test_voicemail_result_updates_call_and_lead` (api). Missing: tuning the thresholds (4.5 s greeting, RMS 350) and the phrase list on real STC/Mobily/Zain voicemail greetings over the EC25 (needs 3.12) |
+| 1.9 | Your own MP3/WAV sounds (background, hold, thinking, greeting, closing) | ✅ | Upload + library + link to agent: `test_sound_library_upload_play_and_link_to_agent`. On phone calls: `services/voice-worker/voice_worker/telephony/sounds.py` decodes each file once to 8 kHz mono (WAV pure Python + numpy, MP3 via `soundfile`), caches it, mixes the background at low volume, plays greeting before the first words, thinking on a slow reply, hold during call tools, closing before hang-up; a missing/broken sound is skipped. Tests: `test_greeting_thinking_and_closing_sounds_play_on_a_real_phone_call`, `test_background_ambience_and_a_broken_sound_on_a_call`, `test_mp3_decodes_through_soundfile_and_long_files_are_cut`, `test_call_sounds_never_break_a_call` (voice-worker), `test_voice_worker_fetches_the_agents_sounds_for_a_call` (api). Hearing it on the real modem = 3.12 |
 | 1.10 | Hear and compare voices before choosing (voice preview) | ✅ | `test_preview_uses_provider_keys_with_rotation`, Voice Studio page `apps/web/src/app/[locale]/(app)/voice-studio/page.tsx` |
 | 1.11 | Clone a voice (with consent) | ✅ | `test_clone_requires_consent_and_supported_provider` (ElevenLabs, Cartesia, Fish Audio) |
 | 1.12 | A tab to train the prompt / instructions | ✅ | Agent Studio (Persona, Script, Behaviour, Voice, Knowledge, History): `test_prompt_versioning_history_and_restore`, `test_compiled_prompt_uses_workspace_and_behaviour` |
@@ -57,12 +57,12 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 3.6 | Transfer to a human when needed | 🟡 | API picks the team member: `test_transfer_to_team_and_self_hangup_reporting`. Missing: the voice worker never bridges the call to that person; needs a 2nd modem (see `docs/DECISIONS.md`) |
 | 3.7 | Warm handoff (AI whispers a 10-second brief to your human first) | ❌ | Not built |
 | 3.8 | Daily call cap per SIM, rest between calls | ✅ | `test_daily_cap_per_sim_and_rest_between_calls`, Phones screen |
-| 3.9 | SIM reputation: watch answer rate and rest a SIM before it gets flagged | ❌ | Answer rate is shown; nothing rests a SIM automatically |
-| 3.10 | Missed inbound call → AI calls back within 60 seconds | ❌ | Not built |
+| 3.9 | SIM reputation: watch answer rate and rest a SIM before it gets flagged | ✅ | `services/api/app/calls/reputation.py` (every dialer tick: answer rate over the line's recent calls, minimum sample, rest for N hours, dialer skips it, owner alerted once); settings + "Wake now" on the Phones screen (`apps/web/src/components/phones/protection.tsx`). Tests: `test_low_answer_rate_rests_the_sim_and_tells_the_owner`, `test_reputation_needs_a_minimum_sample_and_can_be_switched_off`, `test_admin_can_wake_a_resting_sim`, `test_protection_settings_api` |
+| 3.10 | Missed inbound call → AI calls back within 60 seconds | ✅ | `services/api/app/calls/missed.py` queues a call-back (due now) when an inbound call ends unanswered; the dialer places it on its next 10-second tick with every rule (hours, prayer, Stop All, DNC, revoked consent, SIM caps, one per number per window, switch on Phones, default on). The dialplan also reports a missed call straight to the API when the voice-worker is down. Tests: `test_missed_inbound_call_is_called_back_on_the_next_dialer_tick`, `test_one_missed_callback_per_number_per_window`, `test_missed_callback_respects_dnc_revoked_consent_and_the_switch`, `test_missed_callback_waits_for_prayer_and_allowed_hours`, `test_missed_callback_respects_daily_sim_cap_and_needs_an_outbound_line`, `test_outbound_only_line_and_dialplan_fallback_record_missed_calls`, `test_unreachable_voice_worker_reports_a_missed_call_to_the_api` (simbox). Not seen: a caller who gets "busy" from the network while the modem is in another call never reaches Asterisk, so it can't be called back |
 | 3.11 | Busy vs no-answer told apart | ✅ | Asterisk hangup handler `[nida-hangup]` reports the cause: `test_no_answer_and_line_error_and_ring_timeout` (busy, late cause, wrong number). Not yet seen on the real modem (3.12) |
 | 3.12 | First real call on the modem (buy EC25-EUX + STC SIM, follow `docs/SIMBOX_SETUP.md`) | ⛔ | Owner said: keep for later |
 | 3.13 | SIM Box at the office, app in the cloud (over Tailscale) | 🟡 | Steps in `docs/SIMBOX_SETUP.md` (section "Tailscale"). Missing: a ready-made split setup file |
-| 3.14 | Self-healing watchdog (restart a stuck modem/service + WhatsApp alert) | ❌ | Not built |
+| 3.14 | Self-healing watchdog (restart a stuck modem/service + WhatsApp alert) | 🟡 | Jobs cron `watchdog_tick` (every minute) probes the voice-worker and runs `services/api/app/calls/watchdog.py`: voice-worker down, SIM Box unreachable/silent, modem offline/not registered/VoLTE off (asks the SIM Box to restart, then reboot, the modem: `POST /modem/restart` in `services/simbox/sms_gateway.py`), stuck calls finished + their channel hung up through ARI; one alert per incident (bell + WhatsApp/email), "back to normal" when it clears; open incidents on the Phones screen. Tests: `test_watchdog_voice_worker_down_alerts_once_then_resolves`, `test_watchdog_finishes_stuck_calls_and_frees_the_channel`, `test_watchdog_restarts_an_unregistered_modem_with_backoff`, `test_watchdog_sees_a_silent_simbox_and_unreachable_ari` (api), `test_watchdog_probes_the_voice_worker_and_posts_to_the_api` (jobs), `test_modem_restart_commands_and_validation` (simbox). Missing: `quectel restart now` / `quectel reset` never run on a real EC25 (3.12); restarting a crashed container is left to Docker (`restart: unless-stopped`) |
 
 ## 4. Calling on autopilot (campaigns, schedules, memory)
 | # | What was asked | Status | Proof / what is missing |
@@ -124,7 +124,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 8.1 | Google Calendar (AI books meetings) | ✅ | Google is a provider of the one built-in calendar (`services/api/app/google/calendar.py`): `test_internal_tick_and_ai_booking_through_google`, `test_book_through_google_with_meet_link_then_move_and_cancel`, `test_two_way_sync_moves_cancels_and_mirrors` (`services/api/tests/test_google.py`). Real Google test = ⛔ 8.6 |
 | 8.2 | Gmail (send + track follow-ups) | ✅ | `test_gmail_send_and_replies_into_timeline` (`services/api/tests/test_google.py`); replies polled every 5 min |
 | 8.3 | Google Contacts | ✅ | `test_google_contacts_import_merges` (`services/api/tests/test_google.py`) |
-| 8.4 | Google Sheets (import leads, export reports, live price sync) | 🟡 | Leads import + live prices: `test_leads_sheet_preview_link_and_auto_sync`, `test_products_sheet_live_price_sync` (`services/api/tests/test_google.py`). Missing: export reports to a sheet (Excel export exists) |
+| 8.4 | Google Sheets (import leads, export reports, live price sync) | ✅ | Leads import + live prices: `test_leads_sheet_preview_link_and_auto_sync`, `test_products_sheet_live_price_sync` (`services/api/tests/test_google.py`). Reports export (2026-12-18): "Google Sheets" button on the Reports screen (`apps/web/src/components/google/report-sheet-export.tsx`, ar/en) → `POST /google/reports/export` writes Overview / Campaigns / Days tabs with the screen's filters to the company's report sheet (new the first time, then updated; or a new / chosen Nida-made sheet), `drive.file` scope only: `services/api/tests/test_google_report_export.py` (5 tests: create then update, deleted sheet re-created, not-writable sheet, scope/feature/connection codes, roles + company isolation) and `test_create_spreadsheet_and_write_tab_request_shapes` (`test_google_http.py`, RAW values, no formulas). Real Google account not tried yet (needs 8.6) |
 | 8.5 | Google Drive nightly backup of database + recordings | ✅ | Per company, no secrets: `test_drive_backup_only_this_company_no_secrets_and_retention`, `test_nightly_backup_runs_once_per_night` (`services/api/tests/test_google.py`) |
 | 8.6 | Google sign-in keys (OAuth client) for the product | ⛔ | Owner creates a Google Cloud project when 8.1–8.5 are built |
 
@@ -205,26 +205,25 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 
 ---
 
-## Counts (2026-12-11)
-- ✅ Done: **60**
-- 🟡 Partly done: **22**
-- ❌ Missing: **30**
+## Counts (2026-12-18, counted from the tables above)
+- ✅ Done: **74**
+- 🟡 Partly done: **21**
+- ❌ Missing: **17**
 - ⛔ Needs the owner: **7**
 - Total: **119** items
 
 ## Next items to build, in order
 1. ~~Merge Phase 5~~ (done 2026-12-11). ~~AI agent on phone calls~~ (done 2026-12-11). ~~Busy vs no-answer~~ (done 2026-12-11).
-2. **Sounds mixed into phone calls** (1.9): hold / thinking / greeting sounds played on the 8 kHz line.
-3. **Voicemail detection** (1.8) and **missed-call callback in 60 s** (3.10).
+2. ~~Sounds mixed into phone calls (1.9)~~, ~~missed-call callback (3.10)~~ (done 2026-12-18). **Voicemail detection** (1.8): built; tune it on real STC voicemail greetings once the modem is in (3.12).
 4. **Prove it runs**: CI job that builds every Docker image and starts the stack (13.5).
 5. **Messages**: SMS via EC25, email with unsubscribe, WhatsApp Cloud API, unified Inbox, opt-out on every channel (7.1–7.4, 5.3, 6.6).
-6. ~~**Google Workspace**~~ (merged 2026-12-18: Calendar as a provider of the one meetings table, Gmail, Contacts/Sheets import, Drive backup). Left: export reports to Google Sheets (8.4).
+6. ~~**Google Workspace**~~ (merged 2026-12-18: Calendar as a provider of the one meetings table, Gmail, Contacts/Sheets import, Drive backup; reports → Google Sheets export added 2026-12-18, 8.4).
 7. **Automations engine** "when → then" + daily WhatsApp/email report (7.7, 7.8).
 8. **Live listen / whisper / take over**, real call transfer + warm handoff (9.2, 3.6, 3.7).
 9. **Reports screen** + cost per call/meeting + latency meter (9.3, 9.5, 1.15, 9.4).
 10. **CRM screens**: kanban pipeline, deals, companies (6.1).
 11. **PDPL tools**: export/delete a person's data, sensitive-sector mode (5.11, 5.12).
-12. **Phase 4 smart upgrades, what is left**: SIM reputation and the self-healing watchdog (3.9, 3.14), plus a real latency test with real keys (1.15). Mid-call WhatsApp and voice notes (7.5, 7.6) came with Phase 3: see their lines. Built and merged 2026-12-18: pre-call research, sparring, self-coaching, A/B scripts, best time to call, reactivation, referral ask, voice per lead, dialect voice switch, shadow mode, Hijri on calls, cost + speed meters (6.5, 10.1–10.5, 4.6–4.8, 1.7, 6.7, 9.5).
+12. **Phase 4 smart upgrades, what is left**: ~~SIM reputation and the self-healing watchdog (3.9, 3.14)~~ (done 2026-12-18; modem restart to verify on hardware), plus a real latency test with real keys (1.15). Mid-call WhatsApp and voice notes (7.5, 7.6) came with Phase 3: see their lines. Built and merged 2026-12-18: pre-call research, sparring, self-coaching, A/B scripts, best time to call, reactivation, referral ask, voice per lead, dialect voice switch, shadow mode, Hijri on calls, cost + speed meters (6.5, 10.1–10.5, 4.6–4.8, 1.7, 6.7, 9.5).
 13. **Polish & ship**: PWA service worker, full UI click-through audit, Tailscale guide, split SIM Box setup, Redis for scale, branch cleanup, staging + security review, customer help docs (13.3, 13.4, 13.6, 3.13, 13.13, 13.12, 11.10, 11.11).
 14. **Phase 6**: social DMs (12.1).
 

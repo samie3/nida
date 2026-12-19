@@ -30,8 +30,19 @@ FEATURE_SCOPES: dict[str, tuple[str, ...]] = {
         "https://www.googleapis.com/auth/gmail.readonly",
     ),
     "contacts": ("https://www.googleapis.com/auth/contacts.readonly",),
-    "sheets": ("https://www.googleapis.com/auth/spreadsheets.readonly",),
+    # drive.file lets Nida create (and later update) ITS OWN report spreadsheets (8.4 export); it never
+    # sees the company's other files. Import needs only spreadsheets.readonly (see FEATURE_REQUIRED).
+    "sheets": (
+        "https://www.googleapis.com/auth/spreadsheets.readonly",
+        "https://www.googleapis.com/auth/drive.file",
+    ),
     "drive": ("https://www.googleapis.com/auth/drive.file",),
+}
+DRIVE_FILE = "https://www.googleapis.com/auth/drive.file"
+# Scopes a feature cannot work without (default: all of FEATURE_SCOPES). Sheets import stays on when the
+# owner unticks the "create files" box; only the report export then asks to reconnect.
+FEATURE_REQUIRED: dict[str, tuple[str, ...]] = {
+    "sheets": ("https://www.googleapis.com/auth/spreadsheets.readonly",),
 }
 STATE_PURPOSE = "google_oauth"
 STATE_MINUTES = 15
@@ -135,7 +146,9 @@ def finish_connect(db: Session, conn: GoogleConnection, code: str, features: lis
         conn.account_email = conn.account_email or ""
     conn.scopes = granted
     # A feature is only "on" if Google really granted all its scopes (the owner may untick boxes).
-    conn.features = [f for f in features if all(s in granted for s in FEATURE_SCOPES[f])]
+    conn.features = [
+        f for f in features if all(s in granted for s in FEATURE_REQUIRED.get(f, FEATURE_SCOPES[f]))
+    ]
     conn.status = "connected"
     conn.last_error = None
     conn.connected_at = clock.now()
@@ -187,6 +200,24 @@ def require(db: Session, feature: str) -> tuple[GoogleConnection, str]:
         raise GoogleUnavailable("google_reconnect_needed")
     if feature not in (conn.features or []):
         raise GoogleUnavailable("google_feature_off")
+    return conn, access_token(db, conn)
+
+
+def require_sheet_export(db: Session) -> tuple[GoogleConnection, str]:
+    """Connection + token for writing report spreadsheets: Sheets switched on and drive.file granted.
+
+    Connections made before the export existed have only spreadsheets.readonly: they keep importing,
+    and the export answers `google_reconnect_for_export` (press Connect again, Sheets ticked).
+    """
+    conn = get_connection(db)
+    if conn is None or conn.status == "not_connected":
+        raise GoogleUnavailable("google_not_connected")
+    if conn.status == "error":
+        raise GoogleUnavailable("google_reconnect_needed")
+    if "sheets" not in (conn.features or []):
+        raise GoogleUnavailable("google_feature_off")
+    if DRIVE_FILE not in (conn.scopes or []):
+        raise GoogleUnavailable("google_reconnect_for_export")
     return conn, access_token(db, conn)
 
 

@@ -15,6 +15,10 @@ Timed tasks:
                          local backup hour has come (once per night).
   * smart_tick / smart_daily  Phase 4 smart upgrades (A/B winners, research, reactivation, sparring,
                          weekly coaching); the API decides what is due.
+  * watchdog_tick        every WATCHDOG_SECONDS (default 60 s): probes the voice-worker
+                         (GET /telephony/status: up? SIM Box reachable over ARI? which calls are live?)
+                         and hands the result to the API's self-healing watchdog (3.14): stuck calls,
+                         silent SIM Box, unregistered modems (restart), one owner alert per incident.
 All call the API's /internal/* endpoints with the shared INTERNAL_API_TOKEN. All logic lives in the
 API (one place, one set of tests); the worker only keeps time. If the token is empty, phone calling
 is switched off and the timed tasks do nothing.
@@ -147,7 +151,56 @@ async def smart_daily(ctx: dict) -> dict:
     return await _call_api(ctx, "/internal/smart/daily")
 
 
+async def probe_voice_worker(transport: httpx.AsyncBaseTransport | None = None) -> dict:
+    """What the watchdog needs from the voice-worker. Never raises: a dead worker is a finding."""
+    base = os.environ.get("VOICE_WORKER_URL", "http://voice-worker:8100").rstrip("/")
+    headers = {"X-Internal-Token": os.environ.get("INTERNAL_API_TOKEN", "")}
+    timeout = float(os.environ.get("WATCHDOG_PROBE_TIMEOUT_SECONDS", "8"))
+    async with httpx.AsyncClient(base_url=base, headers=headers, timeout=timeout, transport=transport) as c:
+        try:
+            r = await c.get("/telephony/status")
+        except httpx.HTTPError as exc:
+            return {"ok": False, "error": f"unreachable: {type(exc).__name__}"}
+        if r.status_code == 503:  # up, but phone calls are switched off (no token): nothing to compare
+            return {"ok": True, "calls": None, "transport": None}
+        if r.status_code >= 400:
+            return {"ok": False, "error": f"http_{r.status_code}"}
+        try:
+            data = r.json()
+        except ValueError:
+            return {"ok": False, "error": "bad_json"}
+    health = data.get("health") or {}
+    return {
+        "ok": True,
+        "transport": health.get("transport") or data.get("transport"),
+        "transport_ok": health.get("ok"),
+        "transport_error": health.get("error"),
+        "calls": data.get("calls") if isinstance(data.get("calls"), list) else None,
+    }
+
+
+async def watchdog_tick(ctx: dict) -> dict:
+    """3.14: probe the voice-worker, then let the API check lines, SIM Boxes and stuck calls."""
+    if not os.environ.get("INTERNAL_API_TOKEN"):
+        return {"skipped": "internal_api_token_not_set"}
+    probe = await probe_voice_worker(ctx.get("voice_transport"))
+    client: httpx.AsyncClient = ctx.get("http") or api_client()
+    try:
+        r = await client.post("/internal/watchdog/run", json={"voice_worker": probe})
+    except httpx.HTTPError as exc:
+        log.warning("watchdog: api unreachable (%s)", type(exc).__name__)
+        return {"error": "api_unreachable", "voice_worker": probe}
+    finally:
+        if "http" not in ctx:
+            await client.aclose()
+    if r.status_code >= 400:
+        log.warning("watchdog: api said %s", r.status_code)
+        return {"error": f"http_{r.status_code}", "voice_worker": probe}
+    return r.json()
+
+
 DIALER_TICK_SECONDS = int(os.environ.get("DIALER_TICK_SECONDS", "10"))
+WATCHDOG_SECONDS = int(os.environ.get("WATCHDOG_SECONDS", "60"))
 AFTER_CALL_SECONDS = int(os.environ.get("AFTER_CALL_SECONDS", "30"))
 MESSAGING_SECONDS = int(os.environ.get("MESSAGING_SECONDS", "30"))
 AUTOMATIONS_SECONDS = int(os.environ.get("AUTOMATIONS_SECONDS", "30"))
@@ -166,6 +219,7 @@ class WorkerSettings:
         google_backup,
         smart_tick,
         smart_daily,
+        watchdog_tick,
     ]
     on_startup = startup
     on_shutdown = shutdown
@@ -201,6 +255,8 @@ class WorkerSettings:
         # Phase 4: smart upgrades (the API decides what is due).
         cron(smart_tick, minute=set(range(2, 60, 5)), second={20}, timeout=280, max_tries=1),
         cron(smart_daily, minute={7}, second={40}, timeout=900, max_tries=1),
+        # 3.14 self-healing watchdog (offset so it never starts with the dialer tick).
+        cron(watchdog_tick, minute=_minutes(WATCHDOG_SECONDS), second={25}, timeout=50, max_tries=1),
     ]
     redis_settings = RedisSettings.from_dsn(os.environ.get("REDIS_URL", "redis://localhost:6379/0"))
     max_jobs = 10

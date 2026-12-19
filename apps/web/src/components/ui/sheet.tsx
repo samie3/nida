@@ -1,7 +1,12 @@
 "use client";
 import { X } from "lucide-react";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
+
+const noop = () => () => {};
+const isClient = () => true;
+const isServer = () => false;
 
 /** Side panel (end edge on desktop, bottom sheet on phones). Closes on Esc or backdrop click. */
 export function Sheet({
@@ -32,8 +37,10 @@ export function Sheet({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
-  return (
+  // Rendered into <body> so a transformed/animated ancestor (cards slide in) can't trap the fixed panel.
+  const mounted = React.useSyncExternalStore(noop, isClient, isServer);
+  if (!open || !mounted) return null;
+  return createPortal(
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
       <div
@@ -58,6 +65,7 @@ export function Sheet({
         <div className="flex-1 overflow-y-auto p-5">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-border p-4">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -44,6 +44,7 @@ class CampaignIn(Audience):
     retry_minutes: int = Field(default=120, ge=5, le=7 * 24 * 60)
     no_answer_action: Literal["retry", "skip"] = "retry"
     voicemail_action: Literal["retry", "hangup", "message"] = "retry"
+    voicemail_message: str = Field(default="", max_length=400)
 
     @field_validator("days")
     @classmethod
@@ -76,6 +77,7 @@ class CampaignPatch(BaseModel):
     retry_minutes: int | None = Field(default=None, ge=5, le=7 * 24 * 60)
     no_answer_action: Literal["retry", "skip"] | None = None
     voicemail_action: Literal["retry", "hangup", "message"] | None = None
+    voicemail_message: str | None = Field(default=None, max_length=400)
 
 
 class Stats(BaseModel):
@@ -112,6 +114,7 @@ class CampaignOut(ORM):
     retry_minutes: int
     no_answer_action: str
     voicemail_action: str
+    voicemail_message: str = ""
     paused_reason: str | None
     started_at: datetime | None
     created_at: datetime
@@ -270,6 +273,7 @@ def create_campaign(body: CampaignIn, ctx: TenantContext = CanEdit):
     data = body.model_dump(exclude={"contact_ids", "all_contacts"})
     data["name"] = clean(data["name"]) or "Campaign"
     data["reason"] = clean(data["reason"]) or ""
+    data["voicemail_message"] = clean(data.get("voicemail_message") or "") or ""
     data["tag_ids"] = [str(x) for x in body.tag_ids]
     data["line_ids"] = [str(x) for x in body.line_ids]
     camp = Campaign(**data)
@@ -299,8 +303,12 @@ def update_campaign(campaign_id: uuid.UUID, body: CampaignPatch, ctx: TenantCont
         if any(d not in range(7) for d in changes["days"] or []):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_days")
         changes["days"] = sorted(set(changes["days"] or []))
+    if "voicemail_message" in changes:
+        changes["voicemail_message"] = changes["voicemail_message"] or ""
     for k, v in changes.items():
-        setattr(camp, k, clean(v) if isinstance(v, str) and k in ("name", "reason") else v)
+        setattr(
+            camp, k, clean(v) if isinstance(v, str) and k in ("name", "reason", "voicemail_message") else v
+        )
     if parse_hhmm(camp.window_start) >= parse_hhmm(camp.window_end):
         ctx.db.rollback()
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "start_after_end")

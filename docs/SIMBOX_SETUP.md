@@ -108,6 +108,25 @@ docker compose exec simbox asterisk -rx "channel originate Quectel/quectel0/05XX
 - On the SIM Box: run only the simbox service with `NIDA_VOICE_HOST=<server Tailscale IP>:9092`, `NIDA_VOICE_HTTP=http://<server Tailscale IP>:8100` and `API_INTERNAL_URL=http://<server Tailscale IP>:8000`, and change the ARI port line in docker-compose to the SIM Box's Tailscale IP.
 - ⚠️ UNVERIFIED: this split setup needs ports 8000/8100 reachable on the Tailscale IP of the server (they are bound to 127.0.0.1 by default). The AI will add a ready-made `docker-compose.simbox.yml` for this when you get there.
 
+## Step 9 — Line protection (automatic; nothing to install)
+These run by themselves once the box reports in. You find them on the **Phones** screen.
+- **Missed calls:** if someone calls a SIM and nobody answers (the line is "calling only", the AI could not
+  pick up, or the caller hung up first), the AI calls them back within a minute, within your calling hours.
+  If the Nida server is down when they call, the SIM Box reports the missed call to the API by itself
+  (dialplan `[quectel-incoming]`, label `missed`). ⚠️ UNVERIFIED on the real modem: call the SIM while the
+  voice-worker is stopped (`docker compose stop voice-worker`) and check that the call shows under **Calls**
+  as missed; start it again and the AI rings you back.
+- **SIM rest:** a SIM whose recent calls are rarely answered rests (default: below 25 % over the last 30
+  calls, at least 15 calls, rest 12 hours). The card shows "Resting until …" and an admin can press **Wake now**.
+- **Watchdog:** every minute it checks the calling service, the SIM Box report and each modem. A modem that
+  is offline / not registered / without VoLTE gets restarted through the SIM Box gateway (the same small
+  server on port **8089** that sends SMS: `POST /modem/restart`, first `quectel restart now <device>`, then
+  `quectel reset <device>`, at most 3 times, 10 minutes apart). ⚠️ UNVERIFIED on a real EC25: after the
+  first real call works, unplug the antenna for 3 minutes, plug it back and send the AI the watchdog card text
+  and `docker compose logs simbox | grep modem`.
+- You get **one** alert per problem (in the bell, and by WhatsApp / email to the numbers you set under
+  **Line protection**), and a quiet "back to normal" note when it clears.
+
 ## Good to know
 - One modem = **one call at a time**. Warm transfer to a human needs a **second modem** (one line holds the customer, the other calls your team member).
 - Keep daily caps low at first (20–50 per SIM) and use rest periods: carriers may block SIMs that make many automated calls. Check the legal position of GSM gateways in Saudi Arabia (CST) before selling this.

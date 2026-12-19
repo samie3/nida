@@ -2,6 +2,7 @@
 import { BarChart3, CalendarCheck, Coins, Download, FileSpreadsheet, PhoneCall, PhoneIncoming, Timer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
+import { ReportSheetExport } from "@/components/google/report-sheet-export";
 import { ChannelIcon } from "@/components/phase3/shared";
 import { CHANNELS } from "@/components/phase3/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -192,6 +193,14 @@ export default function ReportsPage() {
             <a href={exportUrl("xlsx", "calls")} className={buttonVariants({ variant: "secondary" })} download>
               <FileSpreadsheet /> {t("exportExcel")}
             </a>
+            <ReportSheetExport
+              filters={{
+                ...range,
+                ...(campaign ? { campaign_id: campaign } : {}),
+                ...(agent ? { agent_id: agent } : {}),
+                ...(line ? { line_id: line } : {}),
+              }}
+            />
           </>
         }
       />

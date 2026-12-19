@@ -58,7 +58,7 @@
       "calendar": "See free times, book meetings with a Google Meet link, keep both calendars in sync.",
       "gmail": "Send emails from your address and show customer replies on their page.",
       "contacts": "Import your Google contacts as leads (read only).",
-      "sheets": "Import leads and keep product prices in sync from a sheet (read only).",
+      "sheets": "Import leads and keep product prices in sync from a sheet (your sheets are only read), and export reports to spreadsheets {brand} creates.",
       "drive": "Nightly backup of your data and recordings to a folder {brand} creates (it cannot see your other files)."
     },
     "account": {
@@ -242,7 +242,9 @@
     "name_column_required": "Match one column to Name.",
     "backup_running": "A backup is already running.",
     "slot_in_past": "That time has passed.",
-    "calendar_unavailable": "Google Calendar can't be reached right now, so nothing was booked. Try again in a moment."
+    "calendar_unavailable": "Google Calendar can't be reached right now, so nothing was booked. Try again in a moment.",
+    "google_reconnect_for_export": "Google needs one more permission to create spreadsheets. Open Integrations → Google and press Connect again with Sheets ticked.",
+    "google_sheet_not_writable": "{brand} can't write to that spreadsheet: Google only allows spreadsheets {brand} made itself. Choose \"A new sheet\" instead."
   },
   "home": {
     "meetingsToday": "{n} on the calendar today",
@@ -259,5 +261,39 @@
     "join": "Join meeting",
     "openInGoogle": "Open in Google Calendar",
     "googleOn": "Meetings are also put in your Google Calendar. Manage it in Integrations → Google."
+  },
+  "reports": {
+    "sheet": {
+      "button": "Google Sheets",
+      "title": "Export to Google Sheets",
+      "description": "Sends this report (summary, per campaign and per day) to a spreadsheet in your company's Google account.",
+      "period": "Period {start} → {end}, with the filters chosen on this screen.",
+      "where": "Where to write it",
+      "targets": {
+        "auto": "Our report sheet",
+        "new": "A new sheet",
+        "sheet": "A sheet I choose"
+      },
+      "targetHints": {
+        "auto": "Updates the same spreadsheet every time (made the first time). Easy to share with your team.",
+        "new": "Makes a new spreadsheet, e.g. to keep this month separate.",
+        "sheet": "Paste the link of a spreadsheet that {brand} made before. Google lets {brand} write only to its own spreadsheets."
+      },
+      "url": "Spreadsheet link",
+      "urlHint": "The address from your browser when the sheet is open.",
+      "language": "Column titles in",
+      "export": "Export",
+      "open": "Open the sheet",
+      "last": "Last export: {when}",
+      "doneNew": "Exported to a new Google Sheet",
+      "doneUpdated": "Google Sheet updated",
+      "errors": {
+        "google_sheet_not_writable": "{brand} can't write to that spreadsheet: Google only allows spreadsheets {brand} made itself. Choose \"A new sheet\" instead.",
+        "google_reconnect_for_export": "Google needs one more permission to create spreadsheets. Open Integrations → Google and press Connect again with Sheets ticked.",
+        "google_feature_off": "Switch on Google Sheets first: Integrations → Google.",
+        "google_not_connected": "Connect your Google account first: Integrations → Google.",
+        "google_no_access": "Google refused access to that spreadsheet."
+      }
+    }
   }
 }

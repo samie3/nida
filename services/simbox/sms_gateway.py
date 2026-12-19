@@ -1,7 +1,12 @@
-"""SIM Box SMS gateway: a tiny HTTP server the Nida API calls to send an SMS from a modem.
+"""SIM Box gateway: a tiny HTTP server the Nida API calls to send an SMS from a modem, and (3.14) the
+watchdog calls to restart a stuck modem.
 
     POST /sms/send   {"device": "quectel0", "to": "+9665...", "text": "..."}   X-Internal-Token: <token>
          -> {"ok": true, "id": "<chan_quectel id>", "parts": 2}
+    POST /modem/restart  {"device": "quectel0", "mode": "restart" | "reset"}  X-Internal-Token: <token>
+         restart = `quectel restart now <dev>` (chan_quectel re-opens the device, drops a stuck channel)
+         reset   = `quectel reset <dev>` (the modem reboots: AT+CFUN=1,1; back in ~30 s)
+         -> {"ok": true, "detail": "..."}
     GET  /health     -> {"ok": true}
 
 It runs chan_quectel's CLI command `quectel sms <device> <number> "<text>"` (no shell; the text is
@@ -83,6 +88,29 @@ def handle_send(body: dict, cli=run_cli) -> tuple[int, dict]:
     return 200, {"ok": True, "id": sms_id, "parts": sms_parts(text)}
 
 
+MODEM_COMMANDS = {"restart": "quectel restart now {device}", "reset": "quectel reset {device}"}
+
+
+def handle_restart(body: dict, cli=run_cli) -> tuple[int, dict]:
+    """3.14 self-healing: the Nida watchdog asks for a modem restart (UNVERIFIED on a real EC25)."""
+    device = str(body.get("device") or "")
+    mode = str(body.get("mode") or "restart")
+    if not DEVICE_RE.match(device):
+        return 400, {"ok": False, "error": "bad_device"}
+    if mode not in MODEM_COMMANDS:
+        return 400, {"ok": False, "error": "bad_mode"}
+    ok, out = cli(MODEM_COMMANDS[mode].format(device=device))
+    low = out.lower()
+    if not ok or "not found" in low or "no such" in low or "error" in low or "unknown" in low:
+        log.warning("modem %s on %s failed: %s", mode, device, out[:200])
+        return 502, {"ok": False, "error": "modem_refused", "detail": out[:300]}
+    log.info("modem %s requested on %s", mode, device)
+    return 200, {"ok": True, "detail": out[:300] or "ok"}
+
+
+ROUTES = {"/sms/send": handle_send, "/modem/restart": handle_restart}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "nida-sms/1"
     token = ""
@@ -105,7 +133,8 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(404, {"ok": False})
 
     def do_POST(self):  # noqa: N802
-        if self.path != "/sms/send":
+        route = ROUTES.get(self.path)
+        if route is None:
             return self._reply(404, {"ok": False})
         got = self.headers.get("X-Internal-Token", "")
         if not self.token or not hmac.compare_digest(got.encode(), self.token.encode()):
@@ -117,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
         except ValueError:
             return self._reply(400, {"ok": False, "error": "bad_json"})
-        code, data = handle_send(body if isinstance(body, dict) else {}, run_cli)
+        code, data = route(body if isinstance(body, dict) else {}, run_cli)
         return self._reply(code, data)
 
 

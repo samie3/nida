@@ -149,3 +149,72 @@ def test_smart_jobs_post_to_their_endpoints_and_are_scheduled(token):
     assert [r.url.path for r in seen] == ["/internal/smart/tick", "/internal/smart/daily"]
     scheduled = {c.coroutine.__name__ for c in WorkerSettings.cron_jobs}
     assert {"smart_tick", "smart_daily"} <= scheduled
+
+
+# ---------------- 3.14: self-healing watchdog ----------------
+def voice_worker(status: int = 200, body: dict | None = None, fail: bool = False):
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/telephony/status"
+        assert request.headers["X-Internal-Token"] == "tok"
+        if fail:
+            raise httpx.ConnectError("refused")
+        return httpx.Response(status, json=body or {})
+
+    return httpx.MockTransport(handler)
+
+
+def test_watchdog_probes_the_voice_worker_and_posts_to_the_api(token):
+    seen = []
+    status = {
+        "transport": "asterisk",
+        "calls": ["c1", "c2"],
+        "health": {"transport": "asterisk", "ok": False, "error": "SIM Box unreachable: ConnectError"},
+    }
+    ctx = {
+        "http": worker.api_client(mock_api(seen, body={"orgs": 1, "opened": 1})),
+        "voice_transport": voice_worker(body=status),
+    }
+    assert asyncio.run(worker.watchdog_tick(ctx)) == {"orgs": 1, "opened": 1}
+    req = seen[0]
+    assert req.url.path == "/internal/watchdog/run" and req.headers["X-Internal-Token"] == "tok"
+    import json
+
+    probe = json.loads(req.content)["voice_worker"]
+    assert probe == {
+        "ok": True,
+        "transport": "asterisk",
+        "transport_ok": False,
+        "transport_error": "SIM Box unreachable: ConnectError",
+        "calls": ["c1", "c2"],
+    }
+
+
+def test_watchdog_reports_a_dead_voice_worker_and_survives_a_dead_api(token):
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen)), "voice_transport": voice_worker(fail=True)}
+    asyncio.run(worker.watchdog_tick(ctx))
+    import json
+
+    assert json.loads(seen[0].content)["voice_worker"] == {"ok": False, "error": "unreachable: ConnectError"}
+    assert asyncio.run(worker.probe_voice_worker(voice_worker(status=500))) == {
+        "ok": False,
+        "error": "http_500",
+    }
+    off = asyncio.run(worker.probe_voice_worker(voice_worker(status=503)))
+    assert off == {"ok": True, "calls": None, "transport": None}
+
+    def boom(request):
+        raise httpx.ConnectError("api down")
+
+    ctx = {"http": worker.api_client(httpx.MockTransport(boom)), "voice_transport": voice_worker(body={})}
+    res = asyncio.run(worker.watchdog_tick(ctx))
+    assert res["error"] == "api_unreachable" and res["voice_worker"]["ok"] is True
+
+
+def test_watchdog_is_scheduled_every_minute(monkeypatch):
+    names = {f.__name__ for f in WorkerSettings.functions}
+    assert "watchdog_tick" in names
+    [job] = [c for c in WorkerSettings.cron_jobs if c.name.endswith("watchdog_tick")]
+    assert job.minute == set(range(60)) and job.second == {25}
+    monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
+    assert asyncio.run(worker.watchdog_tick({})) == {"skipped": "internal_api_token_not_set"}

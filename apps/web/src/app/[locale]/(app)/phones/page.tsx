@@ -1,9 +1,10 @@
 "use client";
-import { BookOpen, Pencil, PhoneCall, Plus, Smartphone, Trash2 } from "lucide-react";
+import { BookOpen, Moon, Pencil, PhoneCall, Plus, Smartphone, Sun, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { SignalBars, usePoll } from "@/components/calls/shared";
-import type { Line } from "@/components/calls/types";
+import type { Incident, Line, Protection } from "@/components/calls/types";
+import { IncidentsCard, ProtectionCard } from "@/components/phones/protection";
 import { useCan } from "@/components/shell/me-context";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,8 +26,9 @@ import { useApi } from "@/lib/use-api";
 type Draft = Partial<Line> & { id?: string };
 const EMPTY: Draft = { name: "", box: "main", device: "quectel0", phone_number: "", operator: "STC", direction: "both", daily_cap: 20, rest_seconds: 90, enabled: true };
 
-function LineCard({ line, onEdit, onTest, canEdit }: { line: Line; onEdit: () => void; onTest: () => void; canEdit: boolean }) {
+function LineCard({ line, onEdit, onTest, onWake, canEdit }: { line: Line; onEdit: () => void; onTest: () => void; onWake: () => void; canEdit: boolean }) {
   const t = useTranslations("phones");
+  const tr = useTranslations("phones.reputation");
   const f = useFormat();
   const status = line.in_call ? "busy" : line.status;
   const rate = line.calls_today ? Math.round((line.answered_today / line.calls_today) * 100) : null;
@@ -58,7 +60,27 @@ function LineCard({ line, onEdit, onTest, canEdit }: { line: Line; onEdit: () =>
         </span>
         {line.volte !== null && <Badge tone={line.volte ? "success" : "warning"}>{line.volte ? t("volteOn") : t("volteOff")}</Badge>}
         {line.in_call && <Badge tone="accent">{t("inCall")}</Badge>}
+        {line.resting && (
+          <Badge tone="warning">
+            <Moon className="size-3" /> {t("resting")}
+          </Badge>
+        )}
       </div>
+
+      {line.resting && line.rested_until && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning">
+          <span>
+            {tr("restingUntil", { time: f.dateTime(line.rested_until) })}
+            {line.rest_reason === "low_answer_rate" && line.rest_answer_rate !== null && <> · {tr("lowRate", { rate: f.percent(line.rest_answer_rate / 100) })}</>}
+            {line.rest_reason === "manual" && <> · {tr("manualRest")}</>}
+          </span>
+          {canEdit && (
+            <Button variant="ghost" size="sm" onClick={onWake}>
+              <Sun /> {tr("wake")}
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col gap-1.5">
         <div className="flex justify-between text-xs text-muted">
@@ -74,6 +96,16 @@ function LineCard({ line, onEdit, onTest, canEdit }: { line: Line; onEdit: () =>
         <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted">
           <div className={`h-full rounded-full transition-all duration-700 ${usage >= 90 ? "bg-warning" : "bg-accent"}`} style={{ width: `${usage}%` }} />
         </div>
+        <p className="flex justify-between text-xs text-muted">
+          <span>{tr("recentRate")}</span>
+          {line.recent_answer_rate !== null ? (
+            <span>
+              <span className="tabular text-fg">{f.percent(line.recent_answer_rate / 100)}</span> · {tr("recentCalls", { count: line.recent_calls })}
+            </span>
+          ) : (
+            <span className="text-subtle">{tr("tooFew")}</span>
+          )}
+        </p>
       </div>
 
       <p className="text-xs text-subtle">
@@ -102,8 +134,13 @@ export default function PhonesPage() {
   const toast = useToast();
   const errorText = useErrorText();
   const router = useRouter();
+  const tr = useTranslations("phones.reputation");
   const { data, loading, reload } = useApi<Line[]>("/lines");
+  const incidents = useApi<Incident[]>("/lines/incidents");
+  const protection = useApi<Protection>("/lines/protection");
+  const reloadIncidents = incidents.reload;
   usePoll(reload, 15000);
+  usePoll(reloadIncidents, 30000);
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const [testLine, setTestLine] = React.useState<Line | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -132,6 +169,17 @@ export default function PhonesPage() {
       toast(errorText(err), "error");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function wake(line: Line) {
+    try {
+      await api(`/lines/${line.id}/wake`, { method: "POST" });
+      toast(tr("woken"));
+      reload();
+      reloadIncidents();
+    } catch (err) {
+      toast(errorText(err), "error");
     }
   }
 
@@ -166,6 +214,8 @@ export default function PhonesPage() {
         }
       />
 
+      {data && data.length > 0 && <IncidentsCard incidents={incidents.data} lineNames={Object.fromEntries(data.map((l) => [l.id, l.name]))} />}
+
       {loading && !data ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
@@ -190,10 +240,12 @@ export default function PhonesPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data.map((line) => (
-            <LineCard key={line.id} line={line} canEdit={canAdmin} onEdit={() => setDraft({ ...line })} onTest={() => setTestLine(line)} />
+            <LineCard key={line.id} line={line} canEdit={canAdmin} onEdit={() => setDraft({ ...line })} onTest={() => setTestLine(line)} onWake={() => wake(line)} />
           ))}
         </div>
       )}
+
+      {data && data.length > 0 && protection.data && <ProtectionCard value={protection.data} canEdit={canAdmin} onSaved={(p) => protection.setData(p)} />}
 
       <Card className="mt-5 flex items-start gap-3 p-5">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-surface-muted text-muted">
@@ -213,10 +265,10 @@ export default function PhonesPage() {
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("box")} htmlFor="ln-box" hint={t("boxHint")}>
-                <Input id="ln-box" dir="ltr" required disabled={Boolean(draft.id)} value={draft.box ?? ""} onChange={(e) => set("box", e.target.value)} pattern="[A-Za-z0-9_.-]{1,64}" />
+                <Input id="ln-box" dir="ltr" required disabled={Boolean(draft.id)} value={draft.box ?? ""} onChange={(e) => set("box", e.target.value)} pattern="[A-Za-z0-9_.\-]{1,64}" />
               </Field>
               <Field label={t("device")} htmlFor="ln-dev" hint={t("deviceHint")}>
-                <Input id="ln-dev" dir="ltr" required disabled={Boolean(draft.id)} value={draft.device ?? ""} onChange={(e) => set("device", e.target.value)} pattern="[A-Za-z0-9_.-]{1,64}" />
+                <Input id="ln-dev" dir="ltr" required disabled={Boolean(draft.id)} value={draft.device ?? ""} onChange={(e) => set("device", e.target.value)} pattern="[A-Za-z0-9_.\-]{1,64}" />
               </Field>
             </div>
             <div className="grid grid-cols-2 gap-3">

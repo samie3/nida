@@ -80,6 +80,8 @@ const EVENT_TONE: Record<string, string> = {
 export default function ContactPage() {
   const { id } = useParams<{ id: string }>();
   const t = useTranslations("contact");
+  /** Where a contact came from ("manual", "import:file", "inbound_call"…) in plain words; unknown labels (a file name) as is. */
+  const sourceLabel = (s: string) => (t.has(`sources.${s.replace(":", "_")}`) ? t(`sources.${s.replace(":", "_")}`) : s);
   const tc = useTranslations("common");
   const te = useTranslations("contactEvents");
   const tcs = useTranslations("calls");
@@ -240,7 +242,9 @@ export default function ContactPage() {
                     ? `${tcs.has(`direction.${dir}`) ? tcs(`direction.${dir}`) : dir} · ${tcs.has(`status.${st}`) ? tcs(`status.${st}`) : st}`
                     : ev.kind === "call_summary" && ev.title && tcs.has(`outcome.${ev.title}`)
                       ? tcs(`outcome.${ev.title}`)
-                      : ev.title;
+                      : ev.kind === "created" && ev.title
+                        ? sourceLabel(ev.title)
+                        : ev.title;
                 return (
                   <li key={ev.id} className="relative flex gap-3 animate-fade-in">
                     <div
@@ -388,7 +392,7 @@ export default function ContactPage() {
               <dl className="flex flex-col gap-2 text-sm">
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">{t("source")}</dt>
-                  <dd className="truncate">{c.source}</dd>
+                  <dd className="truncate">{sourceLabel(c.source)}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">{t("created")}</dt>

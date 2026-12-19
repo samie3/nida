@@ -130,3 +130,32 @@ def test_gmail_send_is_base64url_and_sheet_range_quoted():
     assert g.sheet_values("tok", "sid", "Menu's") == [["a", "1"]]
     assert "Menu%27%27s" in seen["urls"][-1]
     assert TOKEN_URL.startswith("https://oauth2.googleapis.com")
+
+
+def test_create_spreadsheet_and_write_tab_request_shapes():
+    seen = []
+
+    def handler(req: httpx.Request):
+        body = json.loads(req.content) if req.content else None
+        seen.append((req.method, req.url.raw_path.decode(), dict(req.url.params), body))
+        if req.method == "POST" and req.url.path == "/v4/spreadsheets":
+            return httpx.Response(200, json={"spreadsheetId": "S1", "spreadsheetUrl": "https://x/S1"})
+        if req.method == "GET":
+            return httpx.Response(
+                200, json={"properties": {"title": "T"}, "sheets": [{"properties": {"title": "A"}}]}
+            )
+        return httpx.Response(200, json={})
+
+    g = client_with(handler)
+    made = g.create_spreadsheet("tok", "Report", ["A", "B"], rtl=True)
+    assert made == {"id": "S1", "url": "https://x/S1", "title": "Report"}
+    assert seen[0][3]["sheets"][1]["properties"] == {"title": "B", "rightToLeft": True}
+    seen.clear()
+    assert g.write_tab("tok", "S1", "B's tab", [["=1+1", 2]]) == 1
+    methods = [(m, p.split("/v4/spreadsheets/")[1].split("?")[0]) for m, p, _, _ in seen]
+    assert methods[0] == ("GET", "S1")
+    assert methods[1] == ("POST", "S1:batchUpdate")  # tab missing → added
+    assert seen[1][3]["requests"][0]["addSheet"]["properties"]["title"] == "B's tab"
+    assert methods[2] == ("POST", "S1/values/%27B%27%27s%20tab%27:clear")
+    assert methods[3][0] == "PUT" and seen[3][2] == {"valueInputOption": "RAW"}  # never formulas
+    assert seen[3][3]["values"] == [["=1+1", 2]]

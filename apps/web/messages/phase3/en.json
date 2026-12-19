@@ -136,7 +136,7 @@
     "prevWeek": "Previous week",
     "nextWeek": "Next week",
     "thisWeek": "This week",
-    "weekCount": "{n} meetings",
+    "weekCount": "{count, plural, one {{n} meeting} other {{n} meetings}}",
     "loadError": "Couldn't load the calendar. Try again in a moment.",
     "free": "Free",
     "emptyTitle": "No meetings this week",
@@ -157,6 +157,9 @@
     "markDone": "Mark done",
     "markNoShow": "No-show",
     "cancelMeeting": "Cancel meeting",
+    "move": "Move",
+    "moveTo": "Move to {time}",
+    "moved": "Meeting moved",
     "change": "Change",
     "contact": "Customer",
     "searchContact": "Search a customer by name or number",
@@ -199,7 +202,7 @@
       "whatsapp": "WhatsApp",
       "email": "Email"
     },
-    "googleSoon": "Meetings are kept in your built-in calendar. Connect Google Calendar in Integrations → Google to put them in Google too."
+    "googleOff": "Meetings are kept in your built-in calendar. Connect Google Calendar in Integrations → Google to put them in Google too."
   },
   "reports": {
     "title": "Reports",

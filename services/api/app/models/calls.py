@@ -75,6 +75,12 @@ class SimLine(IdMixin, TimestampMixin, OrgScoped, Base):
     inbound_agent_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 3.9 SIM reputation: while `rested_until` is in the future the dialer skips this line.
+    rested_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rest_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)  # low_answer_rate | manual
+    # Answer rate (%) that triggered the last rest; calls ended before `reputation_since` no longer count.
+    rest_answer_rate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reputation_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Campaign(IdMixin, TimestampMixin, OrgScoped, Base):
@@ -102,6 +108,9 @@ class Campaign(IdMixin, TimestampMixin, OrgScoped, Base):
     retry_minutes: Mapped[int] = mapped_column(Integer, default=120)
     no_answer_action: Mapped[str] = mapped_column(String(16), default="retry")  # retry | skip
     voicemail_action: Mapped[str] = mapped_column(String(16), default="retry")  # retry | hangup | message
+    # 1.8 the short message left on voicemail (voicemail_action = message). Empty = a default line
+    # built from the company name and the call reason (compliance: who is calling and why).
+    voicemail_message: Mapped[str] = mapped_column(Text, default="", server_default="")
     paused_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -181,5 +190,5 @@ class Callback(IdMixin, TimestampMixin, OrgScoped, Base):
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     requested_text: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | calling | done | canceled
-    source: Mapped[str] = mapped_column(String(16), default="ai")  # ai | manual
+    source: Mapped[str] = mapped_column(String(16), default="ai")  # ai | manual | missed_call
     note: Mapped[str] = mapped_column(Text, default="")

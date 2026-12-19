@@ -6,8 +6,9 @@ import re
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
@@ -498,7 +499,16 @@ def run_sheet_sync(ctx: TenantContext, link: GoogleSheetSync) -> dict:
 
 @router.get("/sheets", response_model=list[SheetOut])
 def list_sheets(ctx: TenantContext = CanView):
-    return ctx.db.execute(select(GoogleSheetSync).order_by(GoogleSheetSync.created_at)).scalars().all()
+    # Import links only; the report export spreadsheet has its own place on the Reports screen.
+    return (
+        ctx.db.execute(
+            select(GoogleSheetSync)
+            .where(GoogleSheetSync.kind != gsheets.REPORT_KIND)
+            .order_by(GoogleSheetSync.created_at)
+        )
+        .scalars()
+        .all()
+    )
 
 
 @router.post("/sheets", response_model=SheetOut, status_code=201)
@@ -533,7 +543,7 @@ def add_sheet(body: SheetIn, ctx: TenantContext = CanAdmin):
 @router.patch("/sheets/{link_id}", response_model=SheetOut)
 def update_sheet(link_id: uuid.UUID, body: SheetPatch, ctx: TenantContext = CanAdmin):
     link = ctx.db.get(GoogleSheetSync, link_id)
-    if link is None:
+    if link is None or link.kind == gsheets.REPORT_KIND:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
     if body.mapping is not None:
         link.mapping = _check_mapping(link.kind, body.mapping)
@@ -548,7 +558,7 @@ def update_sheet(link_id: uuid.UUID, body: SheetPatch, ctx: TenantContext = CanA
 @router.post("/sheets/{link_id}/sync", response_model=SheetOut)
 def sync_sheet(link_id: uuid.UUID, ctx: TenantContext = CanEdit):
     link = ctx.db.get(GoogleSheetSync, link_id)
-    if link is None:
+    if link is None or link.kind == gsheets.REPORT_KIND:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
     with google_errors("sheet"):
         try:
@@ -572,6 +582,60 @@ def delete_sheet(link_id: uuid.UUID, ctx: TenantContext = CanAdmin) -> None:
     ctx.db.delete(link)
     audit(ctx.db, ctx, "google.sheet_unlinked", "google_sheet", link_id)
     ctx.db.commit()
+
+
+# -------------------------------------------------------------------------- reports → Google Sheet (8.4)
+class ReportExportIn(BaseModel):
+    start: date | None = None
+    end: date | None = None
+    campaign_id: uuid.UUID | None = None
+    agent_id: uuid.UUID | None = None
+    line_id: uuid.UUID | None = None
+    locale: Literal["ar", "en"] = "ar"
+    # auto = the company's report spreadsheet from last time (new the first time) · new · sheet (url below)
+    target: Literal["auto", "new", "sheet"] = "auto"
+    url: str = Field(default="", max_length=500)
+
+
+@router.get("/reports/export")
+def report_export_status(ctx: TenantContext = CanView) -> dict:
+    """Where the last export went (for the Reports screen's "Open sheet" link)."""
+    link = gsheets.report_link(ctx.db)
+    if link is None:
+        return {"spreadsheet_id": None, "url": None, "last_exported_at": None}
+    return {
+        "spreadsheet_id": link.spreadsheet_id,
+        "url": f"https://docs.google.com/spreadsheets/d/{link.spreadsheet_id}/edit",
+        "title": link.title,
+        "last_exported_at": link.last_synced_at,
+        "last_status": link.last_status,
+        "last_error": link.last_error,
+    }
+
+
+@router.post("/reports/export")
+def report_export(body: ReportExportIn, ctx: TenantContext = CanEdit) -> dict:
+    """Write the Reports overview + per-campaign + per-day tables to a Google Sheet (same filters)."""
+    from app.routers.reports import overview_data
+
+    sid = _sheet_id(body.url) if body.target == "sheet" else None
+    data = overview_data(ctx.db, ctx.org, body.start, body.end, body.campaign_id, body.agent_id, body.line_id)
+    tz = ZoneInfo(ctx.org.timezone or "Asia/Riyadh")
+    stamp = f"{clock.now().astimezone(tz):%Y-%m-%d %H:%M}"
+    tabs = gsheets.report_tabs(data, body.locale, stamp)
+    lab = gsheets.REPORT_LABELS[body.locale]
+    title = f"{lab['title']} – {ctx.org.name}"[:200]
+    try:
+        with google_errors("sheet"):
+            res = gsheets.export_report(ctx.db, tabs, title, body.target, sid, rtl=body.locale == "ar")
+    except HTTPException as exc:
+        if body.target == "sheet" and exc.detail in ("google_no_access", "google_sheet_not_found"):
+            # drive.file: Nida can only write to spreadsheets it created itself.
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "google_sheet_not_writable") from exc
+        raise
+    audit(ctx.db, ctx, "google.report_exported", "google_sheet", None, spreadsheet_id=res["spreadsheet_id"])
+    ctx.db.commit()
+    return res
 
 
 # ------------------------------------------------------------------------------------------ backup

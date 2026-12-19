@@ -240,3 +240,176 @@ def mark_synced(link: GoogleSheetSync, stats: dict | None = None, error: str | N
     link.last_error = error
     if stats is not None:
         link.last_stats = stats
+
+
+# ------------------------------------------------------------------------------ reports → Google Sheet
+# Checklist 8.4: the Reports screen's overview, per-campaign table and per-day table, written to a
+# spreadsheet in the company's Google account. Headers follow the chosen language (ar / en).
+REPORT_LABELS = {
+    "en": {
+        "tabs": ("Overview", "Campaigns", "Days"),
+        "title": "Nida report",
+        "overview": ("Item", "Value"),
+        "items": {
+            "range": "Period",
+            "calls": "Calls",
+            "answered": "Answered",
+            "connect_rate": "Connect rate %",
+            "outbound": "Outbound",
+            "inbound": "Inbound",
+            "talk_minutes": "Talk time (minutes)",
+            "avg_talk_seconds": "Average call (seconds)",
+            "meetings": "Meetings booked",
+            "meetings_by_ai": "Meetings booked by the AI",
+            "meeting_rate": "Meeting rate %",
+            "new_contacts": "New leads",
+            "cost_sar": "Cost (SAR)",
+            "cost_per_meeting_sar": "Cost per meeting (SAR)",
+            "exported_at": "Exported at",
+        },
+        "campaigns": ("Campaign", "Calls", "Answered", "Connect rate %", "Meetings", "Talk time (minutes)"),
+        "days": ("Date", "Calls", "Answered", "Connect rate %", "Meetings"),
+    },
+    "ar": {
+        "tabs": ("نظرة عامة", "الحملات", "الأيام"),
+        "title": "تقرير ندى",
+        "overview": ("البند", "القيمة"),
+        "items": {
+            "range": "الفترة",
+            "calls": "المكالمات",
+            "answered": "تم الرد",
+            "connect_rate": "نسبة الرد ٪",
+            "outbound": "صادرة",
+            "inbound": "واردة",
+            "talk_minutes": "مدة الحديث (دقائق)",
+            "avg_talk_seconds": "متوسط المكالمة (ثوانٍ)",
+            "meetings": "مواعيد محجوزة",
+            "meetings_by_ai": "مواعيد حجزها الذكاء الاصطناعي",
+            "meeting_rate": "نسبة المواعيد ٪",
+            "new_contacts": "عملاء جدد",
+            "cost_sar": "التكلفة (ر.س)",
+            "cost_per_meeting_sar": "تكلفة الموعد (ر.س)",
+            "exported_at": "وقت التصدير",
+        },
+        "campaigns": ("الحملة", "المكالمات", "تم الرد", "نسبة الرد ٪", "المواعيد", "مدة الحديث (دقائق)"),
+        "days": ("التاريخ", "المكالمات", "تم الرد", "نسبة الرد ٪", "المواعيد"),
+    },
+}
+REPORT_KIND = "report"  # GoogleSheetSync.kind of the remembered export spreadsheet (one per company)
+
+
+def _pct(rate: float) -> float:
+    return round(rate * 100, 1)
+
+
+def report_tabs(data: dict, locale: str, exported_at: str) -> dict[str, list[list]]:
+    """The overview data (`app/routers/reports.overview_data`) as three sheet tabs of plain values."""
+    lab = REPORT_LABELS.get(locale, REPORT_LABELS["ar"])
+    t, items = data["totals"], lab["items"]
+    r = data["range"]
+    overview = [
+        list(lab["overview"]),
+        [items["range"], f"{r['start']} → {r['end']}"],
+        [items["calls"], t["calls"]],
+        [items["answered"], t["answered"]],
+        [items["connect_rate"], _pct(t["connect_rate"])],
+        [items["outbound"], t["outbound"]],
+        [items["inbound"], t["inbound"]],
+        [items["talk_minutes"], round(t["talk_seconds"] / 60, 1)],
+        [items["avg_talk_seconds"], t["avg_talk_seconds"]],
+        [items["meetings"], t["meetings"]],
+        [items["meetings_by_ai"], t["meetings_by_ai"]],
+        [items["meeting_rate"], _pct(t["meeting_rate"])],
+        [items["new_contacts"], t["new_contacts"]],
+        [items["cost_sar"], t["cost_sar"]],
+        [
+            items["cost_per_meeting_sar"],
+            "" if t["cost_per_meeting_sar"] is None else t["cost_per_meeting_sar"],
+        ],
+        [items["exported_at"], exported_at],
+    ]
+    campaigns = [list(lab["campaigns"])] + [
+        [
+            c["name"],
+            c["calls"],
+            c["answered"],
+            _pct(c["connect_rate"]),
+            c["meetings"],
+            round(c["talk_seconds"] / 60, 1),
+        ]
+        for c in data["by_campaign"]
+    ]
+    days = [list(lab["days"])] + [
+        [
+            d["date"],
+            d["calls"],
+            d["answered"],
+            _pct(d["answered"] / d["calls"]) if d["calls"] else 0.0,
+            d["meetings"],
+        ]
+        for d in data["days"]
+    ]
+    o, c, d = lab["tabs"]
+    return {o: overview, c: campaigns, d: days}
+
+
+def report_link(db: Session) -> GoogleSheetSync | None:
+    q = select(GoogleSheetSync).where(GoogleSheetSync.kind == REPORT_KIND)
+    return db.execute(q.order_by(GoogleSheetSync.created_at)).scalars().first()
+
+
+def export_report(
+    db: Session, tabs: dict[str, list[list]], title: str, target: str, spreadsheet_id: str | None, rtl: bool
+) -> dict:
+    """Write the report tabs to a spreadsheet.
+
+    target "auto" = the company's report spreadsheet from last time (a new one the first time, or when it
+    was deleted); "new" = always a new spreadsheet; "sheet" = the spreadsheet `spreadsheet_id` (must be one
+    Nida created: with the drive.file scope Google lets Nida write only to its own files).
+    Returns {spreadsheet_id, url, title, tabs, rows, created}. Raises GoogleUnavailable / GoogleError.
+    """
+    from app.google.client import GoogleError
+
+    _, access = oauth.require_sheet_export(db)
+    client = get_client()
+    link = report_link(db)
+    created = False
+    sid = spreadsheet_id if target == "sheet" else None
+    if target == "auto" and link is not None:
+        sid = link.spreadsheet_id
+
+    def write_all(to: str) -> int:
+        return sum(client.write_tab(access, to, name, rows, rtl) for name, rows in tabs.items())
+
+    url = ""
+    rows = 0
+    if sid:
+        try:
+            rows = write_all(sid)
+            url = f"https://docs.google.com/spreadsheets/d/{sid}/edit"
+        except GoogleError as exc:
+            # The remembered spreadsheet was deleted / is gone: make a fresh one instead of failing.
+            if target != "auto" or exc.status not in (403, 404):
+                raise
+            sid = None
+    if not sid:
+        made = client.create_spreadsheet(access, title, list(tabs), rtl)
+        sid, url, created = made["id"], made["url"], True
+        rows = write_all(sid)
+    if link is None:
+        link = GoogleSheetSync(kind=REPORT_KIND, spreadsheet_id=sid, auto_sync=False, mapping={})
+        db.add(link)
+    link.spreadsheet_id = sid
+    link.title = title[:300]
+    link.sheet_name = ""
+    link.auto_sync = False
+    mark_synced(link, {"rows": rows, "url": url})
+    db.flush()
+    return {
+        "spreadsheet_id": sid,
+        "url": url,
+        "title": title,
+        "tabs": list(tabs),
+        "rows": rows,
+        "created": created,
+    }

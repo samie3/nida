@@ -29,7 +29,6 @@
     "confirmDelete": "Delete this item? This can't be undone.",
     "deleted": "Deleted",
     "noPermission": "Your role can view this but not change it.",
-    "comingSoon": "Coming soon",
     "confirm": "Tap again to confirm"
   },
   "nav": {
@@ -184,14 +183,12 @@
     "afternoon": "Good afternoon",
     "evening": "Good evening",
     "stopAll": "Stop all",
-    "stopAllIdle": "Stops every AI call and message instantly. Nothing is running yet.",
     "leads": "Leads",
     "newThisWeek": "+{n} this week",
     "consented": "With consent",
     "dnc": "{n} on Do-Not-Call",
     "callsToday": "Calls today",
     "meetings": "Meetings booked",
-    "phase2": "Starts with phone calls (Phase 2)",
     "setupTitle": "Get your AI team ready",
     "setupBody": "Each step makes your AI sound more like your business.",
     "check": {
@@ -214,8 +211,7 @@
     "resumed": "Calling is allowed again. Start each campaign when you're ready.",
     "pausedBanner": "All calling is stopped (by {by}). Incoming calls are rejected.",
     "answeredToday": "{n} answered",
-    "callbacksDue": "{n} callbacks due",
-    "meetingsSoon": "Arrives with Calendar (Phase 3)"
+    "callbacksDue": "{n} callbacks due"
   },
   "workspace": {
     "title": "Business Workspace",
@@ -405,7 +401,6 @@
     "notePlaceholder": "Write a note for your team…",
     "addNote": "Add note",
     "noteAdded": "Note added",
-    "timelineSoon": "Calls, recordings, WhatsApp and email will appear here from Phase 2.",
     "events": {
       "created": "Created",
       "imported": "Imported",
@@ -446,7 +441,16 @@
     "details": "Details",
     "source": "Source",
     "created": "Added",
-    "delete": "Delete lead and all data"
+    "delete": "Delete lead and all data",
+    "sources": {
+      "manual": "Added by hand",
+      "import_file": "Imported from a file",
+      "import_paste": "Imported by pasting",
+      "inbound_call": "Called in",
+      "google_contacts": "Google Contacts",
+      "google_sheets": "Google Sheets",
+      "automation": "Automation"
+    }
   },
   "import": {
     "title": "Import leads",
@@ -466,8 +470,6 @@
     "pasteLabel": "Paste rows",
     "pasteHint": "Copy straight from Excel or Google Sheets. A header row is optional.",
     "continue": "Continue",
-    "googleSoon": "Import from Google Sheets and Google Contacts",
-    "soon": "Phase 3",
     "matchTitle": "Match your columns",
     "matchBody": "We found {rows} rows in {file} and matched the columns we recognised. Check them before importing.",
     "pasted": "pasted text",
@@ -512,6 +514,7 @@
       "notes": "Notes",
       "tags": "Tags",
       "consent": "Consent (opt-in)",
+      "consent_source": "Consent source",
       "source": "Source",
       "custom": "Keep as extra field",
       "ignore": "Don't import"
@@ -1219,6 +1222,7 @@
     "nextAttempt": "Next try",
     "lastOutcome": "Last result",
     "back": "All campaigns",
+    "edit": "Edit campaign",
     "deleteHint": "Pause the campaign before deleting it.",
     "allStatuses": "All",
     "schedule": "Schedule",

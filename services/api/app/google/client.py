@@ -81,6 +81,10 @@ class GoogleClient(Protocol):
     # Sheets
     def spreadsheet_meta(self, access: str, spreadsheet_id: str) -> dict: ...
     def sheet_values(self, access: str, spreadsheet_id: str, sheet_name: str) -> list[list[str]]: ...
+    def create_spreadsheet(self, access: str, title: str, tabs: list[str], rtl: bool = False) -> dict: ...
+    def write_tab(
+        self, access: str, spreadsheet_id: str, tab: str, rows: list[list], rtl: bool = False
+    ) -> int: ...
     # Drive
     def ensure_folder(self, access: str, name: str, parent_id: str | None, folder_id: str | None) -> str: ...
     def upload_file(self, access: str, name: str, parent_id: str, path: str, mime: str) -> dict: ...
@@ -277,6 +281,46 @@ class HttpGoogle:
         )
         return [[str(c) for c in row] for row in d.get("values", [])]
 
+    def create_spreadsheet(self, access, title, tabs, rtl=False) -> dict:
+        """A new spreadsheet (owned by the signed-in Google account; drive.file scope is enough)."""
+        d = self._json(
+            "POST",
+            SHEETS,
+            access,
+            json={
+                "properties": {"title": title[:200]},
+                "sheets": [{"properties": {"title": t, "rightToLeft": rtl}} for t in tabs],
+            },
+        )
+        sid = d.get("spreadsheetId", "")
+        return {
+            "id": sid,
+            "url": d.get("spreadsheetUrl") or f"https://docs.google.com/spreadsheets/d/{sid}/edit",
+            "title": (d.get("properties") or {}).get("title", title),
+        }
+
+    def write_tab(self, access, spreadsheet_id, tab, rows, rtl=False) -> int:
+        """Replace everything on one tab with `rows` (tab created when missing). RAW input: text that
+        starts with "=" stays text, never a formula. Returns the number of rows written."""
+        base = f"{SHEETS}/{quote(spreadsheet_id, safe='')}"
+        if tab not in self.spreadsheet_meta(access, spreadsheet_id)["sheets"]:
+            self._json(
+                "POST",
+                f"{base}:batchUpdate",
+                access,
+                json={"requests": [{"addSheet": {"properties": {"title": tab, "rightToLeft": rtl}}}]},
+            )
+        rng = quote(f"'{tab.replace(chr(39), chr(39) * 2)}'", safe="")
+        self._json("POST", f"{base}/values/{rng}:clear", access, json={})
+        self._json(
+            "PUT",
+            f"{base}/values/{rng}",
+            access,
+            params={"valueInputOption": "RAW"},
+            json={"majorDimension": "ROWS", "values": rows},
+        )
+        return len(rows)
+
     # --- Drive
     def ensure_folder(self, access, name, parent_id, folder_id) -> str:
         if folder_id:
@@ -371,6 +415,8 @@ class FakeGoogle:
     inbox: dict[str, dict] = field(default_factory=dict)
     people: list[dict] = field(default_factory=list)
     sheets: dict[str, dict] = field(default_factory=dict)  # id -> {"title", "tabs": {name: rows}}
+    # Sheets Nida may write to: with the drive.file scope only the ones Nida created itself.
+    writable: set[str] = field(default_factory=set)
     files: dict[str, dict] = field(default_factory=dict)
     revoked: list[str] = field(default_factory=list)
     refresh_fails: bool = False
@@ -545,6 +591,22 @@ class FakeGoogle:
         return [list(r) for r in tabs[name]]
 
     # Drive
+    def create_spreadsheet(self, access, title, tabs, rtl=False) -> dict:
+        self._check(access, "create_spreadsheet")
+        sid = f"fakeSheet{next(self._ids):04d}xxxxxxxxxxxxxxxx"
+        self.sheets[sid] = {"title": title, "tabs": {t: [] for t in tabs}, "rtl": rtl}
+        self.writable.add(sid)
+        return {"id": sid, "url": f"https://docs.google.com/spreadsheets/d/{sid}/edit", "title": title}
+
+    def write_tab(self, access, spreadsheet_id, tab, rows, rtl=False) -> int:
+        self._check(access, "write_tab")
+        if spreadsheet_id not in self.sheets:
+            raise GoogleError(404, "NOT_FOUND", "Requested entity was not found.")
+        if spreadsheet_id not in self.writable:
+            raise GoogleError(403, "PERMISSION_DENIED", "The caller does not have permission")
+        self.sheets[spreadsheet_id]["tabs"][tab] = [list(r) for r in rows]
+        return len(rows)
+
     def ensure_folder(self, access, name, parent_id, folder_id) -> str:
         self._check(access, "ensure_folder")
         if folder_id and folder_id in self.files and not self.files[folder_id].get("trashed"):

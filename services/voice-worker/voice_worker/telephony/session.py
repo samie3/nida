@@ -76,6 +76,13 @@ class CallSession:
         self.supervisor: str | None = None
         self.whispers: list[str] = []
         self._whisper_hooks: list = []
+        # 1.9 company sounds: an overlay (thinking / hold, cut as soon as the AI talks) and a looped
+        # background bed (ambience) mixed under everything sent to the customer.
+        self._overlay: deque[bytes] = deque()
+        self._bg: list[bytes] = []
+        self._bg_i = 0
+        # 1.8 how the call ended when it is not a plain "completed" (e.g. "voicemail").
+        self.final_status: str | None = None
 
     # ---------------------------------------------------------------- lifecycle
     def start(self) -> None:
@@ -91,6 +98,14 @@ class CallSession:
         try:
             while not self.ended.is_set():
                 frame = self._out.popleft() if self._out else None
+                if frame is not None:
+                    self._overlay.clear()  # the AI talks: thinking / hold sound stops at once
+                elif self._overlay:
+                    frame = self._overlay.popleft()
+                if self._bg:
+                    bg = self._bg[self._bg_i % len(self._bg)]
+                    self._bg_i += 1
+                    frame = mix(frame, bg) if frame is not None else bg
                 if frame is not None:
                     await self.link.send_audio(frame)
                     self.sent_frames += 1
@@ -164,9 +179,29 @@ class CallSession:
             await asyncio.sleep(self.frame_seconds)
 
     async def flush(self) -> None:
-        """Barge-in: drop everything not yet played."""
+        """Barge-in: drop everything not yet played (speech and any thinking / hold sound)."""
         self._out.clear()
         self._out_carry = b""
+        self._overlay.clear()
+
+    # ---------------------------------------------------------------- sounds (1.9)
+    def play_overlay(self, pcm: bytes) -> None:
+        """A sound played only while the AI is silent (thinking, hold); replaced by the next one."""
+        if self.ended.is_set() or not pcm or self.takeover:
+            return
+        self._overlay = deque(split_frames(pcm))
+
+    def stop_overlay(self) -> None:
+        self._overlay.clear()
+
+    @property
+    def overlay_playing(self) -> bool:
+        return bool(self._overlay)
+
+    def set_background(self, pcm: bytes | None) -> None:
+        """Loop this (already quiet) 8 kHz audio under the whole call; None/empty stops it."""
+        self._bg = split_frames(pcm) if pcm else []
+        self._bg_i = 0
 
     @property
     def playing(self) -> bool:

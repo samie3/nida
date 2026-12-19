@@ -4,8 +4,12 @@
 
 name: nida
 
+# Every service restarts by itself after a crash or a reboot, and keeps its logs small (3 x 10 MB).
 x-restart: &restart
   restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
 
 services:
   db:
@@ -65,6 +69,10 @@ services:
     env_file: .env
     environment:
       REDIS_URL: redis://redis:6379/0
+      # The watchdog (3.14) probes the voice-worker over the internal Docker network.
+      VOICE_WORKER_URL: http://voice-worker:8100
+      # .env says http://localhost:8000 (for running outside Docker); inside Docker the API is "api".
+      API_INTERNAL_URL: http://api:8000
     depends_on:
       redis: { condition: service_healthy }
       api: { condition: service_healthy }

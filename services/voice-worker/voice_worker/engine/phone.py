@@ -45,6 +45,8 @@ from voice_worker.engine.conversation import (
 from voice_worker.telephony import handlers
 from voice_worker.telephony.audio import FRAME_MS, PHONE_RATE, resample
 from voice_worker.telephony.session import CallSession
+from voice_worker.telephony.sounds import CallSounds, SoundCache, api_fetcher
+from voice_worker.telephony.voicemail import AmdConfig, VoicemailDetector
 
 log = logging.getLogger("nida.phone")
 
@@ -116,11 +118,13 @@ def default_vad():
 class PhoneIO:
     """`EngineIO` on top of a phone `CallSession`."""
 
-    def __init__(self, session: CallSession):
+    def __init__(self, session: CallSession, sounds: CallSounds | None = None):
         self.session = session
         self.events: list[dict] = []
         self.hung_up = False
         self.engine: ConversationEngine | None = None
+        self.sounds = sounds
+        self.voicemail: VoicemailGuard | None = None
 
     async def play(self, pcm: bytes) -> None:
         await self.session.play(resample(pcm, OUT_RATE, PHONE_RATE))
@@ -142,19 +146,36 @@ class PhoneIO:
 
     async def event(self, data: dict) -> None:
         self.events.append(data)
-        if data.get("type") == "transcript":
+        kind = data.get("type")
+        if kind == "transcript":
             self.session.add_transcript(
                 ROLES.get(data.get("role", ""), data.get("role", "")), data.get("text", "")
             )
+            if data.get("role") == "user" and self.voicemail is not None:
+                self.voicemail.heard(data.get("text", ""))
+        elif kind == "sound" and self.sounds is not None:
+            await self._sound(str(data.get("slot") or ""))
         await self.session.event(data)
 
+    async def _sound(self, slot: str) -> None:
+        """1.9: the engine asks for a sound (greeting before the first words, thinking while it waits,
+        hold while a tool runs). Closing is played in `hang_up`, after the goodbye."""
+        if slot == "closing" or self.sounds is None:
+            return
+        with contextlib.suppress(Exception):  # a sound never breaks the call
+            await self.sounds.play(slot, wait=1.0 if slot == "greeting" else 0.0)
+
     async def hang_up(self) -> None:
-        """The AI ends the call: let the goodbye finish playing, then hang up."""
+        """The AI ends the call: let the goodbye finish playing (then the closing sound), hang up."""
         if self.hung_up:
             return
         self.hung_up = True
         await self.session.finish_playing()
         await self.session.wait_played(timeout=20)
+        if self.sounds is not None and not self.session.ended.is_set():
+            with contextlib.suppress(Exception):
+                if await self.sounds.play("closing"):
+                    await self.session.wait_played(timeout=15)
         await self.session.hangup("ai", "completed")
 
 
@@ -171,6 +192,12 @@ class PhoneDeps:
     engine_kwargs: dict = field(default_factory=dict)
     # (call_id) -> (tools or None, close coroutine fn). None = the default: the API's agent tools.
     tools_factory: Callable | None = None
+    # 1.9 (call_id) -> (fetch(sound_id) -> bytes, close coroutine fn). None = the API.
+    sounds_factory: Callable | None = None
+    sound_cache: SoundCache | None = None
+    sound_load_seconds: float = 2.5
+    # 1.8 answering-machine detection settings (None = defaults).
+    amd: AmdConfig | None = None
 
 
 def phone_agent(agent: dict, context: dict, max_seconds: int) -> dict:
@@ -205,6 +232,15 @@ def _default_keys(org_id: str, agent_id: str, call_id: str = ""):
 
 async def _nothing() -> None:
     return None
+
+
+def _default_sounds(call_id: str):
+    from voice_worker.config import get_settings
+
+    s = get_settings()
+    if not call_id or not s.internal_api_token:
+        return None, _nothing
+    return api_fetcher(s.api_internal_url, s.internal_api_token, call_id)
 
 
 def _default_tools(call_id: str):
@@ -282,6 +318,121 @@ class TakeoverShadow:
             await asyncio.wait(list(self.tasks), timeout=timeout)
 
 
+class VoicemailGuard:
+    """1.8: listens to the first seconds of an outbound call; when an answering machine picked up it
+    stops the AI and follows the campaign's `voicemail_action`:
+
+    * ``retry`` / ``hangup``: hang up at once (the API then retries later, or marks the lead done),
+    * ``message``: wait for the greeting (and its beep) to end, leave the short message, hang up.
+
+    The call is reported as ``voicemail`` with end reason ``voicemail_<action>``.
+    """
+
+    MAX_STT_SECONDS = 6.0
+    BEEP_WAIT_SECONDS = 12.0
+
+    def __init__(self, session: CallSession, engine: ConversationEngine, config: dict, amd: AmdConfig | None):
+        self.session, self.engine = session, engine
+        self.action = str(config.get("action") or "hangup")
+        if self.action not in ("retry", "hangup", "message"):
+            self.action = "hangup"
+        self.message = str(config.get("message") or "")
+        self.detector = VoicemailDetector(amd or AmdConfig())
+        self.handling = False
+        self.verdict = None
+        self._audio = bytearray()
+        self._stt_done = False
+        self._segments = 0
+        self.tasks: set[asyncio.Task] = set()
+        self.done = asyncio.Event()
+
+    def _spawn(self, coro) -> None:
+        t = asyncio.create_task(coro)
+        self.tasks.add(t)
+        t.add_done_callback(self.tasks.discard)
+
+    def feed(self, frame: bytes, pcm16: bytes) -> None:
+        verdict = self.detector.feed(frame)
+        if verdict is not None:
+            self._start(verdict)
+        if self.handling or not self.detector.open:
+            return
+        # Keep the first speech segment for one transcription (the AI never hears "ألو" itself).
+        if not self._stt_done and (self.detector.speaking or self._audio):
+            self._audio.extend(pcm16)
+        ended = len(self.detector.segments) > self._segments
+        self._segments = len(self.detector.segments)
+        too_long = len(self._audio) >= int(self.MAX_STT_SECONDS * IN_RATE * 2)
+        if not self._stt_done and self._audio and (ended or too_long):
+            self._stt_done = True
+            audio, self._audio = bytes(self._audio), bytearray()
+            self._spawn(self._transcribe(audio))
+
+    def heard(self, text: str) -> None:
+        if self.handling:
+            return
+        verdict = self.detector.text(text)
+        if verdict is not None:
+            self._start(verdict)
+
+    async def _transcribe(self, audio: bytes) -> None:
+        if len(audio) < MIN_TURN_BYTES:
+            return
+        try:
+            text = await asyncio.wait_for(self.engine.transcribe(audio), 8)
+        except Exception as exc:  # noqa: BLE001 - no STT key: the energy check still works
+            log.info("voicemail check: no transcript on %s (%s)", self.session.call_id, type(exc).__name__)
+            return
+        if text:
+            self.heard(text)
+
+    def _start(self, verdict) -> None:
+        if self.handling:
+            return
+        self.handling, self.verdict = True, verdict
+        self._spawn(self._act())
+
+    async def _act(self) -> None:
+        s = self.session
+        try:
+            log.info("call %s reached voicemail (%s): %s", s.call_id, self.verdict.reason, self.action)
+            await self.engine.stop_talking()
+            s.add_transcript("system", f"voicemail detected ({self.verdict.reason})")
+            await s.event({"type": "voicemail", "reason": self.verdict.reason, "action": self.action})
+            s.final_status = "voicemail"
+            if self.action == "message" and self.message:
+                await self._wait_for_beep()
+                if not s.ended.is_set() and await self.engine.say_line(self.message):
+                    started = asyncio.get_running_loop().time()
+                    while not s.playing and not s.ended.is_set():  # live voice speaks a moment later
+                        if asyncio.get_running_loop().time() - started > 5:
+                            break
+                        await asyncio.sleep(s.frame_seconds or 0.02)
+                    await s.finish_playing()
+                    await s.wait_played(timeout=45)
+            await s.hangup("ai", f"voicemail_{self.action}")
+        except Exception:  # noqa: BLE001 - whatever happens, the call must end cleanly
+            log.exception("voicemail handling failed on %s", s.call_id)
+            await s.hangup("ai", f"voicemail_{self.action}")
+        finally:
+            self.done.set()
+
+    async def _wait_for_beep(self) -> None:
+        """Leave the message once the greeting and its beep are over (about a second of quiet)."""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + self.BEEP_WAIT_SECONDS
+        tick = self.session.frame_seconds or 0.02
+        while loop.time() < end and not self.session.ended.is_set():
+            if self.detector.quiet_s >= 1.0 and not self.detector.speaking:
+                return
+            await asyncio.sleep(tick)
+
+    def cancel(self) -> None:
+        for t in list(self.tasks):
+            if not t.done():
+                t.cancel()
+
+
 async def _smart_agent(smart, call_id: str, timeout: float) -> dict | None:
     if smart is None or not call_id:
         return None
@@ -317,7 +468,13 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
     if "tools" not in deps.engine_kwargs:
         with contextlib.suppress(Exception):  # never lose a call over the tools
             tools, close_tools = (deps.tools_factory or _default_tools)(str(session.call_id or ""))
-    io = PhoneIO(session)
+    sounds, close_sounds = None, _nothing
+    if (compiled.get("sounds") or {}) and session.call_id:
+        with contextlib.suppress(Exception):  # never lose a call over a sound
+            fetch, close_sounds = (deps.sounds_factory or _default_sounds)(str(session.call_id))
+            if fetch is not None:
+                sounds = CallSounds(session, compiled.get("sounds"), fetch, deps.sound_cache)
+    io = PhoneIO(session, sounds)
     engine = ConversationEngine(
         agent,
         keys,
@@ -332,6 +489,11 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
     io.engine = engine
     vad = deps.vad_factory()
     shadow = TakeoverShadow(session, engine, smart, bool(compiled.get("shadow")))
+    vm_cfg = ctx.get("voicemail") or {}
+    guard = None
+    if session.direction == "out" and vm_cfg.get("detect"):
+        guard = VoicemailGuard(session, engine, vm_cfg, deps.amd)
+        io.voicemail = guard
 
     async def watch_playback() -> None:
         while not session.ended.is_set():
@@ -341,10 +503,18 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
     watcher = asyncio.create_task(watch_playback())
     taken = False
     try:
+        if sounds is not None:
+            # Inbound calls greet at once: give the (usually cached) sounds a moment. Outbound calls wait
+            # for "ألو" anyway, so loading carries on in the background and the line is never held up.
+            await sounds.load(deps.sound_load_seconds if session.direction == "in" else 0)
         await engine.start()
         async for frame in session.frames():
             change = await vad.feed(frame)
             pcm16 = resample(frame, PHONE_RATE, IN_RATE)
+            if guard is not None and not getattr(session, "takeover", False):
+                guard.feed(frame, pcm16)
+                if guard.handling:
+                    continue  # an answering machine: the AI no longer listens or replies
             if getattr(session, "takeover", False):  # a human is on the call: the AI only listens
                 if not taken:
                     taken = True
@@ -365,6 +535,15 @@ async def run_agent_call(session: CallSession, deps: PhoneDeps | None = None) ->
                 await engine.on_user_stopped()
     finally:
         watcher.cancel()
+        if guard is not None and guard.handling and not guard.done.is_set():
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(guard.done.wait(), 2)
+        if guard is not None:
+            guard.cancel()
+        if sounds is not None:
+            sounds.close()
+        with contextlib.suppress(Exception):
+            await close_sounds()
         if not engine._closed:  # the customer hung up first
             with contextlib.suppress(Exception):
                 await engine.hang_up("customer")

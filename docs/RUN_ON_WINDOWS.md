@@ -21,22 +21,27 @@ You only do steps 1–3 once. After that, starting Nida is one command (step 4).
 git clone https://github.com/samie3/nida.git C:\nida
 ```
 
-## 3. Create your settings file (`.env`)
-1. Open the folder `C:\nida` in File Explorer.
-2. Find the file **`.env.example`**. Copy it and paste it in the same folder.
-3. Rename the copy to exactly **`.env`** (no `.example`, no `.txt`).
-   - If you can't see file extensions: File Explorer → **View** → **Show** → **File name extensions**.
-4. (Recommended) Open `.env` with Notepad and change these two lines to long random text:
-   - `SECRET_KEY=` → any 40+ random characters (letters and numbers).
-   - `ENCRYPTION_KEY=` → any 40+ random characters (different from the one above).
-   Keep a private copy of `ENCRYPTION_KEY`: if it changes later, saved provider keys must be entered again.
-5. To use **"Talk to it"** (talk to your AI agent with your microphone), also set:
-   - `INTERNAL_API_TOKEN=` → another 40+ random characters (different from both above).
-   Leave `VOICE_WORKER_PUBLIC_URL=ws://localhost:8100` as it is when you use Nida on this PC.
+## 3. Create your settings file (`.env`) with strong secrets (once)
+1. Open **PowerShell** (Start menu → type `PowerShell`).
+2. Run these two lines:
+```powershell
+cd C:\nida
+powershell -ExecutionPolicy Bypass -File scripts\gen-env.ps1
+```
+It creates the file **`.env`** next to `.env.example`, with long random passwords and keys already filled in
+(`SECRET_KEY`, `ENCRYPTION_KEY`, `INTERNAL_API_TOKEN`, the database password and the SIM Box password).
+It says **"Created .env with new random secrets."** when done. It never overwrites an existing `.env`.
+
+**Keep a private copy of `.env`** (for example in your password manager): if `ENCRYPTION_KEY` is lost,
+the provider keys saved in Nida must be typed again.
+
+_Without the script (manual way):_ copy `.env.example`, rename the copy to exactly `.env` (turn on
+File Explorer → **View** → **Show** → **File name extensions** to see the real name), open it with Notepad and
+replace the `change-me…` values of `SECRET_KEY`, `ENCRYPTION_KEY`, `INTERNAL_API_TOKEN` and `SIMBOX_ARI_PASSWORD`
+with different long random texts (40+ letters and numbers each).
 
 ## 4. Start Nida (one command)
-1. Open **PowerShell** (Start menu → type `PowerShell`).
-2. Go to the folder and start everything:
+In the same PowerShell window (or a new one) start everything:
 ```powershell
 cd C:\nida
 docker compose up --build -d
@@ -65,12 +70,21 @@ It asks for a password.
 | Update to the newest version | download the new ZIP (or `git pull`), then `docker compose up --build -d` |
 | See if everything is healthy | open http://localhost:3000/ar/health |
 | See error messages | `docker compose logs --tail 100 api web` |
+| Is every part running? | `docker compose ps` (each line should say **healthy**) |
 
 Your data (leads, settings, uploaded files) is kept in Docker volumes and survives restarts and updates.
 `docker compose down -v` **deletes all data** — don't use `-v` unless you really want a fresh start.
+
+## Put it on the internet for customers
+Running on your PC is for trying Nida and for the office. To give customers a real web address with HTTPS
+(`https://app.your-company.com`), follow **`docs/DEPLOY.md`** (a rented server, about 1 hour).
 
 ## If something goes wrong
 - **"env file .env not found"** → step 3 was missed, or the file is named `.env.txt`.
 - **Page doesn't open** → make sure Docker Desktop shows *Engine running*, wait one minute, refresh.
 - **Port 3000 is already in use** → another program uses it; close it or restart the PC.
+- **"running scripts is disabled on this system"** → use the exact command from step 3
+  (`powershell -ExecutionPolicy Bypass -File …`); it allows the script only this once.
+- **"password authentication failed" in `docker compose logs api`** → `.env` was re-created after the first
+  start. Put the old one back (`.env.bak`), or for a fresh start without data: `docker compose down -v`.
 - **The health page shows something red** → run `docker compose logs --tail 100` and send the output to your engineer/AI.

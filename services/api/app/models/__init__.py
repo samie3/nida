@@ -63,6 +63,7 @@ from app.models.smart import (
     SparringSession,
 )
 from app.models.studio import Agent, AgentVersion, SoundAsset, Voice
+from app.models.telephony import PhoneSettings, WatchdogIncident
 from app.models.workspace import (
     BusinessProfile,
     Instruction,
@@ -73,6 +74,8 @@ from app.models.workspace import (
 )
 
 __all__ = [
+    "PhoneSettings",
+    "WatchdogIncident",
     "CHANNELS",
     "Automation",
     "AutomationRun",

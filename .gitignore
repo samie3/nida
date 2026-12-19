@@ -26,3 +26,6 @@ uploads/
 Thumbs.db
 .idea/
 .vscode/
+
+# Backups made by scripts/backup.sh
+backups/

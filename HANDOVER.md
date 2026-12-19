@@ -1,6 +1,25 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-12 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-18 (Riyadh time). Written in plain words for the owner and for the next AI._
+
+## Newest (2026-12-18, branch `featC`): Nida runs in Docker, ready for a real server
+- **Docker packaging.** The api, jobs and voice-worker images were built and started with `docker compose` and their
+  health checks went green. Fixed along the way: the jobs worker was calling the API at the wrong address inside
+  Docker (nothing timed ever ran), the API was not shutting down cleanly, images were bigger than needed, no image had
+  a health check of its own. `scripts/smoke.sh` checks every service, the pages, and a full sign-up + log-in through
+  the website. Still to prove: the web image build and a full `scripts/smoke.sh` pass on the whole stack (see the
+  "Status" line in `docs/MASTER_CHECKLIST.md` 13.5). CI has the job but GitHub Actions does not run until the
+  account's billing is fixed.
+- **One command makes the settings file with strong secrets:** `scripts/gen-env.sh` (Mac/Linux/server) or
+  `scripts/gen-env.ps1` (Windows). `docs/RUN_ON_WINDOWS.md` uses it now.
+- **Put it on the internet:** `docs/DEPLOY.md` (rent a server, point the domain, one command, automatic HTTPS
+  with Caddy, nightly backups with `scripts/backup.sh`, updates). Files: `docker-compose.prod.yml`, `deploy/Caddyfile`.
+- **Reports → Google Sheets (8.4):** a "Google Sheets" button on the Reports screen writes the summary,
+  per-campaign and per-day tables (with the chosen filters, Arabic or English titles) to a spreadsheet in the
+  company's Google account; next time it updates the same spreadsheet. Companies connected to Google before today
+  press **Connect** once more (Sheets ticked) to allow it.
+- **Known:** billing sweep/renew still need a nightly cron line on the server (in `docs/DEPLOY.md`); the SIM Box image
+  is built only in CI/with hardware (`docker compose --profile simbox build simbox`).
 
 ## What Nida is
 Nida is a website that a business uses to let an **AI make and answer phone calls** for it, in Arabic first
@@ -32,6 +51,12 @@ as a monthly service.
 - **Calls screen:** live calls, history, recordings you can play and skip through, transcript, AI summary, next
   step, callbacks list ("call me tomorrow" lands on tomorrow's list at the right time).
 - **Stop All:** one red button ends every live call, pauses every campaign and rejects incoming calls.
+- **Phone extras (2026-12-18):** your own sounds play on real calls (greeting jingle, "thinking" sound while
+  the AI waits, hold sound, closing, quiet office background); the AI notices an **answering machine** and
+  hangs up or leaves the campaign's short message; a **missed call** is called back within a minute (within
+  your calling rules); a SIM that is rarely answered **rests** by itself; and a **watchdog** checks the system
+  every minute, ends stuck calls, restarts a stuck modem and sends you **one** alert per problem. Settings:
+  **Phones → Line protection**. The modem restart and the voicemail thresholds still need the real modem.
 - **Selling it:** public website (landing, sectors, pricing), plans with limits (call minutes, phone lines,
   team seats), payments through Moyasar / Tap / Stripe (tested with a pretend payment company), invoices, and
   a console for you (the platform owner) to manage companies and plans.
@@ -49,10 +74,9 @@ settings file, run one command, open http://localhost:3000). The first start tak
    Add them in the app under **Integrations & Keys**, then try **Agent Studio → Talk to it**.
 2. **The phone hardware** — a Quectel **EC25-EUX** modem and an **STC** SIM with VoLTE. Then follow
    **`docs/SIMBOX_SETUP.md`** (echo test first, then the AI agent, then the busy / no-answer check).
-3. **The first Docker start** — run `docker compose up --build -d` once on your PC (it has never been run by us,
-   because our build computer has no Docker). Tell the AI any error text you see.
-4. **Settings in `.env`:** long random values for `SECRET_KEY`, `ENCRYPTION_KEY` and `INTERNAL_API_TOKEN`
-   (how: `docs/RUN_ON_WINDOWS.md`, section 3).
+3. **The first Docker start on your PC** — `docker compose up --build -d` (we have run it on Linux/ARM; Windows
+   Docker Desktop uses the same files). Tell the AI any error text you see.
+4. **Settings in `.env`:** run `scripts\gen-env.ps1` once (`docs/RUN_ON_WINDOWS.md`, section 3); it fills every secret.
 5. **Later, to sell it:** a Commercial Registration (CR), a payment account (Moyasar or Tap) and its keys,
    a check with CST / a Saudi lawyer about using SIM boxes, and the final product name ("Nida AI" is a
    placeholder).

@@ -24,6 +24,7 @@ from app.google import backup as gbackup
 from app.google import calendar as gcal
 from app.google import gmail as ggmail
 from app.google import oauth
+from app.google import sheets as gsheets
 from app.google.client import GoogleError
 from app.models import GoogleConnection, GoogleSheetSync, Org, Role, User
 from app.routers.google import run_sheet_sync
@@ -121,7 +122,11 @@ def _due_sheets(db, org: Org, conn: GoogleConnection) -> list[dict]:
     ctx = TenantContext(user=actor, org=org, db=db, ip=None)
     done = []
     for link in list(
-        db.execute(select(GoogleSheetSync).where(GoogleSheetSync.auto_sync.is_(True))).scalars()
+        db.execute(
+            select(GoogleSheetSync).where(
+                GoogleSheetSync.auto_sync.is_(True), GoogleSheetSync.kind != gsheets.REPORT_KIND
+            )
+        ).scalars()
     ):
         if link.last_synced_at and link.last_synced_at > now - timedelta(minutes=link.interval_minutes):
             continue

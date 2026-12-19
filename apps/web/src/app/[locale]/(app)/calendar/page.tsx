@@ -1,12 +1,12 @@
 "use client";
-import { Bot, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock, ExternalLink, MapPin, Settings2, UserRound, Video } from "lucide-react";
+import { Bot, CalendarClock, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Clock, ExternalLink, MapPin, Settings2, UserRound, Video } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { ChannelIcon } from "@/components/phase3/shared";
 import { CHANNELS, type CalendarSettings, type Channel, type Meeting, type Slot } from "@/components/phase3/types";
 import { useCan } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
@@ -62,17 +62,18 @@ function MeetingCard({ m, onOpen }: { m: Meeting; onOpen: () => void }) {
   const tf = useTimeFmt();
   return (
     <button
+      data-meeting={m.id}
       onClick={onOpen}
       className={cn(
-        "group flex w-full items-start gap-3 rounded-2xl border border-border bg-surface-solid p-3 text-start shadow-sm transition hover:-translate-y-px hover:shadow-md",
+        "group flex w-full items-start gap-3 rounded-2xl border border-border bg-surface-solid p-3 text-start shadow-sm transition hover:-translate-y-px hover:shadow-md lg:flex-col lg:gap-2 lg:p-2.5",
         m.status !== "booked" && "opacity-70",
       )}
     >
-      <div className="flex w-16 shrink-0 flex-col items-center rounded-xl bg-accent-soft py-2 text-accent">
+      <div className="flex w-16 shrink-0 flex-col items-center rounded-xl bg-accent-soft py-2 text-accent lg:w-full lg:flex-row lg:justify-center lg:gap-1.5 lg:py-1.5">
         <span className="text-sm font-semibold tabular">{tf.time(m.starts_at)}</span>
         <span className="text-[10px] opacity-80 tabular">{tf.time(m.ends_at)}</span>
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 lg:w-full">
         <p className="truncate font-medium">{m.contact_name || m.title}</p>
         <p className="truncate text-xs text-muted">{m.contact_name ? m.title : <Phone value={m.contact_phone} />}</p>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -138,6 +139,59 @@ function ContactPicker({ value, onChange }: { value: { id: string; name: string 
   );
 }
 
+/** Day field + the free times of that day; picking a time selects it (booking and moving a meeting). */
+function SlotPicker({
+  idPrefix,
+  day,
+  onDay,
+  slot,
+  onSlot,
+  enabled,
+}: {
+  idPrefix: string;
+  day: string;
+  onDay: (d: string) => void;
+  slot: string | null;
+  onSlot: (s: string | null) => void;
+  enabled: boolean;
+}) {
+  const t = useTranslations("calendar");
+  const tf = useTimeFmt();
+  const { data, loading } = useApi<{ slots: Slot[] }>(enabled ? `/calendar/slots?start=${day}&days=1` : null);
+  return (
+    <>
+      <Field label={t("day")} htmlFor={`${idPrefix}-day`}>
+        <Input id={`${idPrefix}-day`} type="date" value={day} min={ymd(new Date())} onChange={(e) => (onDay(e.target.value), onSlot(null))} />
+      </Field>
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium">{t("freeTimes")}</p>
+        {loading && !data ? (
+          <SkeletonRows rows={2} />
+        ) : !data?.slots.length ? (
+          <p className="rounded-xl bg-surface-muted p-3 text-sm text-muted">{t("noSlots")}</p>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {data.slots.map((s) => (
+              <button
+                key={s.start}
+                type="button"
+                onClick={() => onSlot(s.start)}
+                aria-pressed={slot === s.start}
+                className={cn(
+                  "rounded-xl border px-2 py-2 text-sm tabular transition",
+                  slot === s.start ? "border-accent bg-accent text-accent-fg" : "border-border hover:border-accent hover:text-accent",
+                )}
+              >
+                {tf.time(s.start)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 function BookSheet({ open, onClose, onBooked }: { open: boolean; onClose: () => void; onBooked: () => void }) {
   const t = useTranslations("calendar");
   const tc = useTranslations("common");
@@ -150,7 +204,6 @@ function BookSheet({ open, onClose, onBooked }: { open: boolean; onClose: () => 
   const [notes, setNotes] = React.useState("");
   const [confirm, setConfirm] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
-  const { data, loading } = useApi<{ slots: Slot[] }>(open ? `/calendar/slots?start=${day}&days=1` : null);
   const book = async () => {
     if (!slot) return;
     setBusy(true);
@@ -185,33 +238,7 @@ function BookSheet({ open, onClose, onBooked }: { open: boolean; onClose: () => 
         <Field label={t("contact")}>
           <ContactPicker value={contact} onChange={setContact} />
         </Field>
-        <Field label={t("day")} htmlFor="bk-day">
-          <Input id="bk-day" type="date" value={day} min={ymd(new Date())} onChange={(e) => (setDay(e.target.value), setSlot(null))} />
-        </Field>
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium">{t("freeTimes")}</p>
-          {loading && !data ? (
-            <SkeletonRows rows={2} />
-          ) : !data?.slots.length ? (
-            <p className="rounded-xl bg-surface-muted p-3 text-sm text-muted">{t("noSlots")}</p>
-          ) : (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {data.slots.map((s) => (
-                <button
-                  key={s.start}
-                  onClick={() => setSlot(s.start)}
-                  aria-pressed={slot === s.start}
-                  className={cn(
-                    "rounded-xl border px-2 py-2 text-sm tabular transition",
-                    slot === s.start ? "border-accent bg-accent text-accent-fg" : "border-border hover:border-accent hover:text-accent",
-                  )}
-                >
-                  {tf.time(s.start)}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <SlotPicker idPrefix="bk" day={day} onDay={setDay} slot={slot} onSlot={setSlot} enabled={open} />
         <Field label={t("notes")} htmlFor="bk-notes">
           <Textarea id="bk-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={5000} dir="auto" />
         </Field>
@@ -234,7 +261,24 @@ function MeetingSheet({ m, onClose, onChanged }: { m: Meeting | null; onClose: (
   const toast = useToast();
   const errorText = useErrorText();
   const [busy, setBusy] = React.useState<string | null>(null);
+  const [moving, setMoving] = React.useState(false);
+  const [day, setDay] = React.useState(() => ymd(m ? new Date(m.starts_at) : new Date()));
+  const [slot, setSlot] = React.useState<string | null>(null);
   if (!m) return null;
+  const move = async () => {
+    if (!slot) return;
+    setBusy("move");
+    try {
+      await api(`/calendar/meetings/${m.id}`, { method: "PATCH", body: { starts_at: slot } });
+      toast(t("moved"));
+      onChanged();
+      onClose();
+    } catch (e) {
+      toast(errorText(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
   const set = async (status: string) => {
     setBusy(status);
     try {
@@ -249,7 +293,25 @@ function MeetingSheet({ m, onClose, onChanged }: { m: Meeting | null; onClose: (
     }
   };
   return (
-    <Sheet open onClose={onClose} title={m.contact_name || m.title} description={m.title} closeLabel={tc("close")}>
+    <Sheet
+      open
+      onClose={onClose}
+      title={m.contact_name || m.title}
+      description={m.title}
+      closeLabel={tc("close")}
+      footer={
+        moving ? (
+          <div className="flex w-full gap-2">
+            <Button variant="secondary" onClick={() => (setMoving(false), setSlot(null))}>
+              {tc("cancel")}
+            </Button>
+            <Button className="flex-1" disabled={!slot} loading={busy === "move"} onClick={move}>
+              <CalendarClock /> {slot ? t("moveTo", { time: tf.time(slot) }) : t("pickSlot")}
+            </Button>
+          </div>
+        ) : undefined
+      }
+    >
       <div className="flex flex-col gap-4 text-sm">
         <div className="flex flex-col gap-2 rounded-2xl bg-surface-muted p-4">
           <p className="flex items-center gap-2">
@@ -278,36 +340,36 @@ function MeetingSheet({ m, onClose, onChanged }: { m: Meeting | null; onClose: (
         {m.notes && <p className="whitespace-pre-wrap rounded-xl border border-border p-3" dir="auto">{m.notes}</p>}
         <div className="flex flex-wrap gap-2">
           {m.meet_url && (
-            <a href={m.meet_url} target="_blank" rel="noopener noreferrer">
-              <Button size="sm">
-                <Video /> {t("join")}
-              </Button>
+            <a href={m.meet_url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ size: "sm" })}>
+              <Video /> {t("join")}
             </a>
           )}
           {m.html_link && (
-            <a href={m.html_link} target="_blank" rel="noopener noreferrer">
-              <Button variant="secondary" size="sm">
-                <ExternalLink /> {t("openInGoogle")}
-              </Button>
+            <a href={m.html_link} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <ExternalLink /> {t("openInGoogle")}
             </a>
           )}
           {m.contact_id && (
-            <Link href={`/leads/${m.contact_id}`}>
-              <Button variant="secondary" size="sm">
-                <UserRound /> {t("openContact")}
-              </Button>
+            <Link href={`/leads/${m.contact_id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <UserRound /> {t("openContact")}
             </Link>
           )}
           {m.call_id && (
-            <Link href={`/calls/${m.call_id}`}>
-              <Button variant="secondary" size="sm">
-                <Bot /> {t("openCall")}
-              </Button>
+            <Link href={`/calls/${m.call_id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <Bot /> {t("openCall")}
             </Link>
           )}
         </div>
-        {canEdit && m.status === "booked" && (
-          <div className="grid grid-cols-3 gap-2 border-t border-border pt-4">
+        {canEdit && m.status === "booked" && moving && (
+          <div className="flex flex-col gap-4 border-t border-border pt-4">
+            <SlotPicker idPrefix="mv" day={day} onDay={setDay} slot={slot} onSlot={setSlot} enabled />
+          </div>
+        )}
+        {canEdit && m.status === "booked" && !moving && (
+          <div className="grid grid-cols-2 gap-2 border-t border-border pt-4 sm:grid-cols-4">
+            <Button size="sm" variant="secondary" onClick={() => setMoving(true)}>
+              {t("move")}
+            </Button>
             <Button size="sm" variant="secondary" loading={busy === "done"} onClick={() => set("done")}>
               {t("markDone")}
             </Button>
@@ -461,7 +523,7 @@ function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }
             </div>
           </div>
           <Link href="/integrations?tab=google" className="rounded-xl border border-dashed border-border p-3 text-xs text-subtle transition hover:border-accent hover:text-accent">
-            {data.provider === "google" ? t("googleOn") : t("googleSoon")}
+            {data.provider === "google" ? t("googleOn") : t("googleOff")}
           </Link>
         </div>
       )}
@@ -531,7 +593,7 @@ export default function CalendarPage() {
           {tf.day(days[0])} – {tf.day(days[6])}
         </p>
         <Badge tone="accent" className="ms-auto">
-          {t("weekCount", { n: f.number(booked) })}
+          {t("weekCount", { count: booked, n: f.number(booked) })}
         </Badge>
       </Card>
       {error && !data ? (
@@ -568,7 +630,7 @@ export default function CalendarPage() {
         <EmptyState className="mt-2" icon={CalendarDays} title={t("emptyTitle")} description={t("emptyBody")} />
       )}
       <BookSheet open={booking} onClose={() => setBooking(false)} onBooked={reload} />
-      <MeetingSheet m={open} onClose={() => setOpen(null)} onChanged={reload} />
+      <MeetingSheet key={open?.id ?? "none"} m={open} onClose={() => setOpen(null)} onChanged={reload} />
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />
     </>
   );
