@@ -209,6 +209,9 @@ class CallManager:
                 except (TimeoutError, Exception):  # noqa: BLE001 - a stuck handler must not block cleanup
                     handler_task.cancel()
             ended_task.cancel()
+        if session.takeover and not session.ended.is_set():
+            # A supervisor is talking to the customer: the call ends when they (or the customer) hang up.
+            await session.ended.wait()
         await session.hangup("ai", "completed")
         await self._finalize(session)
 
@@ -221,7 +224,7 @@ class CallManager:
                 log.warning("recording upload failed for %s: %s", session.call_id, exc)
         await self._event(
             session.call_id,
-            "completed",
+            session.final_status or "completed",  # "voicemail" when an answering machine picked up (1.8)
             end_reason=session.end_reason or "completed",
             hangup_by=session.hangup_by,
             duration=session.duration,
@@ -240,6 +243,11 @@ class CallManager:
             await s.hangup("system", reason)
             await self.transport.hangup(call_id)
             return True
+        if reason == "watchdog":
+            # 3.14: the API found a call stuck on a channel we no longer track (e.g. after a restart):
+            # still ask the SIM Box (ARI) to drop that channel so the modem is free again.
+            await self.transport.hangup(call_id)
+            return True
         return False
 
     async def stop_all(self, org_id: str) -> int:
@@ -251,8 +259,13 @@ class CallManager:
             await self.hangup(call_id, "stop_all")
         return len(ids)
 
+    def call_ids(self) -> list[str]:
+        """Every call this worker is ringing or talking on (the watchdog compares it with the API)."""
+        return list(self.pending) + list(self.sessions)
+
     def status(self) -> dict:
         return {
+            "calls": self.call_ids(),
             "transport": self.transport.name,
             "handler": self.s.handler,
             "handlers": handlers.names(),

@@ -125,7 +125,22 @@ async def commit(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_mapping") from exc
     if "phone" not in cols.values() and "email" not in cols.values():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "phone_or_email_column_required")
+    return commit_table(
+        ctx, table, cols, source=source, filename=filename, source_label=source_label, tag=tag
+    )
 
+
+def commit_table(
+    ctx: TenantContext,
+    table: Table,
+    cols: dict[str, str],
+    *,
+    source: str,
+    filename: str = "",
+    source_label: str = "",
+    tag: str = "",
+) -> CommitOut:
+    """Write prepared leads into the CRM (also used by Google Sheets / Google Contacts import)."""
     prepared = importer.prepare(table, cols, get_settings().default_country)
     leads = prepared.leads
     db = ctx.db
@@ -178,6 +193,8 @@ async def commit(
         return tags[name]
 
     created = updated = with_consent = on_dnc = 0
+    new_ids: list[uuid.UUID] = []  # Phase 3: "contact_created" automations
+    new_tag_links: list[tuple[uuid.UUID, uuid.UUID]] = []
     tag_links: set[tuple[uuid.UUID, uuid.UUID]] = (
         {(r[0], r[1]) for r in db.execute(select(ContactTag.contact_id, ContactTag.tag_id))}
         if leads
@@ -204,6 +221,7 @@ async def commit(
             db.add(contact)
             db.flush()
             created += 1
+            new_ids.append(contact.id)
             db.add(
                 ContactEvent(
                     contact_id=contact.id,
@@ -232,13 +250,14 @@ async def commit(
             if (contact.id, t.id) not in tag_links:
                 db.add(ContactTag(contact_id=contact.id, tag_id=t.id))
                 tag_links.add((contact.id, t.id))
+                new_tag_links.append((contact.id, t.id))
         if lead.consent is True and contact.id not in consented:
             db.add(
                 Consent(
                     contact_id=contact.id,
                     channel="all",
                     status="granted",
-                    source=label[:120],
+                    source=(lead.consent_source or label)[:120],
                     captured_at=now,
                     proof=f"Imported from {filename or 'pasted text'} ({lead.consent_raw}) "
                     f"by {ctx.user.email} on {now:%Y-%m-%d}"[:2000],
@@ -260,6 +279,12 @@ async def commit(
         "with_consent": with_consent,
         "on_dnc": on_dnc,
     }
+    from app.automations.engine import emit, has_automations
+
+    for cid in new_ids if has_automations(db, "contact_created") else []:
+        emit(db, ctx.org, "contact_created", cid, {"source": label}, dedupe=f"created:{cid}", now=now)
+    for cid, tid in new_tag_links if has_automations(db, "tag_added") else []:
+        emit(db, ctx.org, "tag_added", cid, {"tag_id": str(tid)}, dedupe=f"tag:{cid}:{tid}", now=now)
     job = ImportJob(source=source, filename=filename, status="done", mapping=cols, stats=stats)
     db.add(job)
     db.flush()

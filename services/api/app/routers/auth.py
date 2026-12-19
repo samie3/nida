@@ -18,9 +18,9 @@ from app.security import create_session_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _s = get_settings()
-login_limiter = RateLimiter(_s.login_max_attempts, _s.login_window_seconds)
+login_limiter = RateLimiter(_s.login_max_attempts, _s.login_window_seconds, name="login")
 # Per-IP limit is looser (an office can share one IP) but still stops spraying.
-ip_limiter = RateLimiter(_s.login_max_attempts * 4, _s.login_window_seconds)
+ip_limiter = RateLimiter(_s.login_max_attempts * 4, _s.login_window_seconds, name="login-ip")
 
 
 def _set_session(response: Response, user: User) -> None:

@@ -16,6 +16,8 @@ os.environ.setdefault("UPLOAD_DIR", "/tmp/nida-test-uploads")
 os.environ.setdefault("RECORDINGS_DIR", "/tmp/nida-test-recordings")
 os.environ.setdefault("MAILER", "fake")  # emails are captured in memory, never sent
 os.environ.setdefault("BILLING_PROVIDER", "fake")
+os.environ.setdefault("MESSAGING_TRANSPORT", "fake")  # Phase 3: messages go to an in-memory outbox
+os.environ.setdefault("GOOGLE_CLIENT", "fake")  # in-memory Google (app/google/client.py: FakeGoogle)
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -65,6 +67,9 @@ def client():
 # Phase 2 fixtures (fake voice-worker dispatcher, frozen clock).
 from tests.calls_helpers import at, dispatcher, internal_token  # noqa: E402, F401
 
+# Phase 4 fixture (scripted fake LLM for smart upgrades).
+from tests.smart_helpers import script_llm  # noqa: E402, F401
+
 
 def _reset_phase5_state():
     """Phase 5: in-memory rate limiters and the fake mailer outbox start empty in every test."""
@@ -75,3 +80,6 @@ def _reset_phase5_state():
     for limiter in (signup_limiter, resend_limiter, demo_limiter):
         limiter.clear()
     fake_outbox().clear()
+    from app.messaging.channels import FAKE_OUTBOX
+
+    FAKE_OUTBOX.clear()

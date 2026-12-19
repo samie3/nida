@@ -11,11 +11,12 @@ import struct
 import uuid
 import wave
 
-from fakes import FakeProviders, agent, default_keys
+from fakes import FakeProviders, FakeRealtime, agent, default_keys
 
 from voice_worker.engine import phone
 from voice_worker.engine.phone import EnergyVAD, PhoneDeps, phone_agent, run_agent_call
 from voice_worker.keys import KeyedCaller, MemoryKeySource
+from voice_worker.providers.realtime import RTEvent
 from voice_worker.telephony import handlers
 from voice_worker.telephony.audio import FRAME_BYTES, SILENCE_FRAME
 from voice_worker.telephony.config import TelephonySettings
@@ -74,7 +75,40 @@ async def until(cond, timeout=5.0):
         await asyncio.sleep(0.005)
 
 
-def setup(fake: FakeProviders, agent_cfg: dict | None, direction="out", frame_seconds=0.002):
+class FakeSmart:
+    """The Phase 4 API calls (smart agent, latency report, shadow draft) without a network."""
+
+    def __init__(
+        self, agent_cfg: dict | None = None, fail: bool = False, suggestion: str = "اقترح موعداً بكرة."
+    ):
+        self.agent_cfg, self.fail, self.suggestion = agent_cfg, fail, suggestion
+        self.asked: list[str] = []
+        self.reported: list[tuple[str, dict]] = []
+        self.shadows: list[tuple[str, str, list]] = []
+
+    async def agent(self, call_id):
+        self.asked.append(call_id)
+        if self.fail:
+            raise RuntimeError("api down")
+        return self.agent_cfg
+
+    async def metrics(self, call_id, metrics):
+        self.reported.append((call_id, metrics))
+        return True
+
+    async def shadow(self, call_id, customer_text, history):
+        self.shadows.append((call_id, customer_text, history))
+        return self.suggestion
+
+
+def setup(
+    fake: FakeProviders,
+    agent_cfg: dict | None,
+    direction="out",
+    frame_seconds=0.002,
+    smart: FakeSmart | None = None,
+    keys_seen: list | None = None,
+):
     s = TelephonySettings()
     s.handler, s.internal_api_token = "agent-test", "tok"
     api = FakeApi(agent_cfg, direction)
@@ -82,12 +116,15 @@ def setup(fake: FakeProviders, agent_cfg: dict | None, direction="out", frame_se
     m = CallManager(
         s, transport, api, frame_seconds=frame_seconds, poll_seconds=0.01, cause_wait_seconds=0.05
     )
+
+    def keys_factory(org_id, agent_id, call_id=""):
+        if keys_seen is not None:
+            keys_seen.append((org_id, agent_id, call_id))
+        return KeyedCaller(MemoryKeySource(default_keys()), timeout=2), None, _noop
+
     deps = PhoneDeps(
-        keys_factory=lambda org_id, agent_id: (
-            KeyedCaller(MemoryKeySource(default_keys()), timeout=2),
-            None,
-            _noop,
-        ),
+        keys_factory=keys_factory,
+        smart=smart if smart is not None else FakeSmart(None),
         providers=fake.providers(),
         vad_factory=lambda: EnergyVAD(start_frames=2, stop_frames=6),
         tick_seconds=0.02,
@@ -97,6 +134,7 @@ def setup(fake: FakeProviders, agent_cfg: dict | None, direction="out", frame_se
         await run_agent_call(session, deps)
 
     handlers.register_handler("agent-test", handler)
+    m.deps = deps
     return m, transport, api
 
 
@@ -267,5 +305,213 @@ def test_silero_vad_runs_on_8khz_phone_audio():
         for _ in range(50):
             assert await vad.feed(SILENCE_FRAME) is None  # silence never starts a turn
         assert vad.analyzer.sample_rate == 8000
+
+    run(scenario())
+
+
+class ToolRealtime(FakeRealtime):
+    """Live voice that, after its greeting, asks to book a meeting (as Gemini Live would)."""
+
+    def __init__(self):
+        super().__init__()
+        self.tool_results: list[tuple[str, dict]] = []
+
+    async def send_text(self, text):
+        await super().send_text(text)
+        await self.queue.put(
+            RTEvent(
+                "tool_call", call_id="t1", name="book_meeting", args={"start": "2026-12-14T10:00:00+03:00"}
+            )
+        )
+
+    async def send_tool_result(self, call_id, name, result):
+        self.tool_results.append((name, result))
+
+
+class RecordingTools:
+    names = {"book_meeting", "find_free_slots", "send_whatsapp"}
+    specs: list = []
+
+    def __init__(self, call_id):
+        self.call_id = call_id
+        self.calls: list[tuple[str, dict]] = []
+
+    async def run(self, name, args):
+        self.calls.append((name, args))
+        return {"ok": True, "meeting_id": "m-1"}
+
+
+def test_the_ai_can_book_a_meeting_during_a_real_phone_call():
+    """Phase 3 call tools are wired into the phone handler: the tool gets this call's id."""
+
+    async def scenario():
+        rt = ToolRealtime()
+        fake = FakeProviders(realtime_fail=False, realtime_session=rt)
+        cfg = agent(wait_for_callee=False)
+        cfg["voice"]["mode"] = "realtime"
+        m, t, api = setup(fake, cfg, direction="in")
+        made: list[RecordingTools] = []
+        closed: list[bool] = []
+
+        async def close():
+            closed.append(True)
+
+        def factory(call_id):
+            made.append(RecordingTools(call_id))
+            return made[-1], close
+
+        keys_seen: list = []
+        smart = FakeSmart(cfg)  # Phase 4: the smart agent, cost tagging and latency work with the tools
+
+        def keys_factory(org_id, agent_id, call_id):
+            keys_seen.append(call_id)
+            return KeyedCaller(MemoryKeySource(default_keys()), timeout=2), None, _noop
+
+        deps = PhoneDeps(
+            keys_factory=keys_factory,
+            smart=smart,
+            providers=fake.providers(),
+            vad_factory=lambda: EnergyVAD(start_frames=2, stop_frames=6),
+            tick_seconds=0.02,
+            tools_factory=factory,
+        )
+
+        async def handler(session):
+            await run_agent_call(session, deps)
+
+        handlers.register_handler("agent-test", handler)
+        await t.start(m.attach)
+        res = await m.inbound("main", "quectel0", "+966501234567")
+        session, _link = await t.answer(res["call_id"])
+        await until(lambda: rt.tool_results)
+        assert made[0].call_id == res["call_id"]
+        assert made[0].calls == [("book_meeting", {"start": "2026-12-14T10:00:00+03:00"})]
+        assert rt.tool_results == [("book_meeting", {"ok": True, "meeting_id": "m-1"})]
+        assert {"type": "tool", "name": "book_meeting", "ok": True} in session.events
+        await session.remote_hangup()
+        await until(lambda: "completed" in api.statuses(res["call_id"]))
+        await until(lambda: closed == [True])
+        assert keys_seen == [res["call_id"]] and smart.asked == [res["call_id"]]
+        assert [r[0] for r in smart.reported] == [res["call_id"]]
+        await m.close()
+
+    run(scenario())
+
+
+# ---------------------------------------------------------------------- Phase 4 smart upgrades
+def test_smart_agent_is_used_and_latency_is_reported_at_the_end():
+    async def scenario():
+        fake = FakeProviders(reply="أكيد. مع السلامة. [END_CALL]")
+        upgraded = agent(wait_for_callee=False)
+        upgraded["greeting"] = "هلا، معك سارة من النسخة الذكية."
+        upgraded["shadow"] = False
+        smart = FakeSmart(upgraded)
+        seen: list = []
+        m, t, api = setup(fake, agent(wait_for_callee=False), smart=smart, keys_seen=seen)
+        call_id, session, link = await dial(m, t, api)
+        await until(lambda: any(x["role"] == "agent" for x in session.transcript))
+        assert session.transcript[0]["text"] == "هلا، معك سارة من النسخة الذكية."
+        assert smart.asked == [call_id]
+        assert seen == [(ORG, "agent", call_id)]  # every provider call is tagged with the call (cost meter)
+        await until(lambda: not session.playing)
+        await say(session)
+        await until(lambda: "completed" in api.statuses(call_id))
+        assert len(smart.reported) == 1
+        rid, metrics = smart.reported[0]
+        assert rid == call_id and metrics["mode"] == "pipeline" and metrics["first_greeting_ms"] is not None
+        assert len(metrics["latencies_ms"]) == 1 and metrics["latencies_ms"][0] >= 0
+        await m.close()
+
+    run(scenario())
+
+
+def test_context_agent_is_used_when_the_smart_api_fails():
+    async def scenario():
+        smart = FakeSmart(fail=True)
+        m, t, api = setup(FakeProviders(), agent(wait_for_callee=False), smart=smart)
+        call_id, session, link = await dial(m, t, api)
+        await until(lambda: any(x["role"] == "agent" for x in session.transcript))
+        assert session.transcript[0]["text"] == "السلام عليكم، معك سارة."
+        await session.remote_hangup()
+        await until(lambda: "completed" in api.statuses(call_id))
+        assert [r[0] for r in smart.reported] == [call_id]  # still reports its speed
+        await m.close()
+
+    run(scenario())
+
+
+def test_takeover_mutes_the_ai_and_drafts_shadow_replies():
+    async def scenario():
+        fake = FakeProviders(reply="تمام.", transcript="كم السعر؟")
+        upgraded = agent(wait_for_callee=False, silence_timeout_s=0.3, max_silence_prompts=0)
+        upgraded["shadow"] = True
+        smart = FakeSmart(upgraded)
+        m, t, api = setup(fake, agent(wait_for_callee=False), smart=smart)
+        call_id, session, link = await dial(m, t, api)
+        await until(lambda: any(x["role"] == "agent" for x in session.transcript))
+        await until(lambda: not session.playing)
+        llm_before = [c[0] for c in fake.calls].count("llm")
+
+        session.takeover = True  # Phase 3.4: a team member takes the call
+        await say(session)
+        await until(lambda: smart.shadows)
+        rid, text, history = smart.shadows[0]
+        assert rid == call_id and text == "كم السعر؟"
+        assert history and history[0] == {"role": "agent", "text": "السلام عليكم، معك سارة."}
+        assert {"role": "customer", "text": "كم السعر؟"} in session.transcript
+        await until(lambda: any(e.get("type") == "shadow" for e in session.events))
+        shadow_ev = [e for e in session.events if e.get("type") == "shadow"][0]
+        assert shadow_ev["text"] == "اقترح موعداً بكرة."
+        # The AI did not answer, and its silence timer did not end the call while the human talks.
+        for _ in range(40):
+            await session.on_audio(SILENCE_FRAME)
+            await asyncio.sleep(0.01)
+        assert [c[0] for c in fake.calls].count("llm") == llm_before
+        assert "completed" not in api.statuses(call_id)
+
+        session.takeover = False  # handed back: the AI answers again
+        await say(session)
+        await until(lambda: [c[0] for c in fake.calls].count("llm") > llm_before)
+        await session.remote_hangup()
+        await until(lambda: "completed" in api.statuses(call_id))
+        await m.close()
+
+    run(scenario())
+
+
+def test_shadow_off_still_keeps_the_customer_transcript():
+    async def scenario():
+        upgraded = agent(wait_for_callee=False)
+        upgraded["shadow"] = False
+        smart = FakeSmart(upgraded)
+        m, t, api = setup(FakeProviders(transcript="ابغى أكلم المدير"), None, smart=smart)
+        call_id, session, link = await dial(m, t, api)
+        await until(lambda: any(x["role"] == "agent" for x in session.transcript))
+        session.takeover = True
+        await say(session)
+        await until(lambda: {"role": "customer", "text": "ابغى أكلم المدير"} in session.transcript)
+        assert smart.shadows == []
+        await session.remote_hangup()
+        await until(lambda: "completed" in api.statuses(call_id))
+        await m.close()
+
+    run(scenario())
+
+
+def test_default_tools_need_the_internal_token(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "")
+    tools, _close = phone._default_tools("call-1")
+    assert tools is None
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "tok")
+    tools, close = phone._default_tools("call-1")
+    assert tools is not None and tools.call_id == "call-1"
+    asyncio.run(close())
+
+
+def test_default_keys_tag_spend_with_the_call():
+    async def scenario():
+        keys, knowledge, close = phone._default_keys(ORG, "agent-1", "call-1")
+        assert keys.source.call_id == "call-1" and keys.source.org_id == ORG
+        await close()
 
     run(scenario())

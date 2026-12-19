@@ -79,22 +79,33 @@ def _feature_routers():
         compliance,
         crm,
         dashboard,
+        google,
         imports,
+        inbox,
         integrations,
         internal,
         internal_calls,
+        internal_google,
+        internal_phase3,
+        internal_smart,
         internal_usage,
         knowledge,
         lines,
         onboarding,
         platform,
         public,
+        reports,
         settings,
         signup,
+        smart,
+        supervise,
         users,
         voice,
+        webhooks,
         workspace,
     )
+    from app.routers import automations as automations_router
+    from app.routers import calendar as calendar_router
 
     modules = [
         auth,
@@ -115,6 +126,16 @@ def _feature_routers():
     modules += [lines, campaigns, calls, compliance, internal_calls]
     # Phase 5: sign-up, onboarding, billing, public landing data, service-to-service usage.
     modules += [signup, onboarding, billing, public, internal_usage]
+    # Platform: CRM screens (board, deals, companies) and PDPL / sensitive-mode tools.
+    from app.routers import crm_views, privacy
+
+    modules += [crm_views, privacy]
+    # Phase 3: messaging + inbox, automations, calendar, reports, live supervision, webhooks.
+    modules += [inbox, automations_router, calendar_router, reports, supervise, webhooks, internal_phase3]
+    # Google Workspace: per-company OAuth, Calendar, Gmail, Contacts, Sheets, Drive backup.
+    modules += [google, internal_google]
+    # Phase 4: smart upgrades (best time, A/B, reactivation, research, sparring, coaching, shadow, meters).
+    modules += [smart, internal_smart]
     return [m.router for m in modules]
 
 

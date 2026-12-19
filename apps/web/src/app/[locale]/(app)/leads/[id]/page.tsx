@@ -4,10 +4,15 @@ import {
   ArrowRight,
   Ban,
   Brain,
+  Building2,
+  CalendarCheck,
+  CalendarX,
   CircleDot,
   FileUp,
   GitMerge,
   Mail,
+  MessageCircle,
+  MailOpen,
   MessageSquareText,
   PhoneCall,
   PhoneForwarded,
@@ -15,7 +20,6 @@ import {
   ShieldCheck,
   ShieldOff,
   Sparkles,
-  Trash2,
   UserPlus,
   X,
 } from "lucide-react";
@@ -23,6 +27,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import * as React from "react";
 import { ContactCalls } from "@/components/calls/contact-calls";
+import { ContactPrivacy } from "@/components/privacy/contact-privacy";
+import { ContactFollowUps } from "@/components/phase3/contact-activity";
+import { ChannelIcon } from "@/components/phase3/shared";
+import type { Channel } from "@/components/phase3/types";
+import { EmailButton } from "@/components/google/email-sheet";
 import { type ContactDetail, type Stage, type Tag, stageTone } from "@/components/leads/types";
 import { useCan } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
@@ -34,11 +43,12 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link } from "@/i18n/navigation";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { Phone, useFormat } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
+import { cn } from "@/lib/utils";
 
 const EVENT_ICON: Record<string, typeof CircleDot> = {
   created: UserPlus,
@@ -52,17 +62,32 @@ const EVENT_ICON: Record<string, typeof CircleDot> = {
   call: PhoneCall,
   call_summary: Sparkles,
   call_transfer: PhoneForwarded,
+  message: MessageCircle,
+  meeting: CalendarCheck,
+  meeting_canceled: CalendarX,
+  email_out: Mail,
+  email_in: MailOpen,
+};
+
+/** Accent colours so emails and meetings stand out in the timeline. */
+const EVENT_TONE: Record<string, string> = {
+  email_out: "border-accent/30 bg-accent-soft text-accent",
+  email_in: "border-success/30 bg-success-soft text-success",
+  meeting: "border-accent/30 bg-accent-soft text-accent",
+  meeting_canceled: "border-danger/30 bg-danger-soft text-danger",
 };
 
 export default function ContactPage() {
   const { id } = useParams<{ id: string }>();
   const t = useTranslations("contact");
+  /** Where a contact came from ("manual", "import:file", "inbound_call"…) in plain words; unknown labels (a file name) as is. */
+  const sourceLabel = (s: string) => (t.has(`sources.${s.replace(":", "_")}`) ? t(`sources.${s.replace(":", "_")}`) : s);
   const tc = useTranslations("common");
   const te = useTranslations("contactEvents");
   const tcs = useTranslations("calls");
+  const ti = useTranslations("inbox");
   const f = useFormat();
   const locale = useLocale();
-  const router = useRouter();
   const canEdit = useCan("agent");
   const canAdmin = useCan("admin");
   const toast = useToast();
@@ -142,10 +167,22 @@ export default function ContactPage() {
                 <Mail className="size-3.5" /> {c.email}
               </a>
             )}
-            {c.company_name && <span>{c.company_name}</span>}
+            {c.company_name &&
+              (c.company_id ? (
+                <Link href={`/companies/${c.company_id}`} className="flex items-center gap-1.5 hover:text-fg hover:underline">
+                  <Building2 className="size-3.5" /> {c.company_name}
+                </Link>
+              ) : (
+                <span>{c.company_name}</span>
+              ))}
             {c.city && <span>{c.city}</span>}
           </div>
         </div>
+        {canEdit && (
+          <div className="flex gap-2 sm:self-end">
+            <EmailButton contact={c} onSent={reload} />
+          </div>
+        )}
         <div className="flex flex-col gap-1 sm:w-48">
           <label htmlFor="stage" className="text-xs text-subtle">
             {t("stage")}
@@ -191,24 +228,37 @@ export default function ContactPage() {
               {c.events.map((ev) => {
                 const Icon = EVENT_ICON[ev.kind] ?? CircleDot;
                 const callId = typeof ev.meta.call_id === "string" ? ev.meta.call_id : null;
+                // Phase 3: messages ("<channel>:<direction>") open the inbox, meetings open the calendar.
+                const msgChannel = ev.kind === "message" && typeof ev.meta.channel === "string" ? (ev.meta.channel as Channel) : null;
+                const href = callId ? `/calls/${callId}` : msgChannel ? `/inbox?c=${c.id}` : ev.kind === "meeting" || ev.kind === "meeting_canceled" ? "/calendar" : null;
                 const label = t.has(`events.${ev.kind}`) ? t(`events.${ev.kind}`) : te.has(ev.kind) ? te(ev.kind) : ev.kind;
                 // "call" events are titled "<direction>:<status>", call summaries by outcome.
                 const [dir, st] = ev.kind === "call" && ev.title?.includes(":") ? ev.title.split(":") : [null, null];
-                const title =
-                  ev.kind === "call" && dir && st
+                const msgDir = msgChannel && typeof ev.meta.direction === "string" ? ev.meta.direction : null;
+                const msgStatus = msgChannel && typeof ev.meta.status === "string" ? ev.meta.status : null;
+                const title = msgChannel
+                  ? `${ti(`channel.${msgChannel}`)} · ${msgDir === "in" ? ti("received") : ti.has(`status.${msgStatus}`) ? ti(`status.${msgStatus}`) : (msgStatus ?? "")}`
+                  : ev.kind === "call" && dir && st
                     ? `${tcs.has(`direction.${dir}`) ? tcs(`direction.${dir}`) : dir} · ${tcs.has(`status.${st}`) ? tcs(`status.${st}`) : st}`
                     : ev.kind === "call_summary" && ev.title && tcs.has(`outcome.${ev.title}`)
                       ? tcs(`outcome.${ev.title}`)
-                      : ev.title;
+                      : ev.kind === "created" && ev.title
+                        ? sourceLabel(ev.title)
+                        : ev.title;
                 return (
                   <li key={ev.id} className="relative flex gap-3 animate-fade-in">
-                    <div className="z-10 flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-solid text-muted">
-                      <Icon className="size-4" />
+                    <div
+                      className={cn(
+                        "z-10 flex size-8 shrink-0 items-center justify-center rounded-full border",
+                        EVENT_TONE[ev.kind] ?? "border-border bg-surface-solid text-muted",
+                      )}
+                    >
+                      {msgChannel ? <ChannelIcon channel={msgChannel} /> : <Icon className="size-4" />}
                     </div>
                     <div className="min-w-0 flex-1 pt-1">
                       <p className="text-sm">
-                        {callId ? (
-                          <Link href={`/calls/${callId}`} className="font-medium hover:underline">
+                        {href ? (
+                          <Link href={href} className="font-medium hover:underline">
                             {label}
                           </Link>
                         ) : (
@@ -231,6 +281,7 @@ export default function ContactPage() {
 
         <div className="flex flex-col gap-5">
           <ContactCalls contactId={c.id} />
+          <ContactFollowUps contactId={c.id} />
 
           {/* Memory */}
           <Card>
@@ -341,7 +392,7 @@ export default function ContactPage() {
               <dl className="flex flex-col gap-2 text-sm">
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">{t("source")}</dt>
-                  <dd className="truncate">{c.source}</dd>
+                  <dd className="truncate">{sourceLabel(c.source)}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">{t("created")}</dt>
@@ -354,21 +405,9 @@ export default function ContactPage() {
                   </div>
                 ))}
               </dl>
-              {canAdmin && (
-                <ConfirmButton
-                  size="sm"
-                  className="mt-4 w-full"
-                  onConfirm={async () => {
-                    await api(`/contacts/${c.id}`, { method: "DELETE" });
-                    toast(tc("deleted"));
-                    router.replace("/leads");
-                  }}
-                >
-                  <Trash2 /> {t("delete")}
-                </ConfirmButton>
-              )}
             </CardContent>
           </Card>
+          {canAdmin && <ContactPrivacy contactId={c.id} name={c.full_name} />}
         </div>
       </div>
 

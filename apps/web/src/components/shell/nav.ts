@@ -1,6 +1,10 @@
 import {
   Bot,
+  Building,
   Building2,
+  HandCoins,
+  KanbanSquare,
+  LifeBuoy,
   CalendarDays,
   ChartNoAxesColumn,
   House,
@@ -15,6 +19,8 @@ import {
   AudioLines,
   CreditCard,
   ShieldCheck,
+  Sparkles,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 
@@ -22,7 +28,6 @@ export type NavItem = {
   key: string;
   href: string;
   icon: LucideIcon;
-  phase?: string;
   /** Only shown to the platform owner (the console). */
   platformOnly?: boolean;
   /** Only shown to this role or higher. */
@@ -30,7 +35,7 @@ export type NavItem = {
 };
 export type NavGroup = { key: string; items: NavItem[] };
 
-/** One list drives the sidebar, the mobile drawer and the "coming soon" pages. */
+/** One list drives the sidebar and the mobile drawer. */
 export const NAV: NavGroup[] = [
   {
     key: "overview",
@@ -40,11 +45,15 @@ export const NAV: NavGroup[] = [
     key: "customers",
     items: [
       { key: "leads", href: "/leads", icon: Users },
+      { key: "pipeline", href: "/pipeline", icon: KanbanSquare },
+      { key: "deals", href: "/deals", icon: HandCoins },
+      { key: "companies", href: "/companies", icon: Building },
       { key: "import", href: "/import", icon: Upload },
       { key: "campaigns", href: "/campaigns", icon: Megaphone },
       { key: "calls", href: "/calls", icon: PhoneCall },
-      { key: "inbox", href: "/inbox", icon: Inbox, phase: "3" },
-      { key: "calendar", href: "/calendar", icon: CalendarDays, phase: "3" },
+      { key: "inbox", href: "/inbox", icon: Inbox },
+      { key: "calendar", href: "/calendar", icon: CalendarDays },
+      { key: "automations", href: "/automations", icon: Workflow },
     ],
   },
   {
@@ -52,7 +61,8 @@ export const NAV: NavGroup[] = [
     items: [
       { key: "agentStudio", href: "/agent-studio", icon: Bot },
       { key: "voiceStudio", href: "/voice-studio", icon: AudioLines },
-      { key: "reports", href: "/reports", icon: ChartNoAxesColumn, phase: "3" },
+      { key: "smart", href: "/smart", icon: Sparkles },
+      { key: "reports", href: "/reports", icon: ChartNoAxesColumn },
     ],
   },
   {
@@ -63,6 +73,7 @@ export const NAV: NavGroup[] = [
       { key: "integrations", href: "/integrations", icon: KeyRound },
       { key: "billing", href: "/billing", icon: CreditCard, minRole: "admin" },
       { key: "settings", href: "/settings", icon: Settings },
+      { key: "help", href: "/help", icon: LifeBuoy },
     ],
   },
   {
@@ -81,9 +92,3 @@ export function navFor(me: { user: { role: string; is_platform_owner: boolean } 
     ),
   })).filter((g) => g.items.length > 0);
 }
-
-export const SOON = Object.fromEntries(
-  NAV.flatMap((g) => g.items)
-    .filter((i) => i.phase)
-    .map((i) => [i.href.slice(1), i]),
-) as Record<string, NavItem>;

@@ -21,26 +21,26 @@ RUN apt-get update \
       libsqlite3-dev libasound2-dev alsa-utils usbutils python3 tini \
  && rm -rf /var/lib/apt/lists/*
 
-# chan_quectel: ./bootstrap && ./configure --with-astversion=X && make && make install
-RUN git clone --depth 50 "$CHAN_QUECTEL_REPO" /usr/src/chan_quectel \
+# chan_quectel: ./bootstrap && ./configure --with-astversion=X DESTDIR=<modules dir> && make && make install
+# Ubuntu keeps Asterisk modules in /usr/lib/<arch>-linux-gnu/asterisk/modules, which chan_quectel's configure
+# does not guess, so we find the folder (next to app_audiosocket.so) and pass it as DESTDIR.
+RUN MODDIR="$(dirname "$(find /usr/lib -name app_audiosocket.so | head -n1)")" \
+ && test -n "$MODDIR" && test -d "$MODDIR" \
+ && git clone --depth 50 "$CHAN_QUECTEL_REPO" /usr/src/chan_quectel \
  && cd /usr/src/chan_quectel \
  && git checkout "$CHAN_QUECTEL_REF" \
  && ./bootstrap \
- && ./configure --with-astversion="$AST_VERSION" \
+ && ./configure --with-astversion="$AST_VERSION" --with-asterisk=/usr/include DESTDIR="$MODDIR" \
  && make \
  && make install \
- && MODDIR="$(dirname "$(find /usr/lib -name app_audiosocket.so | head -n1)")" \
- && test -n "$MODDIR" \
- && SO="$(find / -name chan_quectel.so -not -path '/proc/*' -not -path "$MODDIR/*" | head -n1)" \
- && if [ -n "$SO" ]; then cp "$SO" "$MODDIR/"; fi \
  && test -f "$MODDIR/chan_quectel.so" \
  && echo "chan_quectel installed in $MODDIR"
 
 COPY config/ /opt/nida/templates/
-COPY health_reporter.py entrypoint.sh /opt/nida/
+COPY health_reporter.py sms_gateway.py entrypoint.sh /opt/nida/
 RUN chmod +x /opt/nida/entrypoint.sh \
  && usermod -a -G dialout,audio asterisk
 
-# 8088 = ARI (HTTP, private network only). The voice-worker's AudioSocket port is on the cloud side.
-EXPOSE 8088
+# 8088 = ARI (HTTP, private network only). 8089 = SMS gateway (private network only, token). The voice-worker's AudioSocket port is on the cloud side.
+EXPOSE 8088 8089
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/nida/entrypoint.sh"]

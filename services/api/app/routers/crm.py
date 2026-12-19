@@ -27,6 +27,7 @@ from app.models import (
     Role,
     Tag,
 )
+from app.privacy import erase_contact, mask_contact_rows
 from app.schemas import ORM, clean
 from app.services.phone import normalize_phone
 
@@ -104,6 +105,7 @@ class ContactRow(ORM):
     company_name: str | None = None
     has_consent: bool = False
     on_dnc: bool = False
+    masked: bool = False  # sensitive mode: phone/e-mail hidden from non-admins
 
 
 class ContactPage(BaseModel):
@@ -218,6 +220,7 @@ class DealIn(BaseModel):
 
 class DealPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
+    contact_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
     value_sar: Decimal | None = Field(default=None, ge=0, le=100_000_000)
     status: Literal["open", "won", "lost"] | None = None
@@ -294,7 +297,7 @@ def _rows(ctx: TenantContext, contacts: list[Contact]) -> list[ContactRow]:
         row.has_consent = c.id in consented
         row.on_dnc = bool(c.phone and c.phone in dnc)
         out.append(row)
-    return out
+    return mask_contact_rows(ctx, out)
 
 
 def add_event(ctx: TenantContext, contact_id: uuid.UUID, kind: str, title: str = "", body: str = "", **meta):
@@ -373,6 +376,9 @@ def create_contact(body: ContactIn, ctx: TenantContext = CanEdit):
     ctx.db.flush()
     add_event(ctx, contact.id, "created", "manual")
     audit(ctx.db, ctx, "contact.created", "contact", contact.id)
+    from app.automations.engine import emit  # Phase 3: "new lead -> welcome message"
+
+    emit(ctx.db, ctx.org, "contact_created", contact.id, {"source": "manual"}, dedupe=f"created:{contact.id}")
     ctx.db.commit()
     return _rows(ctx, [contact])[0]
 
@@ -432,10 +438,10 @@ def update_contact(contact_id: uuid.UUID, body: ContactPatch, ctx: TenantContext
 
 @router.delete("/contacts/{contact_id}", status_code=204)
 def delete_contact(contact_id: uuid.UUID, ctx: TenantContext = CanAdmin):
-    """PDPL right to erasure: removes the contact and everything linked to it."""
+    """PDPL right to erasure: removes the contact and everything linked to it (recording files too)."""
     c = _get_contact(ctx, contact_id)
-    ctx.db.delete(c)
-    audit(ctx.db, ctx, "contact.deleted", "contact", contact_id)
+    counts = erase_contact(ctx.db, ctx.org_id, c)
+    audit(ctx.db, ctx, "contact.deleted", "contact", contact_id, counts=counts)
     ctx.db.commit()
     return Response(status_code=204)
 
@@ -472,6 +478,16 @@ def tag_contact(contact_id: uuid.UUID, tag_id: uuid.UUID, ctx: TenantContext = C
     ).first()
     if not exists:
         ctx.db.add(ContactTag(contact_id=contact_id, tag_id=tag_id))
+        from app.automations.engine import emit  # Phase 3: "tag added -> ..."
+
+        emit(
+            ctx.db,
+            ctx.org,
+            "tag_added",
+            contact_id,
+            {"tag_id": str(tag_id)},
+            dedupe=f"tag:{contact_id}:{tag_id}",
+        )
         ctx.db.commit()
     return Response(status_code=204)
 

@@ -2,6 +2,7 @@
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { AppShell } from "@/components/shell/app-shell";
+import { InstallPrompt } from "@/components/pwa/pwa";
 import { MeContext } from "@/components/shell/me-context";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -61,6 +62,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <MeContext.Provider value={me}>
       <AppShell me={me}>{children}</AppShell>
+      <InstallPrompt />
     </MeContext.Provider>
   );
 }

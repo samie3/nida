@@ -36,8 +36,34 @@ from app.models.crm import (
     PipelineStage,
     Tag,
 )
+from app.models.google import BackupRun, GmailMessage, GoogleConnection, GoogleSheetSync
 from app.models.integrations import ApiKey, ProviderSetting, UsageCost
+from app.models.phase3 import (
+    CHANNELS,
+    Automation,
+    AutomationRun,
+    CalendarSettings,
+    ChannelSettings,
+    Meeting,
+    Message,
+    MessageTemplate,
+    Notification,
+    NotificationRead,
+    Task,
+)
+from app.models.smart import (
+    AbAssignment,
+    AbTest,
+    CallMetric,
+    CoachingReport,
+    ContactResearch,
+    ReactivationRule,
+    ShadowSuggestion,
+    SmartSettings,
+    SparringSession,
+)
 from app.models.studio import Agent, AgentVersion, SoundAsset, Voice
+from app.models.telephony import PhoneSettings, WatchdogIncident
 from app.models.workspace import (
     BusinessProfile,
     Instruction,
@@ -48,6 +74,32 @@ from app.models.workspace import (
 )
 
 __all__ = [
+    "PhoneSettings",
+    "WatchdogIncident",
+    "CHANNELS",
+    "Automation",
+    "AutomationRun",
+    "CalendarSettings",
+    "ChannelSettings",
+    "Meeting",
+    "Message",
+    "MessageTemplate",
+    "Notification",
+    "NotificationRead",
+    "Task",
+    "BackupRun",
+    "GmailMessage",
+    "GoogleConnection",
+    "GoogleSheetSync",
+    "AbAssignment",
+    "AbTest",
+    "CallMetric",
+    "CoachingReport",
+    "ContactResearch",
+    "ReactivationRule",
+    "ShadowSuggestion",
+    "SmartSettings",
+    "SparringSession",
     "ACTIVE_CALL_STATUSES",
     "Call",
     "Callback",

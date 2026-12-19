@@ -39,6 +39,7 @@ type Form = {
   retry_minutes: number;
   no_answer_action: "retry" | "skip";
   voicemail_action: "retry" | "hangup" | "message";
+  voicemail_message: string;
 };
 
 const INITIAL: Form = {
@@ -58,6 +59,7 @@ const INITIAL: Form = {
   retry_minutes: 120,
   no_answer_action: "retry",
   voicemail_action: "retry",
+  voicemail_message: "",
 };
 
 function Choice({ active, onClick, children, className }: { active: boolean; onClick: () => void; children: React.ReactNode; className?: string }) {
@@ -341,6 +343,11 @@ export default function NewCampaignPage() {
                   </Select>
                 </Field>
               </div>
+              {form.voicemail_action === "message" && (
+                <Field label={t("vmText")} htmlFor="cp-vmt" hint={t("vmTextHint")}>
+                  <Textarea id="cp-vmt" rows={2} maxLength={400} value={form.voicemail_message} placeholder={t("vmTextPlaceholder")} onChange={(e) => set("voicemail_message", e.target.value)} />
+                </Field>
+              )}
             </>
           )}
 

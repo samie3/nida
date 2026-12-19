@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "phase-*"]
+    branches: [main, "phase-*", "platform*", "integ-*", "google-workspace*", "*-wip"]
   pull_request:
 
 concurrency:
@@ -81,3 +81,49 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  stack:
+    name: Docker stack (build every image, compose up, smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write a CI .env with the owner's script (random secrets, fake phone line, fake billing)
+        run: bash scripts/gen-env.sh
+      - name: Check the production override (Caddy + HTTPS, no dev ports)
+        run: |
+          DOMAIN=nida.example.com docker compose -f docker-compose.yml -f docker-compose.prod.yml config > /tmp/prod.yml
+          # Only Caddy publishes ports (80/443) plus the AudioSocket port on its private bind.
+          test "$(grep -c 'published:' /tmp/prod.yml)" -eq 4
+          grep -q 'APP_ENV: production' /tmp/prod.yml
+      - name: Build every image (api, jobs, voice-worker, web, simbox)
+        run: |
+          docker compose build
+          docker compose --profile simbox build simbox
+      - name: Start the stack and wait for every health check
+        run: docker compose up -d --wait --wait-timeout 420
+      - name: Smoke test (health of every service, pages, sign-up + login through the web app)
+        run: bash scripts/smoke.sh
+      - name: Backup script works against the running stack
+        run: bash scripts/backup.sh && ls -la backups
+      - name: Memory use of each container (docs/OPERATIONS.md)
+        if: always()
+        run: |
+          sleep 20
+          {
+            echo "### Memory use (idle, right after start)"
+            echo '```'
+            docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}"
+            echo '```'
+            echo '```'
+            docker image ls --format "table {{.Repository}}\t{{.Size}}" | grep -E "nida|REPOSITORY"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 150
+      - name: Stop
+        if: always()
+        run: docker compose down -v

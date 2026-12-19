@@ -11,8 +11,19 @@ function keys(obj: Record<string, unknown>, prefix = ""): string[] {
 
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../messages/${f}.json`, import.meta.url), "utf8"));
 /** Message files per area (merged at runtime in src/i18n/request.ts). */
-const FILES = ["", "site/", "account/"];
-const load = (l: string) => Object.assign({}, ...FILES.map((dir) => read(`${dir}${l}`)));
+const FILES = ["", "site/", "account/", "platform/", "phase3/", "google/", "smart/", "telephony/"];
+const deepMerge = (a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> => {
+  const out: Record<string, unknown> = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    const cur = out[k];
+    out[k] =
+      v && typeof v === "object" && cur && typeof cur === "object"
+        ? deepMerge(cur as Record<string, unknown>, v as Record<string, unknown>)
+        : v;
+  }
+  return out;
+};
+const load = (l: string) => FILES.map((dir) => read(`${dir}${l}`)).reduce(deepMerge, {});
 
 test("each area file has the same keys in ar and en", () => {
   for (const dir of FILES) {
@@ -47,4 +58,25 @@ test("the product name is never hard-coded in messages (it comes from src/config
       assert.ok(!/Nida|نداء/.test(raw.replace(appName, "")), `${dir}${l}.json hard-codes the brand name; use {brand}`);
     }
   }
+});
+
+test("every message is valid ICU and formats in its own language", async () => {
+  const { IntlMessageFormat } = await import("intl-messageformat");
+  for (const l of ["ar", "en"]) {
+    const all = load(l);
+    for (const k of keys(all)) {
+      const v = k.split(".").reduce((o: any, p) => o[p], all); // eslint-disable-line @typescript-eslint/no-explicit-any
+      assert.doesNotThrow(() => new IntlMessageFormat(String(v), l), `${l}:${k} is not valid ICU`);
+    }
+  }
+});
+
+test("no message key contains a dot (next-intl uses dots for nesting)", () => {
+  const walk = (obj: Record<string, unknown>, path: string) => {
+    for (const [k, v] of Object.entries(obj)) {
+      assert.ok(!k.includes("."), `${path}${k} has a "." in its key`);
+      if (v && typeof v === "object") walk(v as Record<string, unknown>, `${path}${k}/`);
+    }
+  };
+  for (const l of ["ar", "en"]) for (const dir of FILES) walk(read(`${dir}${l}`), `${dir}${l}:`);
 });

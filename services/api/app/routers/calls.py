@@ -26,6 +26,7 @@ from app.models import (
     Contact,
     SimLine,
 )
+from app.privacy import mask_call_rows
 from app.schemas import ORM, clean
 from app.services.phone import normalize_phone
 
@@ -97,7 +98,7 @@ def _rows(ctx: TenantContext, calls: list[Call], model=CallRow) -> list:
         row.campaign_name = camps.get(c.campaign_id)
         row.line_name = lines.get(c.line_id)
         out.append(row)
-    return out
+    return mask_call_rows(ctx, out)  # sensitive mode (5.12)
 
 
 def _get(ctx: TenantContext, call_id: uuid.UUID) -> Call:

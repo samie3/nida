@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Megaphone, Pause, Pla
 import { useLocale, useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
 import * as React from "react";
+import { CampaignEdit } from "@/components/calls/campaign-edit";
 import { DaysLabel, STATUS_TONE, useCampaignActions } from "@/components/calls/campaign-shared";
 import { OutcomeBadge, usePoll } from "@/components/calls/shared";
 import type { Campaign, LeadRow } from "@/components/calls/types";
@@ -92,7 +93,8 @@ export default function CampaignDetailPage() {
             {c.reason && <p className="mt-1 text-sm text-muted">«{c.reason}»</p>}
           </div>
           {canEdit && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {c.status !== "completed" && c.status !== "archived" && <CampaignEdit campaign={c} onSaved={reload} />}
               {c.status === "running" ? (
                 <Button variant="secondary" loading={busy === c.id} onClick={() => act(c, "pause")}>
                   <Pause /> {t("pause")}

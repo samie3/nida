@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # Login brute-force protection.
     login_max_attempts: int = 5
     login_window_seconds: int = 300
+    # Where rate-limit counters live: auto (Redis, memory in tests) | redis | memory.
+    rate_limit_backend: str = "auto"
 
     # Uploads.
     upload_dir: str = "/data/uploads"
@@ -89,6 +91,37 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     # Call minutes are reported through /internal/usage with the shared `internal_api_token` above.
+
+    # --- Phase 3: messaging, automations, calendar, live supervision ------------------------
+    # real = send through the configured channels; fake = keep every message in memory (tests/demos).
+    messaging_transport: str = "real"  # real | fake
+    # SIM Box SMS gateway (services/simbox/sms_gateway.py). "{box}" is replaced by the line's box name.
+    simbox_sms_url: str = "http://simbox:8089"
+    # Public base URL of the API as seen from the internet (WhatsApp webhooks, email unsubscribe).
+    # Empty = APP_URL + "/api" (the web app proxies /api/* to the API).
+    public_api_url: str = ""
+    # Max messages one automation tick / one outbox tick sends (keeps a tick short).
+    messaging_batch: int = 200
+    # Voice-worker URL the *browser* uses to listen to a live call (same host as "Talk to it").
+    supervise_ticket_seconds: int = 60
+
+    @property
+    def public_api_base(self) -> str:
+        return (self.public_api_url or self.app_url.rstrip("/") + "/api").rstrip("/")
+
+    # --- Google Workspace (per company) ----------------------------------------------------
+    # Each company pastes its own Google OAuth client id/secret in Integrations → Google.
+    # Optional platform-wide default client (used when a company leaves the fields empty).
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    # Public base URL Google redirects back to (defaults to APP_URL). The redirect URL to paste in
+    # Google Cloud is "<base>/api/google/oauth/callback".
+    google_redirect_base: str = ""
+    google_client: str = "http"  # http | fake (tests / demo without Google)
+    google_timeout_seconds: float = 30.0
+    # Nightly Drive backup: local hour (company timezone) and how many days of backups to keep.
+    google_backup_hour: int = 2
+    google_backup_retention_days: int = 30
 
     @field_validator("database_url")
     @classmethod

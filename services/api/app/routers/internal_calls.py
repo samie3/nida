@@ -5,11 +5,13 @@ browser: the web proxy only forwards to public routes, and production keeps the 
 Every endpoint looks up the org that owns the row first, then works on a tenant-scoped session.
 """
 
+import os
 import uuid
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -76,6 +78,19 @@ def dialer_tick() -> dict:
     }
 
 
+class WatchdogIn(BaseModel):
+    # What the jobs worker saw when it probed the voice-worker (None = it did not probe).
+    voice_worker: dict | None = None
+
+
+@router.post("/watchdog/run")
+def watchdog_run(body: WatchdogIn) -> dict:
+    """3.14 self-healing watchdog (jobs worker, every minute): see app/calls/watchdog.py."""
+    from app.calls import watchdog
+
+    return watchdog.run(body.voice_worker)
+
+
 @router.post("/after-call/run")
 def after_call_run() -> dict:
     return process_pending()
@@ -117,8 +132,10 @@ def build_context(db, org: Org, call: Call) -> dict:
         for lang, s in STATEMENTS.items()
     }
     memory = memory_for_call(db, call.contact_id)
+    # Phase 4: Hijri dates, research, referral ask, voice per lead, dialect voices, A/B variant.
+    smart = _smart(db, org, call)
     return {
-        "agent": _call_agent(db, org, call, contact, camp, flags, statements, memory),
+        "agent": _call_agent(db, org, call, contact, camp, flags, statements, memory, smart),
         "call_id": str(call.id),
         "org_id": str(org.id),
         "direction": call.direction,
@@ -149,16 +166,65 @@ def build_context(db, org: Org, call: Call) -> dict:
         "transfer_targets": [{"id": str(i), "name": n} for i, n in transfer_to],
         # The agent must wait for the other side to speak first on outbound calls ("ألو").
         "wait_for_greeting": call.direction == "out",
+        "smart": smart,
+        # 1.8 answering-machine detection on outbound calls, and what to do when one answers.
+        "voicemail": _voicemail(db, org, call, camp, flags, statements),
     }
 
 
+VOICEMAIL_CLOSE = {
+    "ar": "حاولنا التواصل معك، وبنعاود الاتصال في وقت ثاني إن شاء الله. شكراً لك.",
+    "en": "We tried to reach you and will call again another time. Thank you.",
+}
+
+
+def _voicemail(db, org: Org, call: Call, camp, flags: dict, statements: dict) -> dict:
+    """Detection on/off (feature flag `voicemail_detection`, on by default), the campaign's action
+    (retry = hang up and try later, hangup, message = leave a short message then hang up) and the
+    message itself: the campaign's text, or who is calling and why (compliance) + "we'll call again"."""
+    from app.compliance.engine import flag
+
+    lang = "ar" if (org.locale or "ar") == "ar" else "en"
+    st = statements.get(lang) or {}
+    parts = []
+    if flags.get("ai_disclosure"):
+        parts.append(st.get("ai_disclosure", ""))
+    custom = (camp.voicemail_message or "").strip() if camp is not None else ""
+    if custom:
+        parts.append(custom)
+    else:
+        if flags.get("call_reason"):
+            parts.append(st.get("company_and_reason", ""))
+        parts.append(VOICEMAIL_CLOSE[lang])
+    return {
+        "detect": call.direction == "out" and flag(db, "voicemail_detection", True),
+        "action": (camp.voicemail_action if camp is not None else "hangup") or "hangup",
+        "message": " ".join(p.strip() for p in parts if p and p.strip())[:600],
+        "language": lang,
+    }
+
+
+def _smart(db, org: Org, call: Call) -> dict:
+    from app.smart.context import smart_context
+
+    try:
+        with db.begin_nested():
+            return smart_context(db, org, call)
+    except Exception:  # noqa: BLE001 - a smart upgrade must never block a call
+        return {}
+
+
 def _call_agent(
-    db, org: Org, call: Call, contact, camp, flags: dict, statements: dict, memory
+    db, org: Org, call: Call, contact, camp, flags: dict, statements: dict, memory, smart: dict | None = None
 ) -> dict | None:
     """The compiled AI agent for this phone call (the voice-worker runs it as the "agent" handler).
 
     The call's own agent (campaign or line), else the company's first active agent. None = no agent yet.
+    Phase 4 upgrades (`smart`, from `smart_context`) are applied on top: the A/B variant's pinned
+    version, the prompt addendum (Hijri, research, referral, dialect), voice per lead and dialect voices.
     """
+    from app.smart.context import apply_smart, variant_agent
+
     agent = db.get(Agent, call.agent_id) if call.agent_id else None
     if agent is None or not agent.is_active:
         agent = (
@@ -168,6 +234,7 @@ def _call_agent(
         )
     if agent is None:
         return None
+    agent = variant_agent(db, agent, smart)
     notes = ["This call:"]
     notes.append(
         "- Direction: "
@@ -200,7 +267,7 @@ def _call_agent(
     compiled["tts_order"] = km.provider_order("tts")
     compiled["realtime_order"] = km.provider_order("realtime")
     compiled["session_id"] = str(call.id)
-    return compiled
+    return apply_smart(compiled, smart, call)
 
 
 @router.get("/calls/{call_id}/context")
@@ -311,6 +378,24 @@ async def upload_recording(call_id: uuid.UUID, request: Request) -> dict:
         return {"ok": True, "bytes": size}
 
 
+@router.get("/calls/{call_id}/sounds/{sound_id}")
+def call_sound(call_id: uuid.UUID, sound_id: uuid.UUID):
+    """1.9: the raw MP3/WAV of a sound linked to this call's agent (same company only). The
+    voice-worker decodes it once to 8 kHz for the phone line and caches it."""
+    from app.models import SoundAsset
+
+    db, org, call = _call_session(call_id)
+    with db:
+        sound = db.get(SoundAsset, sound_id)
+        if sound is None or not sound.storage_path or not os.path.isfile(sound.storage_path):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+        return FileResponse(
+            sound.storage_path,
+            media_type=sound.content_type or "application/octet-stream",
+            headers={"Cache-Control": "private, max-age=86400", "X-Sound-Kind": sound.kind},
+        )
+
+
 class TransferIn(BaseModel):
     member_id: uuid.UUID | None = None
 
@@ -359,6 +444,41 @@ class InboundIn(BaseModel):
     from_number: str = Field(default="", max_length=40)
 
 
+def _inbound_contact(db, phone: str | None) -> Contact | None:
+    """The caller's contact (created on their first call)."""
+    contact = (
+        db.execute(select(Contact).where(Contact.phone == phone)).scalar_one_or_none() if phone else None
+    )
+    if contact is None and phone:
+        first = db.execute(select(PipelineStage).order_by(PipelineStage.position)).scalars().first()
+        contact = Contact(phone=phone, source="inbound_call", stage_id=first.id if first else None)
+        db.add(contact)
+        db.flush()
+        db.add(ContactEvent(contact_id=contact.id, kind="created", title="inbound_call", meta={"by": "ai"}))
+    return contact
+
+
+def _record_missed(db, line: SimLine, from_number: str, reason: str) -> Call:
+    """An inbound call nobody answered (line takes no inbound calls, SIM Box could not reach the AI):
+    keep it in Calls and let the missed-call callback (3.10) ring them back."""
+    now = _now()
+    phone = normalize_phone(from_number) if from_number else None
+    contact = _inbound_contact(db, phone)
+    call = Call(
+        direction="in",
+        status="ringing",
+        contact_id=contact.id if contact else None,
+        line_id=line.id,
+        agent_id=line.inbound_agent_id,
+        remote_number=phone or from_number,
+        started_at=now,
+    )
+    db.add(call)
+    db.flush()
+    finish_call(db, call, status="no_answer", end_reason=reason[:32], hangup_by="system", now=now)
+    return call
+
+
 @router.post("/calls/inbound")
 def inbound(body: InboundIn) -> dict:
     """A customer is calling one of our SIMs. Decide who answers and create the call + lead."""
@@ -374,22 +494,17 @@ def inbound(body: InboundIn) -> dict:
         line = db.execute(
             select(SimLine).where(SimLine.box == body.box, SimLine.device == body.device)
         ).scalar_one()
-        if not line.enabled or line.direction == "outbound":
+        if not line.enabled:
             return {"action": "reject", "reason": "line_not_inbound"}
         if get_settings(db).calls_paused:
             return {"action": "reject", "reason": "stopped"}
+        if line.direction == "outbound":
+            # The SIM only makes calls; the caller is still a missed call worth calling back (3.10).
+            _record_missed(db, line, body.from_number, "line_outbound_only")
+            db.commit()
+            return {"action": "reject", "reason": "line_not_inbound"}
         phone = normalize_phone(body.from_number) if body.from_number else None
-        contact = (
-            db.execute(select(Contact).where(Contact.phone == phone)).scalar_one_or_none() if phone else None
-        )
-        if contact is None and phone:
-            first = db.execute(select(PipelineStage).order_by(PipelineStage.position)).scalars().first()
-            contact = Contact(phone=phone, source="inbound_call", stage_id=first.id if first else None)
-            db.add(contact)
-            db.flush()
-            db.add(
-                ContactEvent(contact_id=contact.id, kind="created", title="inbound_call", meta={"by": "ai"})
-            )
+        contact = _inbound_contact(db, phone)
         call = Call(
             direction="in",
             status="ringing",
@@ -405,6 +520,45 @@ def inbound(body: InboundIn) -> dict:
         ctx = build_context(db, org, call)
         db.commit()
         return {"action": "answer", "call_id": str(call.id), "context": ctx}
+
+
+class MissedIn(BaseModel):
+    box: str = Field(default="main", max_length=64)
+    device: str = Field(max_length=64)
+    from_number: str = Field(default="", max_length=40)
+    reason: str = Field(default="voice_worker_unreachable", max_length=32)
+
+
+@router.post("/calls/missed")
+def missed(body: MissedIn) -> dict:
+    """The SIM Box could not get an answer decision (voice-worker down): record the missed call so
+    the AI rings the caller back once the service is up (dialplan fallback, 3.10)."""
+    with SessionLocal() as raw:
+        org_id = raw.execute(
+            select(SimLine.org_id).where(SimLine.box == body.box, SimLine.device == body.device)
+        ).scalar_one_or_none()
+    if org_id is None:
+        return {"ok": False, "reason": "unknown_line"}
+    with scope_session(SessionLocal(), org_id) as db:
+        line = db.execute(
+            select(SimLine).where(SimLine.box == body.box, SimLine.device == body.device)
+        ).scalar_one()
+        if not line.enabled or get_settings(db).calls_paused:
+            return {"ok": False, "reason": "not_taking_calls"}
+        call = _record_missed(db, line, body.from_number, body.reason or "voice_worker_unreachable")
+        db.commit()
+        return {"ok": True, "call_id": str(call.id)}
+
+
+@router.get("/calls/missed")
+def missed_get(
+    device: str = Query(max_length=64),
+    box: str = Query(default="main", max_length=64),
+    from_number: str = Query(default="", alias="from", max_length=40),
+) -> PlainTextResponse:
+    """Same as POST, for the Asterisk dialplan's CURL() (token as a header, plain-text answer)."""
+    res = missed(MissedIn(box=box, device=device, from_number=from_number))
+    return PlainTextResponse("ok" if res.get("ok") else f"no {res.get('reason', '')}")
 
 
 class DeviceStatus(BaseModel):

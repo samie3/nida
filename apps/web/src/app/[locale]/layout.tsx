@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Providers } from "@/components/providers/providers";
+import { ServiceWorkerRegister } from "@/components/pwa/pwa";
 import { brand, brandName } from "@/config/brand";
 import { dirFor, routing } from "@/i18n/routing";
 import "../globals.css";
@@ -54,7 +55,10 @@ export default async function LocaleLayout({
       </head>
       <body className="min-h-dvh">
         <NextIntlClientProvider>
-          <Providers>{children}</Providers>
+          <Providers>
+            {children}
+            <ServiceWorkerRegister />
+          </Providers>
         </NextIntlClientProvider>
       </body>
     </html>

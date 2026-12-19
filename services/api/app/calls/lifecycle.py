@@ -1,11 +1,14 @@
 """Call state changes reported by the voice-worker, and what they mean for leads and callbacks."""
 
+import logging
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Call, Callback, Campaign, CampaignLead, Contact, ContactEvent, Org
+
+log = logging.getLogger("nida.calls")
 
 ENDED = ("completed", "no_answer", "busy", "voicemail", "failed", "canceled")
 NOT_REACHED = ("no_answer", "busy", "failed")
@@ -53,6 +56,8 @@ def finish_call(
         call.duration_seconds = int((now - call.answered_at).total_seconds())
     answered = status == "completed" and call.answered_at is not None
     call.ai_status = "pending" if answered else "none"
+    if status == "voicemail":  # 1.8: the voice-worker detected an answering machine
+        call.outcome = call.outcome or "voicemail"
 
     if call.contact_id:
         contact = db.get(Contact, call.contact_id)
@@ -72,11 +77,27 @@ def finish_call(
         if cb:
             if answered or status == "voicemail":
                 cb.status = "done"
+            elif cb.source == "missed_call":  # 3.10: one call-back per missed call, no retries
+                cb.status = "canceled"
+                cb.note = (cb.note + " not_reached").strip()
             else:  # not reached: try again later, once
                 cb.status, cb.due_at = "pending", now + timedelta(minutes=30)
                 cb.note = (cb.note + " retry").strip() if "retry" not in cb.note else cb.note
                 if cb.note.count("retry") > 1:
                     cb.status = "canceled"
+
+    if call.contact_id and status in ("no_answer", "busy"):
+        from app.automations.engine import emit  # Phase 3 automations ("no answer -> SMS")
+
+        emit(
+            db,
+            None,
+            "no_answer",
+            call.contact_id,
+            {"call_id": str(call.id), "status": status},
+            dedupe=f"call:{call.id}",
+            now=now,
+        )
 
     lead = db.get(CampaignLead, call.campaign_lead_id) if call.campaign_lead_id else None
     if lead is None and call.campaign_id and call.contact_id:
@@ -88,6 +109,15 @@ def finish_call(
     if lead is not None and lead.status in ("calling", "callback", "pending"):
         camp = db.get(Campaign, lead.campaign_id)
         _update_lead(lead, camp, call, status, now)
+
+    if call.direction == "in":  # 3.10: a missed inbound call -> the AI calls back
+        from app.calls.missed import schedule_callback
+
+        try:
+            with db.begin_nested():
+                schedule_callback(db, call, now)
+        except Exception:  # noqa: BLE001 - a call-back problem must never lose the call's own update
+            log.exception("missed-call callback failed for %s", call.id)
 
 
 def _update_lead(lead: CampaignLead, camp: Campaign | None, call: Call, status: str, now: datetime) -> None:

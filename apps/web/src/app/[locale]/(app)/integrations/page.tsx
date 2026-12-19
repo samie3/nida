@@ -9,7 +9,7 @@ import {
   ListOrdered,
   Mail,
   MessageCircle,
-  Plug,
+  MessageSquareText,
   Plus,
   RotateCcw,
   SlidersHorizontal,
@@ -31,9 +31,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { GoogleMark, GoogleTab } from "@/components/google/google-tab";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
-import { usePathname, useRouter } from "@/i18n/navigation";
+import type { ChannelStatus } from "@/components/phase3/types";
+import type { GoogleStatus } from "@/components/google/types";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { useFormat } from "@/lib/format";
@@ -185,27 +188,7 @@ function ProvidersTab() {
         })}
       </div>
 
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle>{t("otherTitle")}</CardTitle>
-          <CardDescription>{t("otherBody")}</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-3">
-          {[
-            { key: "google", icon: Plug },
-            { key: "whatsapp", icon: MessageCircle },
-            { key: "smtp", icon: Mail },
-          ].map(({ key, icon: Icon }) => (
-            <div key={key} className="flex items-center gap-3 rounded-2xl bg-surface-muted p-3 opacity-80">
-              <Icon className="size-5 text-muted" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{t(`other.${key}`)}</p>
-                <p className="text-xs text-subtle">{t("phase3")}</p>
-              </div>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <OtherConnections />
 
       <Sheet
         open={!!adding}
@@ -440,14 +423,97 @@ function UsageTab() {
   );
 }
 
-type Tab = "providers" | "order" | "usage";
+type Tab = "providers" | "order" | "usage" | "google";
+const TABS: Tab[] = ["providers", "order", "usage", "google"];
+const GoogleIcon = ({ className }: { className?: string }) => <GoogleMark className={className} />;
+
+/** Messaging channels (set up in Settings → Channels) and other connections, with live status. */
+function OtherConnections() {
+  const t = useTranslations("integrations");
+  const tg = useTranslations("google");
+  const { data } = useApi<ChannelStatus>("/messaging/channels");
+  const google = useApi<GoogleStatus>("/google/status").data;
+  const items = [
+    { key: "whatsapp", icon: MessageCircle, href: "/settings?tab=channels" },
+    { key: "smtp", icon: Mail, href: "/settings?tab=channels" },
+    { key: "sms", icon: MessageSquareText, href: "/settings?tab=channels" },
+    { key: "google", icon: GoogleIcon, href: "/integrations?tab=google" },
+  ] as const;
+  const channelOf = { whatsapp: "whatsapp", smtp: "email", sms: "sms" } as const;
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle>{t("otherTitle")}</CardTitle>
+        <CardDescription>{t("otherBody")}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {items.map(({ key, icon: Icon, href }) => {
+          const ch = key === "google" ? null : data?.[channelOf[key]];
+          const health: Health =
+            key === "google"
+              ? !google
+                ? "unknown"
+                : google.status === "connected"
+                  ? "green"
+                  : google.status === "error"
+                    ? "red"
+                    : "unknown"
+              : !ch
+                ? "unknown"
+                : !ch.enabled
+                  ? "red"
+                  : ch.ready
+                    ? ch.health
+                    : "unknown";
+          const status =
+            key === "google"
+              ? !google
+                ? "…"
+                : google.status === "connected"
+                  ? t("otherState.ready")
+                  : tg("setUp")
+              : !data
+                ? "…"
+                : !ch?.enabled
+                  ? t("otherState.off")
+                  : ch.ready
+                    ? t("otherState.ready")
+                    : t("otherState.setup");
+          const body = (
+            <>
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface-solid shadow-sm">
+                <Icon className="size-4 text-accent" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{t(`other.${key}`)}</p>
+                <p className="truncate text-xs text-subtle">{status}</p>
+              </div>
+              <StatusDot status={health} label={status} />
+            </>
+          );
+          return href ? (
+            <Link key={key} href={href} className="flex items-center gap-3 rounded-2xl bg-surface-muted p-3 transition hover:-translate-y-px hover:shadow-sm">
+              {body}
+            </Link>
+          ) : (
+            <div key={key} className="flex items-center gap-3 rounded-2xl bg-surface-muted p-3 opacity-80">
+              {body}
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+}
+
 
 function IntegrationsInner() {
   const t = useTranslations("integrations");
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const tab = (["providers", "order", "usage"].includes(params.get("tab") ?? "") ? params.get("tab") : "providers") as Tab;
+  const tab = (TABS.includes(params.get("tab") as Tab) ? params.get("tab") : "providers") as Tab;
+  const tg = useTranslations("google");
   return (
     <>
       <PageHeader title={t("title")} description={t("subtitle")} />
@@ -460,6 +526,7 @@ function IntegrationsInner() {
             { value: "providers", label: t("tabs.providers"), icon: KeyRound },
             { value: "order", label: t("tabs.order"), icon: ListOrdered },
             { value: "usage", label: t("tabs.usage"), icon: BarChart3 },
+            { value: "google", label: tg("tab"), icon: GoogleIcon },
           ]}
         />
       </div>
@@ -467,6 +534,7 @@ function IntegrationsInner() {
         {tab === "providers" && <ProvidersTab />}
         {tab === "order" && <OrderTab />}
         {tab === "usage" && <UsageTab />}
+        {tab === "google" && <GoogleTab />}
       </div>
     </>
   );

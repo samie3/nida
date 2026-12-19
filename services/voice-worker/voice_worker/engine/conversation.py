@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from voice_worker.engine import dialect as dialects
 from voice_worker.engine.speech import (
     FALLBACK_SORRY,
     REPROMPTS,
@@ -86,8 +87,11 @@ class ConversationEngine:
         clock: Callable[[], float] = time.monotonic,
         playback_events: bool = False,
         tick_seconds: float = 0.1,
+        tools=None,
     ):
         self.agent = agent
+        # Phase 3 call tools (agent_tools.CallTools): book_meeting, find_free_slots, send_whatsapp.
+        self.tools = tools
         self.keys = keys
         self.io = io
         self.knowledge = knowledge or NoKnowledge()
@@ -101,7 +105,8 @@ class ConversationEngine:
             TurnConfig(
                 wait_for_callee=b.get("wait_for_callee", True),
                 barge_in=b.get("barge_in", True),
-                fillers=b.get("fillers", True),
+                # A linked "thinking" sound plays on a slow reply even with spoken fillers off (1.9).
+                fillers=bool(b.get("fillers", True) or (agent.get("sounds") or {}).get("thinking")),
                 silence_timeout_s=float(b.get("silence_timeout_s", 7)),
                 max_silence_prompts=int(b.get("max_silence_prompts", 2)),
             ),
@@ -133,6 +138,15 @@ class ConversationEngine:
         self._started_at = clock()
         self.max_seconds = float(agent.get("max_session_seconds", 15 * 60))
         self.tts_chain = self._tts_chain()
+        # Phase 4 (1.15): first-reply latency = caller stops speaking -> first AI audio, per reply.
+        self.reply_latencies_ms: list[int] = []
+        self.first_greeting_ms: int | None = None
+        self._user_stop_at: float | None = None
+        # Phase 4 (1.7): dialect mirror switches to a matching dialect voice (pipeline mode).
+        self.dialect_mirror = bool(b.get("dialect_mirror"))
+        self.dialect_voices: dict = dict(agent.get("dialect_voices") or {})
+        self.dialect: str | None = None
+        self._heard = ""
 
     # ------------------------------------------------------------------ setup
     def _tts_chain(self) -> list[tuple[str, str]]:
@@ -190,6 +204,8 @@ class ConversationEngine:
         async def call(provider: str, key: str, config: dict) -> CallResult:
             voice = self.voice.get("realtime_voice") if provider == preferred else ""
             setup = realtime.RealtimeSetup(system_prompt=prompt, voice=voice or "", language=self.lang)
+            if self.tools is not None:
+                setup.tools = [*setup.tools, *self.tools.specs]
             session = await self.p.realtime(provider, key, config, setup)
             return CallResult(value=session, units=1, unit_type="sessions")
 
@@ -223,6 +239,7 @@ class ConversationEngine:
     async def on_user_started(self) -> None:
         if self._closed:
             return
+        self._user_stop_at = None
         if self.turns.state != State.USER_SPEAKING:
             self._audio = bytearray(b"".join(self._preroll))  # keep the first syllable
         await self._handle(self.turns.user_started())
@@ -230,12 +247,14 @@ class ConversationEngine:
     async def on_user_stopped(self) -> None:
         if self._closed:
             return
+        self._user_stop_at = self.clock()
         await self._handle(self.turns.user_stopped())
 
     async def on_user_text(self, text: str) -> None:
         text = (text or "").strip()[:2000]
         if not text or self._closed:
             return
+        self._user_stop_at = self.clock()
         if self.mode == "realtime" and self.rt is not None:
             await self._handle(self.turns.user_started())
             self.turns.user_stopped()
@@ -266,6 +285,40 @@ class ConversationEngine:
             await self.rt.close()
         await self.io.event({"type": "ended", "reason": reason})
         await self.io.hang_up()
+
+    # ------------------------------------------------------------------ outside control (phone)
+    async def stop_talking(self) -> None:
+        """Stop everything the AI is saying or preparing, and stop reacting (voicemail detected)."""
+        self.turns.ending = True
+        await self._cancel_reply()
+        for t in list(self._tasks):
+            if t is not asyncio.current_task() and not t.done():
+                t.cancel()
+        if self._ticker and not self._ticker.done():
+            self._ticker.cancel()
+        if self.rt is not None:
+            with contextlib.suppress(Exception):
+                await self.rt.interrupt()
+        await self.io.flush()
+        self._playing = False
+
+    async def say_line(self, text: str, timeout: float = 30.0) -> bool:
+        """Speak one fixed line (e.g. the voicemail message) and return when its audio is produced.
+        Pipeline TTS first; with live voice only, the realtime model is asked to say it verbatim."""
+        text = (text or "").strip()
+        if not text or self._closed:
+            return False
+        await self.io.event({"type": "transcript", "role": "assistant", "text": text})
+        try:
+            await asyncio.wait_for(self._say_sentences([text], []), timeout)
+            return True
+        except (AllProvidersFailed, ProviderError, TimeoutError):
+            pass
+        if self.rt is not None:
+            with contextlib.suppress(Exception):
+                await self.rt.send_text(f"(Say exactly this, then stop talking: {text})")
+                return True
+        return False
 
     # ------------------------------------------------------------------ the brain
     async def _handle(self, actions: list[Action]) -> None:
@@ -338,7 +391,50 @@ class ConversationEngine:
         if not self._turn_audio_started:
             self._turn_audio_started = True
             self.turns.bot_audio_started()
+            await self._mark_first_audio()
         await self.io.play(pcm)
+
+    # ------------------------------------------------------------------ Phase 4 meters
+    async def _mark_first_audio(self) -> None:
+        """First AI audio of a turn: record how long the caller waited after they stopped speaking."""
+        now = self.clock()
+        if self._user_stop_at is not None:
+            ms = int((now - self._user_stop_at) * 1000)
+            self._user_stop_at = None
+            if self.first_greeting_ms is None:
+                self.first_greeting_ms = ms
+            else:
+                self.reply_latencies_ms.append(ms)
+            await self.io.event({"type": "latency", "ms": ms})
+        elif self.first_greeting_ms is None:
+            self.first_greeting_ms = int((now - self._started_at) * 1000)
+
+    def _hear(self, text: str) -> None:
+        """Dialect mirror: after enough clear cues, speak with that dialect's voice (pipeline TTS)."""
+        if not self.dialect_mirror or self.dialect:
+            return
+        self._heard = f"{self._heard} {text}"[-2000:]
+        found = dialects.detect(self._heard)
+        if not found:
+            return
+        self.dialect = found
+        target = self.dialect_voices.get(found)
+        if target and target.get("provider") and target.get("voice") and self.mode == "pipeline":
+            self.voice = {**self.voice, "tts_provider": target["provider"], "tts_voice": target["voice"]}
+            self.tts_chain = self._tts_chain()
+            self._spawn(self.io.event({"type": "dialect", "dialect": found, "voice": target["voice"]}))
+
+    def metrics(self) -> dict:
+        """What the call reports at the end (`POST /internal/smart/calls/{id}/metrics`)."""
+        return {
+            "latencies_ms": list(self.reply_latencies_ms),
+            "first_greeting_ms": self.first_greeting_ms,
+            "mode": self.mode,
+            "provider": self.rt_provider
+            if self.mode == "realtime"
+            else (self.tts_chain[0][0] if self.tts_chain else ""),
+            "dialect": self.dialect,
+        }
 
     async def _speak(self, text: str) -> None:
         """Synthesize one sentence with the TTS fallback chain and play it."""
@@ -400,6 +496,11 @@ class ConversationEngine:
             await self._handle(self.turns.bot_stopped())
 
     # ------------------------------------------------------------------ pipeline reply
+    async def transcribe(self, audio: bytes) -> str:
+        """Speech-to-text for one caller turn through the org's STT chain (also used while a human
+        has taken over a phone call, for the transcript and shadow mode)."""
+        return await self._transcribe(audio)
+
     async def _transcribe(self, audio: bytes) -> str:
         langs = self.agent.get("languages") or ["ar"]
         hint = langs[0] if len(langs) == 1 else ""
@@ -442,6 +543,7 @@ class ConversationEngine:
                 return
             await self.io.event({"type": "transcript", "role": "user", "text": text})
             self.lang = detect_lang(text, self.lang)
+            self._hear(text)
             found = {"block": "", "results": []}
             with contextlib.suppress(Exception):
                 found = await asyncio.wait_for(self.knowledge.search(text), 1.5)
@@ -522,11 +624,13 @@ class ConversationEngine:
                     if not self._turn_audio_started:
                         self._turn_audio_started = True
                         self.turns.bot_audio_started()
+                        await self._mark_first_audio()
                     await self.io.play(ev.audio)
                 elif ev.kind == "interrupted":
                     await self.io.flush()
                 elif ev.kind == "user_text" and ev.text.strip():
                     self.lang = detect_lang(ev.text, self.lang)
+                    self._hear(ev.text)
                     self.history.append({"role": "user", "content": ev.text})
                     await self.io.event({"type": "transcript", "role": "user", "text": ev.text})
                 elif ev.kind == "bot_text" and ev.text.strip():
@@ -549,6 +653,16 @@ class ConversationEngine:
                         self.turns.ending = True
                         await rt.send_tool_result(ev.call_id, ev.name, {"ok": True})
                         self._spawn(self._hang_up_later(6))
+                    elif self.tools is not None and ev.name in self.tools.names:
+                        if self.sounds.get("hold"):  # the caller hears hold music while we work
+                            await self.io.event(
+                                {"type": "sound", "slot": "hold", "sound_id": self.sounds["hold"]}
+                            )
+                        result: dict = {"ok": False, "error": "unavailable"}
+                        with contextlib.suppress(Exception):
+                            result = await asyncio.wait_for(self.tools.run(ev.name, dict(ev.args or {})), 9)
+                        await self.io.event({"type": "tool", "name": ev.name, "ok": bool(result.get("ok"))})
+                        await rt.send_tool_result(ev.call_id, ev.name, result)
                 elif ev.kind == "closed":
                     break
         except asyncio.CancelledError:

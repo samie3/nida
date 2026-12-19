@@ -23,8 +23,8 @@ from app.sector_templates import SECTORS
 
 router = APIRouter(prefix="/auth", tags=["signup"])
 _s = get_settings()
-signup_limiter = RateLimiter(_s.signup_max_per_ip_hour, 3600)
-resend_limiter = RateLimiter(3, 3600)
+signup_limiter = RateLimiter(_s.signup_max_per_ip_hour, 3600, name="signup")
+resend_limiter = RateLimiter(3, 3600, name="resend")
 
 
 class SignupIn(PasswordMixin):

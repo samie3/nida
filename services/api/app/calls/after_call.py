@@ -104,7 +104,10 @@ def process_pending(now: datetime | None = None, limit: int = 20) -> dict:
                 failed += 1
                 log.exception("after-call failed for %s", call_id)
     purged = purge_old_recordings(now)
-    return {"processed": done, "failed": failed, "purged": purged}
+    from app.privacy import purge_sensitive_transcripts
+
+    cleared = purge_sensitive_transcripts(now)  # 5.12 stricter retention for sensitive companies
+    return {"processed": done, "failed": failed, "purged": purged, "transcripts_cleared": cleared}
 
 
 def _customer_text(transcript: list[dict]) -> list[str]:
@@ -138,6 +141,12 @@ def _ensure_transcript(db: Session, org: Org, call: Call) -> list[dict]:
     return turns
 
 
+def _sensitive(db: Session, org: Org) -> bool:
+    from app.privacy import is_sensitive
+
+    return is_sensitive(db, org.id)
+
+
 def _memory_text(mem: ContactMemory | None) -> str:
     if not mem:
         return ""
@@ -160,7 +169,9 @@ def _analyse(db: Session, org: Org, call: Call, contact: Contact | None, transcr
         f"Transcript:\n{lines[:12000]}"
     )
     try:
-        return complete_json(db, SYSTEM, user)
+        from app.privacy import SENSITIVE_RULE, is_sensitive
+
+        return complete_json(db, SYSTEM + (SENSITIVE_RULE if is_sensitive(db, org.id) else ""), user)
     except (AllProvidersFailed, ProviderError, ValueError, json.JSONDecodeError, KeyError) as exc:
         call.ai_error = f"llm: {type(exc).__name__}: {exc}"[:500]
         return {}
@@ -242,11 +253,23 @@ def process_call(db: Session, org: Org, call: Call, now: datetime) -> None:
                 contact_id=contact.id,
                 kind="call_summary",
                 title=call.outcome,
-                body=call.summary,
+                body="" if _sensitive(db, org) else call.summary,  # 5.12: no call text in the timeline
                 meta={"call_id": str(call.id), "by": "ai", "next_step": call.next_step},
             )
         )
     call.ai_status = "done"
+    if contact:
+        from app.automations.engine import emit  # Phase 3 automations ("interested -> WhatsApp")
+
+        emit(
+            db,
+            org,
+            "call_outcome",
+            contact.id,
+            {"call_id": str(call.id), "outcome": call.outcome, "sentiment": call.sentiment or ""},
+            dedupe=f"call:{call.id}",
+            now=now,
+        )
 
 
 def schedule_callback(
@@ -293,7 +316,9 @@ def _update_memory(db: Session, contact: Contact, call: Call, analysis: dict, lo
         if isinstance(fact, str) and fact.strip() and fact.strip() not in plain:
             plain.insert(0, fact.strip()[:300])
     calls, plain = calls[:MEMORY_KEEP], plain[:FACTS_KEEP]
-    mem.facts = plain + calls
+    # Phase 4: keep the pre-call research note (smart/research.py) across calls.
+    research = [f for f in facts if isinstance(f, dict) and f.get("type") == "research"]
+    mem.facts = plain + calls + research
     lines = [f"- {c['date']} ({c['outcome']}): {c['summary']}" for c in calls]
     mem.summary = "\n".join(([" · ".join(plain[:8])] if plain else []) + lines)[:4000]
 
@@ -316,10 +341,11 @@ def purge_old_recordings(now: datetime) -> int:
 
     count = 0
     with SessionLocal() as raw:
-        settings = raw.execute(
-            select(ComplianceSettings.org_id, ComplianceSettings.recording_retention_days)
-        ).all()
-    for org_id, days in settings:
+        settings = raw.execute(select(ComplianceSettings.org_id, ComplianceSettings)).all()
+    from app.privacy import effective_retention
+
+    for org_id, row in settings:
+        days = effective_retention(row)[0]  # sensitive mode keeps recordings for less time
         if not days or days <= 0:
             continue
         cutoff = now - timedelta(days=days)

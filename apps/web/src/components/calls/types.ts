@@ -102,6 +102,41 @@ export type Line = {
   answered_today: number;
   in_call: boolean;
   health: "green" | "yellow" | "red" | "unknown";
+  /** 3.9 SIM reputation: the dialer skips a resting line. */
+  resting: boolean;
+  rested_until: string | null;
+  rest_reason: string | null;
+  rest_answer_rate: number | null;
+  recent_answer_rate: number | null;
+  recent_calls: number;
+};
+
+/** Phones → Line protection (missed-call callback, SIM reputation, watchdog alerts). */
+export type Protection = {
+  missed_call_callback: boolean;
+  missed_call_window_minutes: number;
+  reputation_enabled: boolean;
+  reputation_min_answer_rate: number;
+  reputation_min_sample: number;
+  reputation_window_calls: number;
+  reputation_rest_hours: number;
+  watchdog_alerts: boolean;
+  alert_whatsapp: string[];
+  alert_emails: string[];
+};
+
+export type Incident = {
+  id: string;
+  kind: "voice_worker_down" | "simbox_unreachable" | "simbox_silent" | "line_down" | "stuck_calls" | "sim_rested";
+  target: string;
+  title: string;
+  status: "open" | "resolved";
+  opened_at: string;
+  last_bad_at: string;
+  resolved_at: string | null;
+  count: number;
+  actions: { at: string; action: string; ok: boolean; detail?: string }[];
+  detail: string;
 };
 
 export type CampaignStats = {
@@ -140,6 +175,7 @@ export type Campaign = {
   retry_minutes: number;
   no_answer_action: "retry" | "skip";
   voicemail_action: "retry" | "hangup" | "message";
+  voicemail_message: string;
   paused_reason: string | null;
   started_at: string | null;
   created_at: string;

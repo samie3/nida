@@ -59,8 +59,16 @@ class KeySource(Protocol):
 class ApiKeySource:
     """Leases keys from the API's key_manager over the internal network."""
 
-    def __init__(self, org_id: str, base_url: str, token: str, client: httpx.AsyncClient | None = None):
+    def __init__(
+        self,
+        org_id: str,
+        base_url: str,
+        token: str,
+        client: httpx.AsyncClient | None = None,
+        call_id: str | None = None,
+    ):
         self.org_id = org_id
+        self.call_id = call_id  # Phase 4 cost meter: phone calls tag every spend with their call id
         self.base_url = base_url.rstrip("/")
         self.headers = {"X-Internal-Token": token}
         self.client = client or httpx.AsyncClient(timeout=5.0, trust_env=False)
@@ -95,6 +103,8 @@ class ApiKeySource:
             body.update(error_kind=error.kind, message=str(error)[:300], retry_after=error.retry_after)
         if result is not None:
             body.update(units=result.units, unit_type=result.unit_type, cost_usd=result.cost_usd)
+        if self.call_id:
+            body["call_id"] = self.call_id
         try:
             await self.client.post(f"{self.base_url}/internal/keys/report", json=body, headers=self.headers)
         except httpx.HTTPError:

@@ -8,8 +8,8 @@ Flow for one browser test:
   4. Pipecat runs the session; every provider call leases a key from the API's key_manager.
 """
 
+import contextlib
 import logging
-import time
 from collections.abc import Awaitable, Callable
 
 import httpx
@@ -21,6 +21,7 @@ from voice_worker.config import Settings, get_settings
 from voice_worker.engine import phone
 from voice_worker.keys import ApiKeySource, KeyedCaller
 from voice_worker.telephony import install as install_telephony
+from voice_worker.tickets import UsedTickets, make_used_tickets  # noqa: F401 - UsedTickets re-exported
 
 log = logging.getLogger("nida.voice")
 
@@ -53,22 +54,6 @@ class ApiKnowledge:
         )
         r.raise_for_status()
         return r.json()
-
-
-class UsedTickets:
-    """Each ticket opens one session. Kept in memory (tickets expire in ~2 minutes anyway)."""
-
-    def __init__(self, ttl: float = 600.0):
-        self.ttl = ttl
-        self._seen: dict[str, float] = {}
-
-    def claim(self, ticket: str) -> bool:
-        now = time.monotonic()
-        self._seen = {t: at for t, at in self._seen.items() if now - at < self.ttl}
-        if ticket in self._seen:
-            return False
-        self._seen[ticket] = now
-        return True
 
 
 async def resolve_ticket(settings: Settings, client: httpx.AsyncClient, ticket: str) -> dict:
@@ -106,7 +91,7 @@ def create_app(
     app = FastAPI(title="Nida voice-worker", version="0.2.0", docs_url=None, redoc_url=None)
     install_telephony(app)  # phone bridge (Phase 2): /telephony/* + AudioSocket server
     phone.install()  # the AI agent answers phone calls (CALL_HANDLER=auto|agent)
-    app.state.used_tickets = UsedTickets()
+    app.state.used_tickets = make_used_tickets()
     app.state.active_sessions = 0
     run_session = runner or _default_runner
     # Internal network only: never route API calls through an HTTP(S)_PROXY from the environment.
@@ -168,6 +153,59 @@ def create_app(
                 app.state.active_sessions -= 1
         finally:
             await client.aclose()
+
+    @app.websocket("/ws/supervise")
+    async def supervise(websocket: WebSocket) -> None:
+        """Phase 3.4: a team member listens to / whispers on / takes over a live phone call."""
+        from voice_worker.telephony import router as telephony_router
+        from voice_worker.telephony.supervise import (
+            CLOSE_BAD_ORIGIN as S_ORIGIN,
+        )
+        from voice_worker.telephony.supervise import (
+            CLOSE_BAD_TICKET as S_TICKET,
+        )
+        from voice_worker.telephony.supervise import (
+            CLOSE_NOT_CONFIGURED as S_CONF,
+        )
+        from voice_worker.telephony.supervise import (
+            CLOSE_NOT_LIVE,
+            resolve_supervise_ticket,
+            run_supervisor,
+        )
+
+        s = settings_factory()
+        await websocket.accept()
+        if not origin_allowed(websocket.headers.get("origin", ""), s.allowed_origins):
+            await websocket.close(code=S_ORIGIN, reason="origin_not_allowed")
+            return
+        if not s.internal_api_token:
+            await websocket.close(code=S_CONF, reason="not_configured")
+            return
+        ticket = websocket.query_params.get("ticket", "")
+        if not (10 <= len(ticket) <= 4000) or not app.state.used_tickets.claim(ticket):
+            await websocket.close(code=S_TICKET, reason="bad_ticket")
+            return
+        client = make_client()
+        try:
+            claims = await resolve_supervise_ticket(client, s.api_internal_url, s.internal_api_token, ticket)
+        finally:
+            await client.aclose()
+        if not claims:
+            await websocket.close(code=S_TICKET, reason="bad_ticket")
+            return
+        try:
+            session = telephony_router.manager().sessions.get(claims["call_id"])
+        except Exception:  # noqa: BLE001 - telephony not started
+            session = None
+        if session is None or session.ended.is_set():
+            await websocket.close(code=CLOSE_NOT_LIVE, reason="call_not_live")
+            return
+        try:
+            await run_supervisor(websocket, session, claims)
+        except WebSocketDisconnect:
+            pass
+        with contextlib.suppress(RuntimeError):
+            await websocket.close()
 
     return app
 

@@ -93,3 +93,134 @@ def test_schedule():
     names = {c.name for c in worker.WorkerSettings.cron_jobs}
     assert any("dialer_tick" in n for n in names) and any("after_call_run" in n for n in names)
     assert {f.__name__ for f in worker.WorkerSettings.functions} >= {"dialer_tick", "after_call_run"}
+
+
+# ---------------- Phase 3: messaging, automations, daily report ----------------
+@pytest.mark.parametrize(
+    ("fn", "path"),
+    [
+        ("messaging_tick", "/internal/messaging/tick"),
+        ("automations_tick", "/internal/automations/tick"),
+        ("daily_report_tick", "/internal/reports/daily/tick"),
+    ],
+)
+def test_phase3_ticks_post_to_api(token, fn, path):
+    seen: list = []
+    client = worker.api_client(mock_api(seen, body={"orgs": 1}))
+    res = asyncio.run(getattr(worker, fn)({"http": client}))
+    asyncio.run(client.aclose())
+    assert res == {"orgs": 1}
+    assert seen[0].url.path == path and seen[0].headers["x-internal-token"] == "tok"
+
+
+def test_phase3_ticks_registered():
+    names = {f.__name__ for f in WorkerSettings.functions}
+    assert {"messaging_tick", "automations_tick", "daily_report_tick"} <= names
+    crons = {c.name.split(".")[-1] if c.name else "" for c in WorkerSettings.cron_jobs}
+    assert any("automations_tick" in c for c in crons)
+
+
+# ---------------- Google Workspace ----------------
+def test_google_jobs_call_the_api(token):
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen, body={"orgs": []}))}
+    assert asyncio.run(worker.google_tick(ctx)) == {"orgs": []}
+    asyncio.run(worker.google_backup(ctx))
+    assert [str(r.url) for r in seen] == [
+        "http://api:8000/internal/google/tick",
+        "http://api:8000/internal/google/backup/run",
+    ]
+    names = {f.__name__ for f in WorkerSettings.functions}
+    assert {"google_tick", "google_backup"} <= names
+    assert worker._minutes(300) == {0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55}
+
+
+def test_google_jobs_skip_without_token(monkeypatch):
+    monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
+    assert asyncio.run(worker.google_tick({})) == {"skipped": "internal_api_token_not_set"}
+
+
+# ---------------- Phase 4: smart upgrades ----------------
+def test_smart_jobs_post_to_their_endpoints_and_are_scheduled(token):
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen, body={"orgs": 1}))}
+    assert asyncio.run(worker.smart_tick(ctx)) == {"orgs": 1}
+    assert asyncio.run(worker.smart_daily(ctx)) == {"orgs": 1}
+    assert [r.url.path for r in seen] == ["/internal/smart/tick", "/internal/smart/daily"]
+    scheduled = {c.coroutine.__name__ for c in WorkerSettings.cron_jobs}
+    assert {"smart_tick", "smart_daily"} <= scheduled
+
+
+# ---------------- 3.14: self-healing watchdog ----------------
+def voice_worker(status: int = 200, body: dict | None = None, fail: bool = False):
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/telephony/status"
+        assert request.headers["X-Internal-Token"] == "tok"
+        if fail:
+            raise httpx.ConnectError("refused")
+        return httpx.Response(status, json=body or {})
+
+    return httpx.MockTransport(handler)
+
+
+def test_watchdog_probes_the_voice_worker_and_posts_to_the_api(token):
+    seen = []
+    status = {
+        "transport": "asterisk",
+        "calls": ["c1", "c2"],
+        "health": {"transport": "asterisk", "ok": False, "error": "SIM Box unreachable: ConnectError"},
+    }
+    ctx = {
+        "http": worker.api_client(mock_api(seen, body={"orgs": 1, "opened": 1})),
+        "voice_transport": voice_worker(body=status),
+    }
+    assert asyncio.run(worker.watchdog_tick(ctx)) == {"orgs": 1, "opened": 1}
+    req = seen[0]
+    assert req.url.path == "/internal/watchdog/run" and req.headers["X-Internal-Token"] == "tok"
+    import json
+
+    probe = json.loads(req.content)["voice_worker"]
+    assert probe == {
+        "ok": True,
+        "transport": "asterisk",
+        "transport_ok": False,
+        "transport_error": "SIM Box unreachable: ConnectError",
+        "calls": ["c1", "c2"],
+    }
+
+
+def test_watchdog_reports_a_dead_voice_worker_and_survives_a_dead_api(token):
+    seen = []
+    ctx = {"http": worker.api_client(mock_api(seen)), "voice_transport": voice_worker(fail=True)}
+    asyncio.run(worker.watchdog_tick(ctx))
+    import json
+
+    assert json.loads(seen[0].content)["voice_worker"] == {"ok": False, "error": "unreachable: ConnectError"}
+    assert asyncio.run(worker.probe_voice_worker(voice_worker(status=500))) == {
+        "ok": False,
+        "error": "http_500",
+    }
+    off = asyncio.run(worker.probe_voice_worker(voice_worker(status=503)))
+    assert off == {"ok": True, "calls": None, "transport": None}
+
+    def boom(request):
+        raise httpx.ConnectError("api down")
+
+    ctx = {"http": worker.api_client(httpx.MockTransport(boom)), "voice_transport": voice_worker(body={})}
+    res = asyncio.run(worker.watchdog_tick(ctx))
+    assert res["error"] == "api_unreachable" and res["voice_worker"]["ok"] is True
+
+
+def test_watchdog_is_scheduled_every_minute(monkeypatch):
+    names = {f.__name__ for f in WorkerSettings.functions}
+    assert "watchdog_tick" in names
+    [job] = [c for c in WorkerSettings.cron_jobs if c.name.endswith("watchdog_tick")]
+    assert job.minute == set(range(60)) and job.second == {25}
+    monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
+    assert asyncio.run(worker.watchdog_tick({})) == {"skipped": "internal_api_token_not_set"}
+
+
+def test_api_client_drops_idle_connections_before_the_api_does():
+    # uvicorn closes idle keep-alive connections after 5 s; reusing one it just closed lost a tick.
+    client = worker.api_client()
+    assert client._transport._pool._keepalive_expiry < 5

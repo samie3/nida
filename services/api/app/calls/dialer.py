@@ -20,9 +20,10 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app import clock
+from app.calls import missed, reputation
 from app.calls.dispatch import Dispatcher, DispatchError, get_dispatcher
 from app.calls.lifecycle import finish_call
-from app.compliance.engine import Rules, check_contact, check_time, get_settings, parse_hhmm
+from app.compliance.engine import Decision, Rules, check_contact, check_time, get_settings, parse_hhmm
 from app.config import get_settings as app_settings
 from app.db import SessionLocal
 from app.models import (
@@ -36,6 +37,7 @@ from app.models import (
     Org,
     SimLine,
 )
+from app.smart import dialer_hooks as smart_hooks
 from app.tenancy import scope_session
 
 log = logging.getLogger("nida.dialer")
@@ -139,15 +141,21 @@ def free_lines(db: Session, org: Org, now: datetime) -> list[SimLine]:
             .group_by(Call.line_id)
         ).all()
     )
+    # The rest gap protects the SIM from looking like an auto-dialer: only our own outbound calls count
+    # (a customer calling in, or a missed inbound call, must not delay the call-back).
     last_end = dict(
         db.execute(
-            select(Call.line_id, func.max(Call.ended_at)).where(Call.line_id.in_(ids)).group_by(Call.line_id)
+            select(Call.line_id, func.max(Call.ended_at))
+            .where(Call.line_id.in_(ids), Call.direction == "out")
+            .group_by(Call.line_id)
         ).all()
     )
     out = []
     for ln in lines:
         if ln.id in busy or today.get(ln.id, 0) >= ln.daily_cap:
             continue
+        if ln.rested_until is not None and ln.rested_until > now:
+            continue  # 3.9 SIM reputation: resting after a low answer rate
         ended = last_end.get(ln.id)
         if ended and ended + timedelta(seconds=ln.rest_seconds) > now:
             continue  # SIM rest period between calls
@@ -169,6 +177,13 @@ def org_tick(db: Session, org: Org, now: datetime, dispatcher: Dispatcher) -> Ti
     sweep_stale(db, now)
     complete_finished_campaigns(db, now)
     db.commit()
+
+    try:  # 3.9 SIM reputation (rest / wake lines); never blocks the dialer
+        with db.begin_nested():
+            reputation.evaluate(db, org, now)
+        db.commit()
+    except Exception:  # noqa: BLE001
+        log.exception("sim reputation check failed for org %s", org.id)
 
     rules = Rules.load(db, org)
     gate = check_time(rules, now)
@@ -265,6 +280,13 @@ def _place_campaign_lead(db, org, camp, line, now, dispatcher, company, res) -> 
             res.blocked[reason] = res.blocked.get(reason, 0) + 1
             db.commit()
             continue
+        # Phase 4.6: a clearly better (and allowed) hour soon for this lead? Move it there.
+        later = smart_hooks.defer_until(db, org, camp, contact, lead, now)
+        if later is not None:
+            lead.next_attempt_at = later
+            res.blocked["best_time"] = res.blocked.get("best_time", 0) + 1
+            db.commit()
+            continue
         call = Call(
             direction="out",
             status="queued",
@@ -280,6 +302,7 @@ def _place_campaign_lead(db, org, camp, line, now, dispatcher, company, res) -> 
         lead.attempts += 1
         db.flush()
         lead.last_call_id = call.id
+        smart_hooks.on_call_created(db, camp, contact, call)  # Phase 4.7: A/B variant
         return _dispatch(db, org, call, line, now, dispatcher, company, camp.reason, res)
     return False
 
@@ -292,6 +315,9 @@ def _place_callback(db, org, cb: Callback, line, now, dispatcher, company, res) 
         if contact
         else None
     )
+    if decision is not None and decision.allowed and cb.source == missed.SOURCE:
+        if missed.consent_revoked(db, contact.id):  # 3.10: they withdrew consent since calling us
+            decision = Decision(False, "consent_revoked")
     if decision is None or not decision.allowed:
         cb.status, cb.note = "canceled", decision.reason if decision else "missing_contact"
         db.commit()
@@ -310,6 +336,8 @@ def _place_callback(db, org, cb: Callback, line, now, dispatcher, company, res) 
     cb.status = "calling"
     db.flush()
     reason = cb.requested_text and f"callback: {cb.requested_text}" or (camp.reason if camp else "")
+    if cb.source == missed.SOURCE:
+        reason = missed.reason_text(org.locale)
     return _dispatch(db, org, call, line, now, dispatcher, company, reason, res)
 
 

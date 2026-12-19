@@ -12,6 +12,8 @@ const API = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
 const FORWARD_REQ = ["content-type", "cookie", "accept", "accept-language", "user-agent", "range", "if-range"];
 // Payment providers sign their webhooks in these headers; the API verifies them on the raw body.
 const WEBHOOK_HEADERS = ["stripe-signature", "hashstring", "x-fake-signature"];
+// Meta signs WhatsApp Cloud API webhooks (/webhooks/whatsapp/<org>) with the app secret in this header.
+const MESSAGING_WEBHOOK_HEADERS = ["x-hub-signature-256"];
 const DROP_RES = new Set(["content-encoding", "content-length", "transfer-encoding", "connection"]);
 
 async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
@@ -33,6 +35,12 @@ async function forward(req: NextRequest, ctx: { params: Promise<{ path: string[]
   }
   if (path[0] === "billing" && path[1] === "webhooks") {
     for (const h of WEBHOOK_HEADERS) {
+      const v = req.headers.get(h);
+      if (v) headers.set(h, v);
+    }
+  }
+  if (path[0] === "webhooks") {
+    for (const h of MESSAGING_WEBHOOK_HEADERS) {
       const v = req.headers.get(h);
       if (v) headers.set(h, v);
     }

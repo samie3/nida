@@ -1,10 +1,11 @@
 "use client";
-import { CalendarClock, ChevronLeft, ChevronRight, History, PhoneCall, PhoneOff, Radio, Search } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, Headphones, History, PhoneCall, PhoneOff, Radio, Search } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
 import { CallingBanner, CallStatusBadge, DirectionIcon, OutcomeBadge, useDuration, useNow, usePoll } from "@/components/calls/shared";
 import { StopAllButton } from "@/components/calls/stop-all";
+import { SuperviseSheet } from "@/components/calls/supervise-sheet";
 import type { CallPage, CallRow, Callback, LiveBoard } from "@/components/calls/types";
 import { useCan } from "@/components/shell/me-context";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +64,7 @@ function LiveTab() {
   const { data, loading, error, reload } = useApi<LiveBoard>("/calls/live");
   usePoll(reload, 3000);
   const now = useNow(1000);
+  const [watching, setWatching] = React.useState<CallRow | null>(null);
 
   if (error && !data) return <Card className="p-6 text-sm text-danger">{errorText(error)}</Card>;
   if (loading && !data) return <Card className="p-6"><SkeletonRows rows={3} /></Card>;
@@ -102,6 +104,11 @@ function LiveTab() {
                     {c.campaign_name && <span className="hidden text-xs text-muted sm:inline">{c.campaign_name}</span>}
                     <CallStatusBadge status={c.status} />
                     <span className="w-14 text-end text-sm tabular text-muted">{dur((now - new Date(since).getTime()) / 1000)}</span>
+                    {canEdit && c.status === "in_progress" && (
+                      <Button size="sm" variant="secondary" onClick={() => setWatching(c)} aria-label={t("listenLive")}>
+                        <Headphones /> <span className="hidden sm:inline">{t("listenLive")}</span>
+                      </Button>
+                    )}
                     {canEdit && (
                       <ConfirmButton
                         size="sm"
@@ -127,6 +134,7 @@ function LiveTab() {
           </ul>
         )}
       </Card>
+      <SuperviseSheet call={watching} onClose={() => setWatching(null)} />
     </div>
   );
 }
