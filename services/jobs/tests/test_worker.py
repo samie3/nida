@@ -218,3 +218,9 @@ def test_watchdog_is_scheduled_every_minute(monkeypatch):
     assert job.minute == set(range(60)) and job.second == {25}
     monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
     assert asyncio.run(worker.watchdog_tick({})) == {"skipped": "internal_api_token_not_set"}
+
+
+def test_api_client_drops_idle_connections_before_the_api_does():
+    # uvicorn closes idle keep-alive connections after 5 s; reusing one it just closed lost a tick.
+    client = worker.api_client()
+    assert client._transport._pool._keepalive_expiry < 5

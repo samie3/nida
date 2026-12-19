@@ -2,14 +2,13 @@
 
 _Last updated: 2026-12-19 (Riyadh time). Written in plain words for the owner and for the next AI._
 
-## Newest (2026-12-18, branch `featC`): Nida runs in Docker, ready for a real server
-- **Docker packaging.** The api, jobs and voice-worker images were built and started with `docker compose` and their
-  health checks went green. Fixed along the way: the jobs worker was calling the API at the wrong address inside
-  Docker (nothing timed ever ran), the API was not shutting down cleanly, images were bigger than needed, no image had
-  a health check of its own. `scripts/smoke.sh` checks every service, the pages, and a full sign-up + log-in through
-  the website. Still to prove: the web image build and a full `scripts/smoke.sh` pass on the whole stack (see the
-  "Status" line in `docs/MASTER_CHECKLIST.md` 13.5). CI has the job but GitHub Actions does not run until the
-  account's billing is fixed.
+## Newest (2026-12-19): everything merged into `main`; Nida runs in Docker, ready for a real server
+- **Docker works, for real (proven 2026-12-19).** All images (api, jobs, voice-worker, web) were built, the whole
+  stack started with `docker compose up -d`, every container went healthy, and `scripts/smoke.sh` passed: health
+  checks, Arabic and English pages, the app-install files, and a new company signing up, logging out and logging in
+  through the website. Fixed along the way: the jobs worker called the API at the wrong address inside Docker
+  (nothing timed ever ran), it sometimes lost a timed job on a closed connection, the API did not shut down cleanly,
+  images were bigger than needed, no image had a health check of its own.
 - **One command makes the settings file with strong secrets:** `scripts/gen-env.sh` (Mac/Linux/server) or
   `scripts/gen-env.ps1` (Windows). `docs/RUN_ON_WINDOWS.md` uses it now.
 - **Put it on the internet:** `docs/DEPLOY.md` (rent a server, point the domain, one command, automatic HTTPS
@@ -29,7 +28,7 @@ records every call, writes a summary after each call, and follows the Saudi call
 consent, "don't call me" list). Many companies can use one Nida (each sees only its own data), so it can be sold
 as a monthly service.
 
-## What works today (all of this is on `phase-release` and passes its automated tests)
+## What works today (all of this is on `main` and passes its automated tests)
 - **Sign up and log in**, company setup wizard, team roles (owner, admin, agent, viewer), Arabic and English,
   light and dark look, works on a phone screen.
 - **Business Workspace:** company profile, opening hours, services and prices, instructions, knowledge files
@@ -101,7 +100,7 @@ Developer details (commands, test setup): `docs/DEVELOPMENT.md`. Design of the s
 | GitHub automatic checks (CI) on `main` (commit `1694258`) | green |
 
 ## Known gaps (also listed in the checklist)
-- Not yet tried with real AI keys, a real modem/SIM, real payments, a real WhatsApp/email account, or a real server (owner items above).
+- Not yet tried with real AI keys, a real modem/SIM, real payments, a real WhatsApp/email account, or on a real internet server with your domain (owner items above).
 - Voicemail thresholds, the modem restart and busy-vs-no-answer have only run on the pretend line; tune them on the real EC25.
 - Transfer to a human (and warm handoff) needs a second modem line: the API picks the person, the call is not bridged yet.
 - Social DMs (Phase 6) are not built.
@@ -111,11 +110,11 @@ Developer details (commands, test setup): `docs/DEVELOPMENT.md`. Design of the s
 Every side branch is merged: `platform-wip`, `phase-3-wip` (SMS, WhatsApp, email, Inbox, automations, calendar,
 reports, live listen/whisper/take-over), `google-workspace-wip`, `phase-4-wip` (smart upgrades), and the
 2026-12-18 work (telephony extras, UI audit fixes + PWA, production Docker files, Sheets report export).
-The result is GitHub branch **`phase-release`**; it becomes `main` once the Docker smoke test passes.
+All of it is on **`main`** (merged from branch `phase-release` on 2026-12-19).
 One database migration head: `tel_0001`.
 Tested locally 2026-12-19 (GitHub Actions is off until the account's billing is fixed): API all tests pass,
-voice-worker 89, jobs 19, simbox 11, web lint + typecheck + 19 tests + production build.
-The old `-wip` branches and `phase-1…phase-5`, `integ-wip` can be deleted after `phase-release` is on `main`.
+voice-worker 89, jobs 20, simbox 11, web lint + typecheck + 19 tests + production build, plus the full Docker smoke test.
+The old `-wip` branches and `phase-1…phase-5`, `integ-wip` can now be deleted.
 
 ## Continue with Cursor, OpenCode, Claude Code or any AI (if Hark stops)
 1. Install **Git** and **GitHub Desktop** (or use Cursor's built-in Git). Sign in as `samie3`.

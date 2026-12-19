@@ -176,7 +176,7 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 | 13.2 | Dark / light mode | ✅ | `apps/web/src/components/shell/preferences.tsx` |
 | 13.3 | Works on phone and tablet; installs as an app (PWA) | ✅ | Responsive screens, `manifest.ts`, icons, service worker `apps/web/public/sw.js` with offline page `offline.html`, registered in production builds (`components/pwa/pwa.tsx`); `scripts/smoke.sh` checks both |
 | 13.4 | Best UI/UX (Apple-simple, Windows-11 look), no broken buttons | 🟡 | Every nav item opens a real screen (Inbox, Calendar, Reports built). E2E audit (2026-12-18) fixed: campaign edit, calendar reschedule, sign-up email error, missing translations, phones pattern error. Missing: English + mobile click-through pass |
-| 13.5 | Runs on Windows with one command (Docker Desktop) | 🟡 | `docker-compose.yml`, `docs/RUN_ON_WINDOWS.md`. Missing: `docker compose up` has **never been run** anywhere; add a CI job that builds all images and starts them |
+| 13.5 | Runs on Windows with one command (Docker Desktop) | ✅ | `docker-compose.yml`, `scripts/gen-env.sh`/`.ps1`, `docs/RUN_ON_WINDOWS.md`. Proven 2026-12-19: all images built, `docker compose up -d` → every container healthy, `scripts/smoke.sh` passes (health of api/voice-worker/jobs, pages AR/EN, PWA files, sign-up → log-out → log-in through the web app, reports, private page redirect); jobs crons reach the API. Production: `docker-compose.prod.yml` + Caddy (`docs/DEPLOY.md`) |
 | 13.6 | Manage it remotely from phone/other PCs (Tailscale) | 🟡 | Mentioned in `docs/ARCHITECTURE.md`, `docs/SIMBOX_SETUP.md`. Missing: simple step-by-step for the owner in `docs/RUN_ON_WINDOWS.md` |
 | 13.7 | Light on resources, modules switch on/off | 🟡 | Feature switches exist; SIM Box is an optional compose profile. Missing: measured memory use |
 | 13.8 | Private GitHub repo | ✅ | `samie3/nida` is private (checked 2026-12-11) |
@@ -206,15 +206,15 @@ _Nothing here is taken from earlier "done" messages. Every ✅ points at a file 
 ---
 
 ## Counts (2026-12-19, counted from the tables above)
-- ✅ Done: **89**
-- 🟡 Partly done: **20**
+- ✅ Done: **90**
+- 🟡 Partly done: **19**
 - ❌ Missing: **3**
 - ⛔ Needs the owner: **7**
 - Total: **119** items
 
 ## Next items to build, in order
-All side branches (platform, phase-3, google-workspace, phase-4) and the 2026-12-18 telephony, UI-audit and packaging work are merged (GitHub branch `phase-release`, 2026-12-19). What is left:
-1. **Prove the whole Docker stack** with `scripts/smoke.sh` (13.5).
+All side branches (platform, phase-3, google-workspace, phase-4) and the 2026-12-18 telephony, UI-audit and packaging work are merged into `main` (2026-12-19). What is left:
+1. ~~Prove the whole Docker stack~~ (done 2026-12-19, 13.5).
 2. **Transfer to a human + warm handoff** (3.6, 3.7): needs a second modem line.
 3. **Polish**: English + mobile click-through (13.4), Tailscale steps (13.6), split SIM Box file (3.13), measured memory (13.7), branch cleanup (13.12), staging + security review (11.10), help-doc review (11.11).
 4. **Phase 6**: social DMs (12.1).

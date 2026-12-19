@@ -51,6 +51,10 @@ def api_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.Async
         base_url=os.environ.get("API_INTERNAL_URL", "http://api:8000").rstrip("/"),
         headers={"X-Internal-Token": os.environ.get("INTERNAL_API_TOKEN", "")},
         timeout=float(os.environ.get("JOBS_API_TIMEOUT_SECONDS", "60")),
+        # The API (uvicorn) drops an idle connection after 5 s and crons fire every 5-10 s, so a pooled
+        # connection was sometimes reused just as the API closed it (RemoteProtocolError, a lost tick).
+        # Expire ours first.
+        limits=httpx.Limits(keepalive_expiry=2.0),
         transport=transport,
     )
 
