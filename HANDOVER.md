@@ -1,6 +1,6 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-18 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-19 (Riyadh time). Written in plain words for the owner and for the next AI._
 
 ## Newest (2026-12-18, branch `featC`): Nida runs in Docker, ready for a real server
 - **Docker packaging.** The api, jobs and voice-worker images were built and started with `docker compose` and their
@@ -29,7 +29,7 @@ records every call, writes a summary after each call, and follows the Saudi call
 consent, "don't call me" list). Many companies can use one Nida (each sees only its own data), so it can be sold
 as a monthly service.
 
-## What works today (all of this is on `main` and passes its automated tests)
+## What works today (all of this is on `phase-release` and passes its automated tests)
 - **Sign up and log in**, company setup wizard, team roles (owner, admin, agent, viewer), Arabic and English,
   light and dark look, works on a phone screen.
 - **Business Workspace:** company profile, opening hours, services and prices, instructions, knowledge files
@@ -101,35 +101,28 @@ Developer details (commands, test setup): `docs/DEVELOPMENT.md`. Design of the s
 | GitHub automatic checks (CI) on `main` (commit `1694258`) | green |
 
 ## Known gaps (also listed in the checklist)
-- Not yet tried with real AI keys, a real modem/SIM, real payments, or a real Docker start (owner steps above).
-- Busy vs no answer uses an Asterisk "hangup handler" that has not run on the real modem yet.
-- Your uploaded sounds (hold music, thinking sound) play in the browser test only, not on phone calls yet.
-- Voicemail is not detected yet; transfer to a human needs a second modem (Phase 3).
-- SMS, WhatsApp, email, Inbox, automations, calendar, reports, Google Workspace, CRM board, privacy tools, Redis and Phase 4 smart upgrades are **built on side branches but not merged yet** (see the next section).
-- Login rate limit and voice tickets live in one server's memory (fine for one server; move to Redis to scale).
+- Not yet tried with real AI keys, a real modem/SIM, real payments, a real WhatsApp/email account, or a real server (owner items above).
+- Voicemail thresholds, the modem restart and busy-vs-no-answer have only run on the pretend line; tune them on the real EC25.
+- Transfer to a human (and warm handoff) needs a second modem line: the API picks the person, the call is not bridged yet.
+- Social DMs (Phase 6) are not built.
+- See `docs/MASTER_CHECKLIST.md` → "Next items to build" for the short list.
 
-## Finished-but-not-merged work (pick this up FIRST)
-These branches hold real, tested backend code. Their screens are half-written. None is on `main` yet, and their CI is red until the screens and translations are finished.
-
-| Branch (use the `-wip` one, it is newest) | What is inside | Backend tests | What is left |
-|---|---|---|---|
-| `phase-3-wip` | SMS (via SIM Box), WhatsApp Cloud API, email (SMTP + unsubscribe), Inbox, opt-out on all channels, automations ("when → then"), built-in calendar + AI booking tool, live listen/whisper/take-over, Reports + Excel export, daily report, 05x/landline import fix | pass | Inbox/Calendar/Reports/Automations screens, Channels settings tab, translations `messages/phase3`, docs, merge |
-| `google-workspace-wip` | Google connect (OAuth), Google Calendar 2-way sync + Meet links, Gmail send/receive, Google Contacts + Sheets import, live price sheet, nightly Drive backup | 30 new pass | sheets/backup cards, Integrations tab, `docs/GOOGLE_SETUP.md`, merge (share ONE `meetings` table with phase-3) |
-| `platform-wip` | CRM board/deals/companies API, PDPL export + erase, sensitive mode (clinics), Redis rate limits, Docker CI "stack" job, PWA, Help center | 16 new pass | translations `messages/platform`, web build, `docs/TAILSCALE_SETUP.md`, `docs/OPERATIONS.md`, merge |
-| `phase-4-wip` | Best time to call, A/B tests, reactivation, pre-call research, sparring, weekly coaching, shadow mode, referral ask, voice per lead, dialect voice, Hijri dates, cost + speed meters | 33 new pass | 3 screen tabs + `/smart` page, call `voice_worker/smart_api.py` from the phone agent handler, merge |
-
-**Update 2026-12-12 afternoon:** all 4 branches now also have their screens and Arabic/English text written (Phase 4 and phase-3 already merged the latest `main` and wired the AI tools + smart features into real phone calls). Each still needs: one full test run, a final look at screenshots, then the merge below. Nothing is lost; the newest code is on the `-wip` branches.
-
-**Merge order:** `platform-wip` → `phase-3-wip` → `google-workspace-wip` → `phase-4-wip`. Each adds one database migration after `p5_0001`; when merging, point each new migration's `down_revision` at the current head so there is only one head (`alembic heads` must show one line). Run all tests, then push `main`.
-
-Still not built at all (see checklist): voicemail detection, your MP3 sounds on phone calls, transfer to a human, SIM rest when answer rate drops, call back missed calls in 60 s, modem watchdog, social DMs (Phase 6).
+## Where the code is (2026-12-19)
+Every side branch is merged: `platform-wip`, `phase-3-wip` (SMS, WhatsApp, email, Inbox, automations, calendar,
+reports, live listen/whisper/take-over), `google-workspace-wip`, `phase-4-wip` (smart upgrades), and the
+2026-12-18 work (telephony extras, UI audit fixes + PWA, production Docker files, Sheets report export).
+The result is GitHub branch **`phase-release`**; it becomes `main` once the Docker smoke test passes.
+One database migration head: `tel_0001`.
+Tested locally 2026-12-19 (GitHub Actions is off until the account's billing is fixed): API all tests pass,
+voice-worker 89, jobs 19, simbox 11, web lint + typecheck + 19 tests + production build.
+The old `-wip` branches and `phase-1…phase-5`, `integ-wip` can be deleted after `phase-release` is on `main`.
 
 ## Continue with Cursor, OpenCode, Claude Code or any AI (if Hark stops)
 1. Install **Git** and **GitHub Desktop** (or use Cursor's built-in Git). Sign in as `samie3`.
 2. Clone: `git clone https://github.com/samie3/nida.git` and open the folder in Cursor / OpenCode.
 3. Paste this to the AI:
 
-> Read AGENTS.md, HANDOVER.md and docs/MASTER_CHECKLIST.md. Then finish the "Finished-but-not-merged work" table in HANDOVER.md in the merge order given: check out each `-wip` branch, finish its screens and translations, run all tests (docs/DEVELOPMENT.md), merge into main with one Alembic head, push, and make GitHub CI green. After that, build the next unchecked items in MASTER_CHECKLIST.md one by one. After every step update HANDOVER.md and MASTER_CHECKLIST.md, commit and push, and tell me in simple words what changed.
+> Read AGENTS.md, HANDOVER.md and docs/MASTER_CHECKLIST.md. Run all tests (docs/DEVELOPMENT.md) and keep one Alembic head. Then build the next unchecked items in MASTER_CHECKLIST.md one by one. After every step update HANDOVER.md and MASTER_CHECKLIST.md, commit and push, and tell me in simple words what changed.
 
 4. To get the latest code later: `git pull`.
 
