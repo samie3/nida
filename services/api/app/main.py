@@ -64,6 +64,22 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "not_found"}, status_code=404)
 
     app.include_router(health.router)
+    from app.routers import social_outreach as _so_router
+    app.include_router(_so_router.router)
+    from app.routers import customer_care as _cc_router
+    app.include_router(_cc_router.router)
+    from app.routers import smart_ops as _smart_ops_router
+    app.include_router(_smart_ops_router.router)
+    from app.routers import unified_inbox as _ui_router
+    app.include_router(_ui_router.router)
+    from app.routers import smart_keys, ab_hormozi, ab_hormozi as _sk_router
+    app.include_router(_sk_router.router)
+    from app.routers import call_controls as _lcc_router
+    app.include_router(_lcc_router.router)
+    from app.routers import addons as _addons_router
+    app.include_router(_addons_router.router)
+    from app.routers import call_intelligence as _ci_router
+    app.include_router(_ci_router.router)
     for router in _feature_routers():  # every feature router enforces auth + tenant scope itself
         app.include_router(router)
     return app
