@@ -616,6 +616,7 @@ def lines_heartbeat(body: Heartbeat) -> dict:
 
 def _call_intelligence_settings() -> dict:
     from app.routers.call_intelligence import get_call_intelligence_settings
+
     try:
         return get_call_intelligence_settings()
     except Exception:  # noqa: BLE001

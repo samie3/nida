@@ -117,14 +117,18 @@ class CallManager:
         one_ring_dur = max(2.0, min(10.0, float(ci.get("one_ring_duration_s", 4.5))))
         one_ring_hold = max(0.8, min(5.0, float(ci.get("one_ring_alert_hold_s", 1.8))))
         instant_skip_on = bool(ci.get("instant_skip_enabled", True))
-        skip_timeout = max(6.0, min(60.0, float(ci.get("fast_ring_timeout_s", ci.get("instant_skip_ring_timeout_s", 12.0)))))
+        skip_timeout = max(
+            6.0, min(60.0, float(ci.get("fast_ring_timeout_s", ci.get("instant_skip_ring_timeout_s", 12.0))))
+        )
         effective_timeout = (
             min(float(self.s.ring_timeout_seconds), skip_timeout)
             if instant_skip_on and ci
             else float(self.s.ring_timeout_seconds) + 5.0
         )
         deadline = dial_started + effective_timeout
-        poll = min(self.poll_seconds, 0.25 if one_ring_on else (0.5 if instant_skip_on and ci else self.poll_seconds))
+        poll = min(
+            self.poll_seconds, 0.25 if one_ring_on else (0.5 if instant_skip_on and ci else self.poll_seconds)
+        )
         while not p.answered.is_set() and not p.canceled:
             state = await self.transport.state(p.call_id)
             if p.answered.is_set() or p.canceled:
@@ -146,10 +150,14 @@ class CallManager:
                 await self._event(p.call_id, "ringing")
             if one_ring_on:
                 alert_elapsed = (now - ring_started) if ring_started is not None else 0.0
-                if (ring_started is not None and alert_elapsed >= one_ring_hold) or (now - dial_started) >= one_ring_dur:
+                if (ring_started is not None and alert_elapsed >= one_ring_hold) or (
+                    now - dial_started
+                ) >= one_ring_dur:
                     self.pending.pop(p.call_id, None)
                     await self.transport.hangup(p.call_id)
-                    await self._event(p.call_id, "no_answer", end_reason="one_ring_hangup", hangup_by="system")
+                    await self._event(
+                        p.call_id, "no_answer", end_reason="one_ring_hangup", hangup_by="system"
+                    )
                     return
             if now > deadline:
                 self.pending.pop(p.call_id, None)

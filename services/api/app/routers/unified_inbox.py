@@ -1,9 +1,13 @@
 """Unified Inbox & Auto-CRM router for Nida AI."""
+
 import os
+
 from fastapi import APIRouter
+
 from app.unified_inbox import UnifiedInboxStore
 
 router = APIRouter(prefix="/api/v1/inbox", tags=["unified-inbox"])
+
 
 def _pick_dir() -> str:
     env_d = os.environ.get("UNIFIED_INBOX_DIR")
@@ -13,27 +17,34 @@ def _pick_dir() -> str:
         return "/data/uploads/unified_inbox"
     return "/tmp/nida_unified_inbox"
 
+
 _INBOX = UnifiedInboxStore(_pick_dir())
+
 
 @router.get("/settings")
 def inbox_settings_get():
     return _INBOX.get_settings()
 
+
 @router.post("/settings")
 def inbox_settings_set(body: dict):
     return _INBOX.update_settings(body or {})
+
 
 @router.get("/stats")
 def inbox_stats():
     return _INBOX.get_stats()
 
+
 @router.get("/threads")
 def inbox_threads(channel: str = "all", q: str = "", limit: int = 50):
     return {"ok": True, "threads": _INBOX.list_threads(channel_group=channel, q=q, limit=limit)}
 
+
 @router.get("/threads/{thread_id}")
 def inbox_thread_detail(thread_id: int):
     return _INBOX.get_thread_detail(thread_id)
+
 
 @router.post("/ingest")
 def inbox_ingest(body: dict):
@@ -53,6 +64,7 @@ def inbox_ingest(body: dict):
         use_llm=b.get("use_llm", None),
     )
 
+
 @router.post("/reply")
 def inbox_reply(body: dict):
     b = body or {}
@@ -64,18 +76,22 @@ def inbox_reply(body: dict):
         generate_only=bool(b.get("generate_only", False)),
     )
 
+
 @router.get("/crm")
 def inbox_crm_list(stage: str = "all", limit: int = 100):
     return {"ok": True, "cards": _INBOX.list_crm_cards(stage=stage, limit=limit)}
+
 
 @router.post("/crm")
 def inbox_crm_update(body: dict):
     b = body or {}
     return _INBOX.update_crm_card(int(b.get("thread_id", 0)), b)
 
+
 @router.get("/posts")
 def inbox_posts_list(status: str = "all", limit: int = 50):
     return {"ok": True, "posts": _INBOX.list_posts(status=status, limit=limit)}
+
 
 @router.post("/posts")
 def inbox_posts_enqueue(body: dict):
@@ -88,6 +104,7 @@ def inbox_posts_enqueue(body: dict):
         media_url=b.get("media_url", ""),
         scheduled_at=b.get("scheduled_at", ""),
     )
+
 
 @router.post("/email-test")
 def inbox_email_test(body: dict = None):

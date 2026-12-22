@@ -1,13 +1,17 @@
 from __future__ import annotations
+
 import os
+
 from fastapi import APIRouter
 from sqlalchemy import func, select
+
 from app.call_intelligence_ava import (
     CallIntelligenceStore,
     evaluate_dial_skip,
     evaluate_one_ring_cutoff,
     parse_ec25_disconnect_state,
 )
+from app.deps import CanView, TenantContext
 
 router = APIRouter(tags=["call-intelligence"])
 _DATA_DIR = os.environ.get(
@@ -22,20 +26,22 @@ def get_call_intelligence_settings() -> dict:
     return _STORE.get_settings()
 
 
-def _probe_onboarding_readiness() -> dict:
-    """Inspect real workspace readiness (agents, contacts, transport) with safe fallback."""
+def _probe_onboarding_readiness(db=None) -> dict:
+    """Inspect real workspace readiness (agents, contacts, transport) with safe fallback.
+
+    `db` is the caller's org-scoped session, so the counts are this company's only."""
     transport = os.environ.get("CALL_TRANSPORT", "fake")
     agents_count = 0
     contacts_count = 0
     lines_count = 0
     try:
-        from app.db import SessionLocal
         from app.models import Agent, Contact, SimLine
-        with SessionLocal() as db:
+
+        if db is not None:
             agents_count = int(db.execute(select(func.count()).select_from(Agent)).scalar() or 0)
             contacts_count = int(db.execute(select(func.count()).select_from(Contact)).scalar() or 0)
             lines_count = int(db.execute(select(func.count()).select_from(SimLine)).scalar() or 0)
-    except Exception:
+    except Exception:  # noqa: S110 (readiness is a hint; zero counts are a safe default)
         pass
     return {
         "hardware_ready": True,
@@ -111,8 +117,8 @@ def dial_eval(body: dict):
 
 @router.get("/call-intelligence/onboarding/status")
 @router.get("/api/call-intelligence/onboarding/status")
-def onboarding_status():
-    probe = _probe_onboarding_readiness()
+def onboarding_status(ctx: TenantContext = CanView):
+    probe = _probe_onboarding_readiness(ctx.db)
     res = _STORE.get_onboarding_status(probe)
     res["counts"] = probe["counts"]
     return res

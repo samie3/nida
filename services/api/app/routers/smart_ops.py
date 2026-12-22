@@ -1,10 +1,13 @@
 """Smart Ops router for Nida AI: SIM auto-heal, 0-100 lead scoring, and compact analytics."""
+
 from __future__ import annotations
 
 import os
+
 from fastapi import APIRouter
+
+from app.lead_scorer import load_kb, save_kb, score_lead, score_leads_batch
 from app.system_health_heal import SystemHealthHealer, build_compact_analytics
-from app.lead_scorer import score_lead, score_leads_batch, load_kb, save_kb
 
 router = APIRouter(prefix="/api/v1", tags=["smart-ops"])
 

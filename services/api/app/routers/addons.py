@@ -1,11 +1,15 @@
-"""EC25 Additive Modules router (MCP sidecar, DTMF/forwarding, alerts/webhooks, multi-modem auto-discovery) for Nida AI."""
+"""EC25 Additive Modules router for Nida AI.
+
+MCP sidecar, DTMF/forwarding, alerts/webhooks, multi-modem auto-discovery."""
 
 import os
+
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
+
 from app.ec25_mcp_sidecar import MCPSidecarManager
-from app.inbound_dtmf_router import InboundDTMFRouter
 from app.event_alerts_webhooks import EventAlertsWebhooks
+from app.inbound_dtmf_router import InboundDTMFRouter
 from app.multi_modem_registry import MultiModemRegistry
 
 router = APIRouter(tags=["ec25-addons"])

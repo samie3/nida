@@ -415,7 +415,8 @@ def evaluate_smart_disqualification(
 
     # 1. Not-Interested / Refusal
     if cfg.get("hangup_on_not_interested", True):
-        if HARD_REFUSAL_RE.search(u):
+        # Same guard as the live phone line: "غير مهتم بس كم السعر؟" is a question, not a goodbye.
+        if HARD_REFUSAL_RE.search(u) and not CONTINUATION_GUARD_RE.search(u):
             return {
                 "should_hangup": True,
                 "reason": "not_interested_hard",

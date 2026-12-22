@@ -1,9 +1,13 @@
 """Universal Paste-Any-API-Key Auto-Detector router for Nida AI."""
+
 import os
+
 from fastapi import APIRouter
+
 from app.smart_key_detect import SmartKeyStore
 
 router = APIRouter(prefix="/api/v1/keys", tags=["smart-keys"])
+
 
 def _pick_dir() -> str:
     env_d = os.environ.get("SMART_KEYS_DIR")
@@ -13,11 +17,14 @@ def _pick_dir() -> str:
         return "/data/uploads/smart_keys"
     return "/tmp/nida_smart_keys"
 
+
 _STORE = SmartKeyStore(_pick_dir())
+
 
 @router.get("/auto-detect")
 def smart_keys_summary():
     return _STORE.list_summary()
+
 
 @router.post("/auto-detect")
 def smart_keys_auto_detect(body: dict):

@@ -84,8 +84,9 @@ def arabic_style(config: dict, text: str) -> str:
 def gemini_text(config: dict, text: str) -> str:
     try:
         from app import saudi_norm as _sn
+
         text = _sn.normalize(text) or text
-    except Exception:
+    except Exception:  # noqa: S110 (normalising is best effort; the raw text still works)
         pass
     style = arabic_style(config, text)
     if not style:

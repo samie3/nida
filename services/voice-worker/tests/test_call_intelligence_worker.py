@@ -1,4 +1,5 @@
 """Unit tests for voice-worker Call Intelligence wiring (Instant-Skip, One-Ring, Smart Hangup)."""
+
 from voice_worker.engine.phone import evaluate_turn_smart_hangup, phone_agent
 
 

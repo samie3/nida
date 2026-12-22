@@ -1,4 +1,5 @@
 """Unit tests for Call Intelligence router & rules (Instant-Skip, One-Ring, Smart Hangup)."""
+
 from app.call_intelligence_ava import (
     CallIntelligenceStore,
     evaluate_dial_skip,
@@ -20,16 +21,24 @@ def test_defaults_one_ring_off_instant_skip_on(tmp_path):
 def test_instant_skip_busy_voicemail_and_ring_timeout():
     cfg = {"instant_skip_enabled": True, "fast_ring_timeout_s": 12.0, "instant_skip_voicemail": True}
     assert evaluate_dial_skip(modem_event="BUSY", ring_elapsed_s=1.0, settings=cfg)["skip"] is True
-    assert evaluate_dial_skip(modem_event="", ring_elapsed_s=2.0, is_voicemail=True, settings=cfg)["skip"] is True
+    assert (
+        evaluate_dial_skip(modem_event="", ring_elapsed_s=2.0, is_voicemail=True, settings=cfg)["skip"]
+        is True
+    )
     assert evaluate_dial_skip(modem_event="", ring_elapsed_s=12.5, settings=cfg)["skip"] is True
     assert evaluate_dial_skip(modem_event="", ring_elapsed_s=5.0, settings=cfg)["skip"] is False
 
 
 def test_one_ring_cutoff_respects_toggle():
     off_cfg = {"one_ring_hangup_enabled": False, "one_ring_duration_s": 4.5}
-    assert evaluate_one_ring_cutoff(dial_elapsed_s=5.0, clcc_state=3, settings=off_cfg)["hangup"] is False
+    assert evaluate_one_ring_cutoff(dial_elapsed_s=5.0, clcc_state=3, settings=off_cfg)["hangup_now"] is False
     on_cfg = {"one_ring_hangup_enabled": True, "one_ring_duration_s": 4.5, "one_ring_alert_hold_s": 1.8}
-    assert evaluate_one_ring_cutoff(dial_elapsed_s=4.6, clcc_state=3, settings=on_cfg, alert_elapsed_s=2.0)["hangup"] is True
+    assert (
+        evaluate_one_ring_cutoff(dial_elapsed_s=4.6, clcc_state=3, settings=on_cfg, alert_elapsed_s=2.0)[
+            "hangup_now"
+        ]
+        is True
+    )
 
 
 def test_smart_hangup_not_interested_offtopic_and_guard(tmp_path):

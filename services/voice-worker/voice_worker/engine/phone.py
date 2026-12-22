@@ -116,7 +116,7 @@ def default_vad():
 
 # ---------------------------------------------------------------------- engine <-> phone line
 
-import re as _ci_re
+import re as _ci_re  # noqa: E402 (kept beside the 2026-12-22 smart-hangup block)
 
 _CI_CONTINUATION_RE = _ci_re.compile(
     r"(?:[?؟]|(?:^|\s)(?:بس|لكن|كم|بكم|وش|ايش|كيف|متى|وين|ممكن|أبغى|ابغى|السعر|العرض|التفاصيل|واتساب)(?:\s|$)|"
@@ -162,7 +162,7 @@ class PhoneIO:
         self.sounds = sounds
         self.voicemail: VoicemailGuard | None = None
         self._ci_strikes: int = 0
-        self._ci_end_reason: str = 'completed'
+        self._ci_end_reason: str = "completed"
         # 24 kHz voice -> 8 kHz line, filtered (no aliasing) and continuous across streamed chunks.
         self._down = Resampler(OUT_RATE, PHONE_RATE)
 
@@ -260,7 +260,7 @@ def phone_agent(agent: dict, context: dict, max_seconds: int) -> dict:
     # Phone lines carry a little echo and people say "اها" / "ايوه" while listening: only ~0.35 s of
     # real talking over the AI stops it.
     behaviour.setdefault("barge_in_min_ms", 350)
-    ci = (context.get("call_intelligence") or {})
+    ci = context.get("call_intelligence") or {}
     silence_s = ci.get("dead_air_timeout_s") or ci.get("silence_hangup_seconds")
     if ci and silence_s:
         behaviour["silence_timeout_s"] = max(10.0, min(120.0, float(silence_s)))
