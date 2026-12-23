@@ -6,7 +6,8 @@ _Last updated: 2026-12-23 (Riyadh time). Written in plain words for the owner an
 - GitHub `main` has everything Hark built up to 2026-12-23 01:00 +03: per-company add-on settings, URL guards, real Quick Launch,
   the "ماذا تقدّم" magic fill, the Social tab (DMs + auto-comment), add-on defaults from each company's own products/agent.
   All suites green (API, voice-worker, jobs, simbox, web lint/tsc/tests/build). Public mirror `samie3/nida-app` = Render.
-- **Next job (not started): full deep audit & fix.** Areas: (1) API security + tenant isolation on every router incl. add-ons;
+- **2026-12-23 16:50 audit progress (branch fE23):** (a) API auth probe: every one of the 325 API paths answers 401/403 without a login except health, public config/plans/sectors, compliance cities, login/signup/verify flows, simbox pairing (token) and billing webhooks (signature) — all expected. (b) The 17 add-on modules are now linted and formatted with the normal ruff config (the exclude list is gone; add-on files get a small per-file ignore list in pyproject.toml). (c) The 4 unused copies in `apps/web/public/*_ui.js` were removed (the API serves its own copies of the A/B, live-call and add-on scripts). **Still to do:** web UI click-through ar+en desktop/mobile (Playwright), voice-worker/jobs/simbox error-path review, alembic down/up, docker smoke, EC25/installer scripts check.
+- **Next job: full deep audit & fix (areas below; items above already done).** Areas: (1) API security + tenant isolation on every router incl. add-ons;
   (2) every web page ar+en, desktop + mobile: console errors, broken links, raw i18n keys, mixed language, RTL, empty states
   linking to fixes; (3) voice-worker / simbox / jobs error handling; (4) migrations up/down, Docker build + `scripts/smoke.sh`,
   `.env.example`, Windows installer scripts; (5) lint in the 17 ruff-excluded add-on modules, wire or remove the 4 unwired
@@ -66,8 +67,7 @@ Everything listed as "still open" in the verification below, except where noted:
   `services/voice-worker/voice_worker/{customer_care,saudi_norm}.py` (nothing used them). Lint warnings: 0.
 - **Still open:** (1) settings saved before this change in the old shared folders are not copied to companies:
   every company starts from the defaults once (re-enter them once). (2) ~~The add-ons still carry sample sales
-  text as defaults~~: done 2026-12-23 (`fD23`), defaults come from the company's products/agent. (3) `apps/web/public/{ab_hormozi_ui,customer_care_ui,live_call_controls_ui,smart_dock_ui}.js`
-  are kept: no React screen does their job yet, and no page loads them. (4) Instant-Skip ON by default (12 s) is
+  text as defaults~~: done 2026-12-23 (`fD23`), defaults come from the company's products/agent. (3) the four unused `apps/web/public/*_ui.js` copies were removed 2026-12-23. (4) Instant-Skip ON by default (12 s) is
   unchanged. (5) The per-company engines are cached per API process (the API runs one process; with more
   processes, a change shows in the others after a restart).
 - Tests: `services/api/tests/test_addon_settings_per_company.py`, `tests/test_net_guard.py`, new cases in
