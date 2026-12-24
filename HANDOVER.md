@@ -1,6 +1,54 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-23 22:30 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-24 16:30 (Riyadh time). Written in plain words for the owner and for the next AI._
+
+## 2026-12-24 16:30: Hark upgrade — lighter, bug fixes, ⌘K search, UI polish (read this first, any AI)
+- Branch `hark/upgrade-24dec` (from main a48b9ba), one pull request into `main`. **No feature, route or screen removed.**
+  Owner asked: lighter/faster, bugs fixed, more useful features, a cleaner "top company" look. Not merged with any other repo.
+- **New: one search box for the whole app (⌘K on Mac, Ctrl+K on Windows, or "/").** Search button at the top of the
+  desktop rail and in the phone top bar. Finds every page (Arabic or English words: "عملاء", "leads", "agent stu"), quick
+  actions (add a lead, new campaign, dark/light, switch language, sign out) and the company's **leads by name, email, city
+  or phone** (Arabic digits work). ↑/↓ + Enter, Esc closes. Linear-style jumps: **G then H/L/D/C/M/I/A/S** = Home, Leads,
+  Deals, Calls, Campaigns, Inbox, Agent Studio, Settings (never fires while typing in a field).
+  Code: `apps/web/src/components/shell/command-palette.tsx`, matching in `src/lib/command-search.ts` (Arabic letter shapes
+  أ/إ/آ/ا, ة/ه, ى/ي, harakat, tatweel, optional "ال"), strings in `messages/ui/*.json` → `palette`.
+  Test: `apps/web/tests/command-search.test.ts`.
+- **New: Workspace → Profile → "Phone country".** The API already stored `phone_region` but no screen could change it, so a
+  company outside Saudi could not make "05…" style numbers read as its own country. Now a select (names in the screen's
+  language + "+code"); after Save every phone field on screen follows at once (`setPhoneRegion` in `phone-input.tsx`).
+- **Bugs fixed:**
+  1. **Login rate limit could be dodged** (security): the web proxy passed the browser's own `X-Forwarded-For` to the API, and
+     the API trusts its first entry, so anyone could pick a new "IP" per try. Now the proxy sends one address: the **last**
+     X-Forwarded-For hop (the one Caddy adds), or the header named in `CLIENT_IP_HEADER`. Render serves through Cloudflare,
+     which keeps the visitor's fake list, so `deploy/render/start.sh` sets `CLIENT_IP_HEADER=cf-connecting-ip`.
+     Test: `apps/web/tests/proxy.test.ts`. (`.env.example` + `docker-compose.yml` document/pass the setting.)
+  2. **Search boxes treated `%` and `_` as wildcards** (typing "50%" listed everything): leads, board, deals, companies,
+     inbox, social, owner console. Now taken literally (`services/api/app/search.py` `like_contains`).
+  3. **Board/deal search with Arabic digits found nothing** ("٠٥٥…"): the leads list read them, the board did not. One shared
+     `contact_search` now does both. **Inbox search by "05…"** now finds "+9665…" numbers too.
+     Test: `services/api/tests/test_search_helpers.py`.
+  4. Personal-data export said "Exported at (UTC)" but wrote the server's local time; the file name used local time too.
+     Both are UTC now. Research memory fallback time is time-zone aware (was naive).
+  5. Keyboard focus ring forced rounded corners on every focused element (square rows/pills changed shape). Removed.
+- **Lighter / faster:**
+  - Cards no longer blur what is behind them (they are 96% opaque, so it was invisible) — only the floating bars (rail, top
+    bar, phone tab bar, sticky/fixed panels) still blur. One GPU layer per card is gone: smoother scrolling on long lists/phones.
+  - The ambient background is painted once on a fixed layer instead of `background-attachment: fixed` (which repaints the
+    page on every scroll).
+  - Lists cancel the old request when you type/page (`useApi` aborts it), so the browser stops downloading lists nobody sees.
+  - Dead code removed (nothing called it): `get_db`, `new_id`, `org_of`, `sector_keys`, API `sms_parts` (the SIM Box keeps its
+    own), web `resetPhoneRegion` (replaced by the working `setPhoneRegion`). `.gitignore` duplicates removed, build files ignored.
+  - Dependencies checked one by one: every Python and web package is used; nothing to drop. (knip + vulture scans.)
+- **UI polish (tokens only, every screen inherits it):** tighter card corners (18 → 14 px), headings balanced (`text-wrap`),
+  slight negative tracking on Latin headings (not Arabic), thin theme-coloured scrollbars, `.kbd` key hints.
+- **Checked:** API ruff + format clean; voice-worker / jobs / simbox test suites all pass + ruff clean; web lint (0), typecheck,
+  64 tests, production build; `next start` smoke (public pages 200, app pages redirect to login). New API helpers tested
+  with `pytest --noconftest tests/test_search_helpers.py` (3 passed).
+  **Not run here:** the API suite (needs PostgreSQL, none in this sandbox) and screenshots (no browser libraries in the
+  sandbox). Run `pytest` in `services/api` and click ⌘K once in ar + en before merging. GitHub Actions do not run while the
+  owner's GitHub billing is failing.
+- **Owner to decide:** (1) keep the tighter 14 px corners or go back to 18 px (one line: `--radius-card` in `globals.css`);
+  (2) behind Cloudflare on your own server (not Render), set `CLIENT_IP_HEADER=cf-connecting-ip` in `.env`.
 
 ## 2026-12-23 22:30: compact pass, part 2 + form-by-form check (read this first, any AI)
 - Branch `ux24` (from main 0d0b7fe). **No feature or route removed.**
