@@ -217,7 +217,7 @@ export default function ContactPage() {
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid gap-5 lg:grid-cols-3 lg:items-start">
         {/* Timeline */}
         <Card className="lg:col-span-2">
           <CardHeader>

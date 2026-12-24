@@ -450,10 +450,10 @@ function InboxInner() {
     <>
       <PageHeader title={t("title")} description={t("subtitle")} actions={<ChannelLights />} />
       <Card className="grid h-[calc(100dvh-15rem)] min-h-[28rem] overflow-hidden md:grid-cols-[20rem_1fr] xl:grid-cols-[22rem_1fr]">
-        <div className={cn("min-h-0 border-border md:border-e", selected ? "hidden md:block" : "block")}>
+        <div className={cn("min-h-0 min-w-0 border-border md:border-e", selected ? "hidden md:block" : "block")}>
           <ConversationList selected={selected} onSelect={select} />
         </div>
-        <div className={cn("min-h-0", selected ? "block" : "hidden md:block")}>
+        <div className={cn("min-h-0 min-w-0", selected ? "block" : "hidden md:block")}>
           {selected ? (
             <ThreadView key={selected} contactId={selected} onBack={() => select(null)} />
           ) : (
