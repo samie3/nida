@@ -9,7 +9,7 @@ import { usePathname } from "@/i18n/navigation";
  * Linear / Stripe). Phones: the form alone. Sign-up keeps its own two-column pitch, so it gets the form
  * area only.
  */
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export function AuthFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const withPanel = !pathname.startsWith("/signup");
   return (

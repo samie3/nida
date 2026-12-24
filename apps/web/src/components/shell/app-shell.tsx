@@ -9,7 +9,7 @@ import { locate, navFor, pageActive, type NavSection } from "./nav";
 import { AccountBanners } from "./banners";
 import { LocaleSwitch, ThemeSwitch } from "./preferences";
 import { NotificationBell } from "./notifications";
-import { CommandPalette, SearchButton } from "./command-palette";
+import { PaletteHost, SearchButton } from "./palette-host";
 import { TitleShownByTabs } from "@/components/ui/page-header";
 
 function Logo({ withName, org }: { withName?: boolean; org?: string }) {
@@ -299,7 +299,7 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
         <TitleShownByTabs.Provider value={titleInTabs}>{children}</TitleShownByTabs.Provider>
       </main>
 
-      <CommandPalette me={me} />
+      <PaletteHost me={me} />
 
       {/* Phone bottom bar */}
       <nav

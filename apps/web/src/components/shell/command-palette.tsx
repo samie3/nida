@@ -7,15 +7,9 @@ import { createPortal } from "react-dom";
 import type { ContactPage } from "@/components/leads/types";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { api, ROLE_RANK, type Me } from "@/lib/api";
-import { isTypingTarget, rank } from "@/lib/command-search";
+import { rank } from "@/lib/command-search";
 import { cn } from "@/lib/utils";
 import { navFor } from "./nav";
-
-/** Ask the palette to open (the search buttons in the rail and top bar). */
-export const OPEN_PALETTE = "nida:command-palette";
-export function openPalette() {
-  window.dispatchEvent(new Event(OPEN_PALETTE));
-}
 
 type Item = {
   id: string;
@@ -27,91 +21,43 @@ type Item = {
   run: () => void;
 };
 
-// "G then a letter" jumps to a page, like Linear / GitHub.
-const GO_KEYS: Record<string, string> = { h: "/", l: "/leads", d: "/deals", c: "/calls", m: "/campaigns", i: "/inbox", a: "/agent-studio", s: "/settings" };
-
 const noop = () => () => {};
 
 /**
  * ⌘K / Ctrl+K (or "/") opens one search box for the whole app: every page, quick actions
  * (add a lead, new campaign, theme, language, sign out) and the company's leads by name or phone.
+ * Mounted only while open and loaded on demand (palette-host.tsx), so every open starts with an empty box.
  */
-export function CommandPalette({ me }: { me: Me }) {
+export function CommandPalette({ me, onClose, onPicked }: { me: Me; onClose: () => void; onPicked: () => void }) {
   const t = useTranslations();
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
-  const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [active, setActive] = React.useState(0);
   // Lead matches for one search term; rows for an older term are never shown.
   const [found, setFound] = React.useState<{ term: string; items: Item[] } | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
-  const returnFocus = React.useRef<HTMLElement | null>(null);
   const mounted = React.useSyncExternalStore(noop, () => true, () => false);
+  const close = onClose;
 
-  const show = React.useCallback(() => {
-    returnFocus.current = document.activeElement as HTMLElement | null;
-    setQ("");
-    setActive(0);
-    setOpen(true);
-  }, []);
-  const close = React.useCallback(() => {
-    setOpen(false);
-    returnFocus.current?.focus?.();
-  }, []);
-
-  // Global shortcuts.
+  // Lock page scroll while open.
   React.useEffect(() => {
-    let goAt = 0;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        if (open) close();
-        else show();
-        return;
-      }
-      if (open || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      if (e.key === "/") {
-        e.preventDefault();
-        show();
-      } else if (e.key.toLowerCase() === "g") {
-        goAt = Date.now();
-      } else if (goAt && Date.now() - goAt < 1200 && GO_KEYS[e.key.toLowerCase()]) {
-        goAt = 0;
-        router.push(GO_KEYS[e.key.toLowerCase()]);
-      } else {
-        goAt = 0;
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener(OPEN_PALETTE, show);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener(OPEN_PALETTE, show);
-    };
-  }, [open, show, close, router]);
-
-  // Close after navigating; lock page scroll while open.
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- close after navigation
-  React.useEffect(() => setOpen(false), [pathname]);
-  React.useEffect(() => {
-    if (!open) return;
     document.body.style.overflow = "hidden";
     inputRef.current?.focus();
     return () => {
       document.body.style.overflow = "";
     };
-  }, [open]);
+  }, []);
 
   const go = React.useCallback((href: string) => () => router.push(href), [router]);
   const canAgent = ROLE_RANK[me.user.role] >= ROLE_RANK.agent;
 
   // Leads by name, email, city or phone (the API reads Arabic digits too). Debounced, old requests cancelled.
   const term = q.trim();
-  const wantLeads = open && term.length >= 2;
+  const wantLeads = term.length >= 2;
   React.useEffect(() => {
     if (!wantLeads) return;
     const ctrl = new AbortController();
@@ -205,7 +151,7 @@ export function CommandPalette({ me }: { me: Me }) {
 
   function choose(item: Item | undefined) {
     if (!item) return;
-    setOpen(false);
+    onPicked();
     item.run();
   }
 
@@ -225,7 +171,7 @@ export function CommandPalette({ me }: { me: Me }) {
     }
   }
 
-  if (!open || !mounted) return null;
+  if (!mounted) return null;
   const groups: Item["group"][] = ["pages", "actions", "leads"];
   const order = term ? (["actions", "pages", "leads"] as const).filter((g) => shown.some((i) => i.group === g)) : groups;
   let index = -1;
@@ -315,48 +261,5 @@ export function CommandPalette({ me }: { me: Me }) {
       </div>
     </div>,
     document.body,
-  );
-}
-
-/** The search button for the rail / top bar. Shows the right shortcut for the device. */
-export function SearchButton({ placement }: { placement: "rail" | "top" | "sidebar" }) {
-  const t = useTranslations("palette");
-  const mac = React.useSyncExternalStore(
-    noop,
-    () => /Mac|iPhone|iPad/.test(navigator.platform),
-    () => false,
-  );
-  const label = `${t("title")} (${mac ? "⌘" : "Ctrl+"}K)`;
-  // Wide sidebar: looks like a search field with the shortcut on the end (Linear / Vercel).
-  if (placement === "sidebar")
-    return (
-      <button
-        type="button"
-        onClick={openPalette}
-        aria-label={label}
-        aria-keyshortcuts="Meta+K Control+K"
-        className="flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-surface-solid px-2.5 text-[13px] text-subtle shadow-card transition hover:border-border-strong hover:text-muted"
-      >
-        <Search className="size-4 shrink-0" aria-hidden />
-        <span className="flex-1 truncate text-start">{t("title")}…</span>
-        <span className="kbd" aria-hidden>
-          {mac ? "⌘K" : "Ctrl K"}
-        </span>
-      </button>
-    );
-  return (
-    <button
-      type="button"
-      onClick={openPalette}
-      aria-label={t("title")}
-      aria-keyshortcuts="Meta+K Control+K"
-      data-tip={placement === "rail" ? label : undefined}
-      className={cn(
-        "flex items-center justify-center text-muted transition hover:bg-surface-hover hover:text-fg",
-        placement === "rail" ? "size-9 rounded-lg" : "rounded-lg p-2",
-      )}
-    >
-      <Search className={placement === "rail" ? "size-[18px]" : "size-5"} aria-hidden />
-    </button>
   );
 }

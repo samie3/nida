@@ -2,15 +2,20 @@
 import { Building, Building2, ChevronDown, HeartPulse, KeyRound, PhoneCall, ScrollText, SlidersHorizontal, ToggleRight, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import * as React from "react";
 import { AuditTab, CompanyTab, ComplianceTab, FeaturesTab, PlatformTab, SecurityTab, UsersTab } from "@/components/settings-tabs";
-import { PrivacyTab } from "@/components/privacy/privacy-tab";
-import { CallRulesTab } from "@/components/settings/call-rules";
 import { useCan, useMe } from "@/components/shell/me-context";
 import { useHashFocus } from "@/components/ui/fix-hint";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
 import { usePathname, useRouter } from "@/i18n/navigation";
+import { SkeletonRows } from "@/components/ui/skeleton";
+
+// Loaded when opened, not with the page (smaller first load).
+const Loading = () => <SkeletonRows rows={3} />;
+const PrivacyTab = dynamic(() => import("@/components/privacy/privacy-tab").then((m) => m.PrivacyTab), { loading: Loading });
+const CallRulesTab = dynamic(() => import("@/components/settings/call-rules").then((m) => m.CallRulesTab), { loading: Loading });
 
 type Tab = "users" | "calls" | "privacy" | "advanced";
 const ICONS = { users: Users, calls: PhoneCall, privacy: HeartPulse, advanced: SlidersHorizontal };

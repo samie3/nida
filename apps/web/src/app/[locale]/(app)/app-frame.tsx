@@ -1,5 +1,5 @@
 "use client";
-import { useTranslations } from "next-intl";
+import { NextIntlClientProvider, useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { AppShell } from "@/components/shell/app-shell";
 import { InstallPrompt } from "@/components/pwa/pwa";
@@ -8,17 +8,30 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRouter } from "@/i18n/navigation";
 import { api, ApiError, type Me } from "@/lib/api";
+import { safeTimeZone } from "@/lib/timezone";
+
+/**
+ * Who is signed in, asked for as soon as this file loads (before React hydrates), so the answer is often
+ * already here when the shell mounts. Used once; a retry or a later visit asks again.
+ */
+let early: Promise<Me> | null = typeof window !== "undefined" ? api<Me>("/auth/me") : null;
+const earlyAt = Date.now();
+early?.catch(() => null); // handled where it is used
 
 /** Loads the signed-in user once and renders the dashboard shell around every page. */
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export function AppFrame({ children }: { children: React.ReactNode }) {
   const t = useTranslations("common");
+  const locale = useLocale();
   const [me, setMe] = React.useState<Me | null>(null);
   const [failed, setFailed] = React.useState(false);
   const router = useRouter();
 
   const load = React.useCallback(() => {
     setFailed(false);
-    api<Me>("/auth/me")
+    // Only a fresh early answer counts (never one from before a sign-in on this tab).
+    const pending = early && Date.now() - earlyAt < 10_000 ? early : api<Me>("/auth/me");
+    early = null;
+    pending
       .then(setMe)
       .catch((e) => {
         if (e instanceof ApiError && e.status === 401) {
@@ -68,9 +81,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
 
   return (
-    <MeContext.Provider value={me}>
-      <AppShell me={me}>{children}</AppShell>
-      <InstallPrompt />
-    </MeContext.Provider>
+    // Dates and times everywhere in the app follow the company's time zone (Riyadh when none is saved).
+    <NextIntlClientProvider locale={locale} timeZone={safeTimeZone(me.org.timezone)}>
+      <MeContext.Provider value={me}>
+        <AppShell me={me}>{children}</AppShell>
+        <InstallPrompt />
+      </MeContext.Provider>
+    </NextIntlClientProvider>
   );
 }
