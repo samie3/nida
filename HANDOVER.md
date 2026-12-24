@@ -1,6 +1,25 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-24 18:00 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-24 21:15 (Riyadh time). Written in plain words for the owner and for the next AI._
+
+## 2026-12-24 21:15: Final pass (same branch `hark/upgrade-24dec`, same pull request #4)
+- Three commits on top of the redesign: "Final pass 1/3" (GitHub `9c51953`), "2/3" (`5f14d11`), "3/3" (`6e0c05b`).
+  **`9c51953` and `5f14d11` must be merged together** (1/3 moves `(app)/layout.tsx` and `(auth)/layout.tsx` to
+  `app-frame.tsx` / `auth-frame.tsx`; 2/3 adds the new small layouts back). That is fine as part of the pull request;
+  just don't cherry-pick 1/3 alone.
+- **Time zone (open item from 18:00 is closed):** every date and time follows the company's time zone (`me.org.timezone`),
+  with **Asia/Riyadh as the fallback** when none is saved or the name is not a real zone. `src/lib/timezone.ts`
+  (`safeTimeZone`, `ymdIn`, `tzOffsetMs`, `zonedMidnight`, daylight-saving safe) + `useOrgTimeZone()`; used by shared date
+  formatting, call clocks, the reports date range, the calendar, the inbox and the home greeting. Test: `tests/timezone.test.ts`.
+- **Lighter pages:** each route group ships only the message namespaces it uses (`src/i18n/namespaces.ts`;
+  `tests/namespaces.test.ts` fails if a group uses one that is not shipped; `scripts/message-namespaces.mjs` prints the lists).
+  Sign-in page HTML 68 → 14 KB gzipped; app routes ~2 KB smaller; Smart tools page 213.5 → 194.9 KB first load.
+  The ⌘K palette is fetched when the page is idle or on first ⌘K; Smart tools, Settings and Social load each tool's code
+  when it is opened. Cache headers: icons 1 day (+ stale-while-revalidate), offline page 1 hour, `sw.js` always re-checked.
+- **Layout fixes:** sidebar background now runs the full height of the page; lead notes and knowledge notes use
+  `dir="auto"` so mixed Arabic/English text reads the right way; calendar week view stacks the day and Hijri date so
+  neither wraps mid-word.
+- Checked: website lint, type check, **72/72 tests**, production build. API: 669 passed, 1 skipped, 0 failed (local Postgres 17).
 
 ## 2026-12-24 18:00: Redesign (same branch `hark/upgrade-24dec`, same pull request #4)
 - Website look only: **no feature, route, screen or API call removed.** Commits "Redesign 1/6" … "6/6".
@@ -19,7 +38,7 @@ _Last updated: 2026-12-24 18:00 (Riyadh time). Written in plain words for the ow
   pages stretched a card to full height; inbox times were always Riyadh (now the company's time zone); buttons nested inside
   links (invalid HTML, double clicks) removed.
 - Checked: website lint, type check, 64 tests pass.
-- **Open item:** Riyadh time zone is still hard-coded in shared date formatting (`lib/format.tsx`, `components/calls/shared.tsx`,
+- **Open item (closed in the 21:15 final pass):** Riyadh time zone is still hard-coded in shared date formatting (`lib/format.tsx`, `components/calls/shared.tsx`,
   `i18n/request.ts`), the reports date range (`reports/page.tsx`) and the calendar (`calendar/page.tsx`). Only the inbox uses
   the company's time zone so far; the rest should follow `me.org.timezone` the same way.
 
