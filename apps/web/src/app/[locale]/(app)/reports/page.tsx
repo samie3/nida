@@ -120,22 +120,22 @@ function BreakdownTable({ rows, empty }: { rows: Row[]; empty: string }) {
   if (!rows.length) return <p className="p-5 text-sm text-subtle">{empty}</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="data-table w-full text-sm">
         <thead>
           <tr className="border-b border-border text-xs text-subtle">
-            <th className="px-5 py-2.5 text-start font-medium">{t("name")}</th>
-            <th className="px-3 py-2.5 text-end font-medium">{t("calls")}</th>
-            <th className="px-3 py-2.5 text-end font-medium">{t("connectRate")}</th>
-            <th className="px-3 py-2.5 text-end font-medium">{t("meetings")}</th>
-            <th className="px-5 py-2.5 text-end font-medium">{t("talkTime")}</th>
+            <th className="text-start">{t("name")}</th>
+            <th className="text-end">{t("calls")}</th>
+            <th className="text-end">{t("connectRate")}</th>
+            <th className="text-end">{t("meetings")}</th>
+            <th className="text-end">{t("talkTime")}</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[var(--border)]">
+        <tbody>
           {rows.map((r) => (
             <tr key={r.id}>
-              <td className="px-5 py-2.5 font-medium">{r.name || "—"}</td>
-              <td className="px-3 py-2.5 text-end tabular">{f.number(r.calls)}</td>
-              <td className="px-3 py-2.5 text-end">
+              <td className="font-medium">{r.name || "—"}</td>
+              <td className="text-end tabular">{f.number(r.calls)}</td>
+              <td className="text-end">
                 <div className="flex items-center justify-end gap-2">
                   <div className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-surface-muted sm:block">
                     <div className="h-full rounded-full bg-accent" style={{ width: `${r.connect_rate * 100}%` }} />
@@ -143,8 +143,8 @@ function BreakdownTable({ rows, empty }: { rows: Row[]; empty: string }) {
                   <span className="tabular">{f.percent(r.connect_rate)}</span>
                 </div>
               </td>
-              <td className="px-3 py-2.5 text-end tabular">{f.number(r.meetings)}</td>
-              <td className="px-5 py-2.5 text-end tabular">{f.number(Math.round(r.talk_seconds / 60))} {t("min")}</td>
+              <td className="text-end tabular">{f.number(r.meetings)}</td>
+              <td className="text-end tabular">{f.number(Math.round(r.talk_seconds / 60))} {t("min")}</td>
             </tr>
           ))}
         </tbody>

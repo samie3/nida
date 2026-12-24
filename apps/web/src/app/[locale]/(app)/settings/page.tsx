@@ -22,9 +22,11 @@ const ALIAS: Record<string, Tab> = { compliance: "calls", company: "advanced", f
 /** One folded block on the Advanced tab: closed by default so the page stays short. */
 function Fold({ id, icon: Icon, title, open, children }: { id: string; icon: React.ComponentType<{ className?: string }>; title: string; open?: boolean; children: React.ReactNode }) {
   return (
-    <details id={id} open={open} className="group rounded-2xl border border-border bg-surface-solid/60 [&[open]]:pb-4">
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 text-sm font-medium [&::-webkit-details-marker]:hidden">
-        <Icon className="size-4 text-muted" />
+    <details id={id} open={open} className="group rounded-[var(--radius-card)] border border-border bg-surface shadow-card [&[open]]:pb-4">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-[var(--radius-card)] px-4 py-3 text-sm font-medium transition hover:bg-surface-muted [&::-webkit-details-marker]:hidden group-open:rounded-b-none">
+        <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-surface-solid">
+          <Icon className="size-4 text-muted" />
+        </span>
         <span className="flex-1">{title}</span>
         <ChevronDown className="size-4 text-subtle transition-transform group-open:rotate-180" />
       </summary>

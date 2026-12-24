@@ -1,6 +1,7 @@
 "use client";
 import { useLocale } from "next-intl";
 import * as React from "react";
+import { formatPhone } from "./phone";
 
 /** Locale-aware formatting helpers (Arabic digits in Arabic, Hijri dates on request). */
 export function useFormat() {
@@ -48,11 +49,13 @@ export function useFormat() {
 }
 
 /** Show phone numbers left-to-right even inside Arabic text. */
+/** A phone number, grouped for reading ("+966 57 300 9807") when it is a full international number. */
 export function Phone({ value }: { value: string | null | undefined }) {
   if (!value) return <span className="text-subtle">—</span>;
+  const shown = /^\+\d{8,15}$/.test(value) ? formatPhone(value) : value;
   return (
-    <span dir="ltr" className="tabular">
-      {value}
+    <span dir="ltr" className="tabular" title={shown !== value ? value : undefined}>
+      {shown}
     </span>
   );
 }
