@@ -14,7 +14,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { buttonVariants } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
+import { useOrgTimeZone } from "@/components/shell/me-context";
 import { useFormat } from "@/lib/format";
+import { ymdIn } from "@/lib/timezone";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
 
@@ -56,9 +58,6 @@ const OUTCOME_COLOR: Record<string, string> = {
   opt_out: "bg-danger",
 };
 
-function ymd(d: Date) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(d);
-}
 
 function Kpi({ icon: Icon, label, value, hint }: { icon: typeof PhoneCall; label: string; value: string; hint?: string }) {
   return (
@@ -158,6 +157,9 @@ export default function ReportsPage() {
   const tfix = useTranslations("fix");
   const tcs = useTranslations("calls");
   const f = useFormat();
+  // Report days are the company's calendar days (Settings → Workspace → Time zone).
+  const tz = useOrgTimeZone();
+  const ymd = React.useCallback((d: Date) => ymdIn(d, tz), [tz]);
   const [preset, setPreset] = React.useState("30");
   // "Now" is read once when the page opens (render must stay pure).
   const [now] = React.useState(() => Date.now());
@@ -172,7 +174,7 @@ export default function ReportsPage() {
     if (preset === "custom") return { start: from, end: to };
     const days = Number(preset);
     return { start: ymd(new Date(now - (days - 1) * 86_400_000)), end: ymd(new Date(now)) };
-  }, [preset, from, to, now]);
+  }, [preset, from, to, now, ymd]);
   const params = new URLSearchParams(range);
   if (campaign) params.set("campaign_id", campaign);
   if (agent) params.set("agent_id", agent);

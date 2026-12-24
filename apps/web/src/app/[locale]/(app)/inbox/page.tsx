@@ -19,6 +19,7 @@ import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { api } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
 import { Phone, useFormat } from "@/lib/format";
+import { safeTimeZone } from "@/lib/timezone";
 import { useApi } from "@/lib/use-api";
 import { isSocialChannel } from "@/lib/social";
 import { cn } from "@/lib/utils";
@@ -349,7 +350,7 @@ function ThreadView({ contactId, onBack }: { contactId: string; onBack: () => vo
   if (!data) return null;
   const c = data.contact;
   const dayOf = data.messages.map((m) => f.date(m.created_at));
-  const timeFmt = new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-GB", { timeStyle: "short", timeZone: me.org.timezone || "Asia/Riyadh" });
+  const timeFmt = new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-GB", { timeStyle: "short", timeZone: safeTimeZone(me.org.timezone) });
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-3 border-b border-border px-4 py-3">

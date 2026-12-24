@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/components/shell/me-context";
 import { Link } from "@/i18n/navigation";
 import { useFormat } from "@/lib/format";
+import { safeTimeZone } from "@/lib/timezone";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +75,7 @@ export default function HomePage() {
   usePoll(live.reload, 15000);
   const Arrow = locale === "ar" ? ArrowLeft : ArrowRight;
 
-  const hour = Number(new Intl.DateTimeFormat("en", { hour: "numeric", hourCycle: "h23", timeZone: me.org.timezone }).format(new Date()));
+  const hour = Number(new Intl.DateTimeFormat("en", { hour: "numeric", hourCycle: "h23", timeZone: safeTimeZone(me.org.timezone) }).format(new Date()));
   const greet = hour < 12 ? t("morning") : hour < 18 ? t("afternoon") : t("evening");
   const firstName = (me.user.full_name || "").split(" ")[0];
 
