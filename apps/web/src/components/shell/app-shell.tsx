@@ -9,6 +9,7 @@ import { locate, navFor, pageActive, type NavSection } from "./nav";
 import { AccountBanners } from "./banners";
 import { LocaleSwitch, ThemeSwitch } from "./preferences";
 import { NotificationBell } from "./notifications";
+import { CommandPalette, SearchButton } from "./command-palette";
 import { TitleShownByTabs } from "@/components/ui/page-header";
 
 function Logo({ withName }: { withName?: boolean }) {
@@ -175,6 +176,7 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
       {/* Desktop rail */}
       <aside className="material sticky top-0 z-30 hidden h-dvh w-[84px] shrink-0 flex-col items-center gap-4 border-y-0 border-s-0 px-2 py-4 lg:flex">
         <Logo />
+        <SearchButton placement="rail" />
         <nav aria-label={t("label")} className="flex w-full flex-1 flex-col gap-1 overflow-y-auto">
           {main.map((s) => (
             <RailItem key={s.key} s={s} active={section?.key === s.key} />
@@ -190,6 +192,7 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
       <header className="material sticky top-0 z-40 flex items-center justify-between border-x-0 border-t-0 px-4 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] lg:hidden">
         <Logo withName />
         <div className="flex items-center gap-1">
+          <SearchButton placement="top" />
           <NotificationBell />
           {setup && (
             <Link
@@ -210,6 +213,8 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
         {section && <SectionTabs section={section} />}
         <TitleShownByTabs.Provider value={titleInTabs}>{children}</TitleShownByTabs.Provider>
       </main>
+
+      <CommandPalette me={me} />
 
       {/* Phone bottom bar */}
       <nav

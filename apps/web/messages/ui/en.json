@@ -30,5 +30,27 @@
   },
   "inbox": {
     "filters": "Filter conversations"
+  },
+  "palette": {
+    "title": "Search",
+    "placeholder": "Search pages, actions or a lead by name or phone…",
+    "pages": "Pages",
+    "actions": "Quick actions",
+    "leads": "Leads",
+    "addLead": "Add a lead",
+    "newCampaign": "New campaign",
+    "darkMode": "Switch to dark mode",
+    "lightMode": "Switch to light mode",
+    "searching": "Searching leads…",
+    "empty": "Nothing found for “{q}”",
+    "move": "move",
+    "open": "open",
+    "goHint": "G then a letter jumps to a page"
+  },
+  "workspace": {
+    "profile": {
+      "phoneRegion": "Phone country",
+      "phoneRegionHint": "Numbers typed without a country code (like 05…) are read as this country."
+    }
   }
 }
