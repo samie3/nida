@@ -1,6 +1,27 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-24 16:30 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-24 18:00 (Riyadh time). Written in plain words for the owner and for the next AI._
+
+## 2026-12-24 18:00: Redesign (same branch `hark/upgrade-24dec`, same pull request #4)
+- Website look only: **no feature, route, screen or API call removed.** Commits "Redesign 1/6" … "6/6".
+- **Design tokens** (`apps/web/src/app/globals.css`): new light + dark colours (`--bg`, `--bg-subtle`, `--surface`,
+  `--surface-hover`, `--sidebar`, `--border`/`--border-strong`, `--text`/`--text-muted`/`--text-subtle`, `--accent-soft`,
+  `--success/warning/danger/info` + `-soft`, `--shadow`, `--shadow-pop`, `--ring`, `--overlay`). Muted and subtle text pass
+  WCAG AA (4.5:1) on page and card backgrounds in both themes.
+- **Components** (`src/components/ui/*`): buttons/inputs 36 px (40 px large), visible focus ring, side panels (`sheet.tsx`)
+  keep keyboard focus inside and close on Esc, toasts stack max 3 with a close button, one badge/tab/card style.
+- **Sidebar**: labelled 236 px sidebar by default, collapsible to an icon rail (choice remembered), search field that opens
+  ⌘K / Ctrl+K; the loading frame matches it (`components/shell/app-shell.tsx`, `(app)/layout.tsx`).
+- **Sign-in screens**: brand panel on the left (desktop), clean single card on phones (`(auth)/layout.tsx`, `auth-card.tsx`).
+- **Screens**: Home KPI cards link to their lists + setup counter; **all 9 lists use one table style**; phone numbers shown
+  readable (`lib/format.tsx`); inbox, campaigns, pipeline board, settings, billing, integrations tidied.
+- **Bugs fixed**: inbox conversation overflowed sideways on phones; reports page scrolled sideways in Arabic; call/lead detail
+  pages stretched a card to full height; inbox times were always Riyadh (now the company's time zone); buttons nested inside
+  links (invalid HTML, double clicks) removed.
+- Checked: website lint, type check, 64 tests pass.
+- **Open item:** Riyadh time zone is still hard-coded in shared date formatting (`lib/format.tsx`, `components/calls/shared.tsx`,
+  `i18n/request.ts`), the reports date range (`reports/page.tsx`) and the calendar (`calendar/page.tsx`). Only the inbox uses
+  the company's time zone so far; the rest should follow `me.org.timezone` the same way.
 
 ## 2026-12-24 16:30: Hark upgrade — lighter, bug fixes, ⌘K search, UI polish (read this first, any AI)
 - Branch `hark/upgrade-24dec` (from main a48b9ba), one pull request into `main`. **No feature, route or screen removed.**
