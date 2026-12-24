@@ -57,5 +57,10 @@
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "workspace": "Workspace"
+  },
+  "authPanel": {
+    "p1": "Saudi-ready by default: consent, do-not-call list and calling hours are checked before every call.",
+    "p2": "Calls, WhatsApp, SMS and email from every customer in one inbox.",
+    "p3": "Your Arabic AI agent answers, follows up and books meetings for you."
   }
 }
