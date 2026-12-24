@@ -621,9 +621,10 @@ export default function CalendarPage() {
             const isToday = key === today;
             return (
               <Card key={key} className={cn("flex min-h-36 flex-col animate-fade-in", isToday && "ring-2 ring-accent/40")}>
-                <div className="flex items-baseline justify-between gap-2 border-b border-border px-3 py-2.5">
-                  <p className={cn("text-sm font-semibold", isToday && "text-accent")}>{tf.short(d)}</p>
-                  <p className="text-[11px] text-subtle">{tf.hijri(d)}</p>
+                {/* Seven narrow columns on desktop: day and Hijri date stack, so neither wraps mid-word. */}
+                <div className="flex items-baseline justify-between gap-2 border-b border-border px-3 py-2.5 lg:flex-col lg:items-start lg:gap-0.5">
+                  <p className={cn("whitespace-nowrap text-sm font-semibold", isToday && "text-accent")}>{tf.short(d)}</p>
+                  <p className="whitespace-nowrap text-[11px] text-subtle">{tf.hijri(d)}</p>
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-2">
                   {list.length === 0 ? (

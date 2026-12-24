@@ -211,48 +211,51 @@ function DesktopSidebar({ me, main, activeKey }: { me: Me; main: NavSection[]; a
   const t = useTranslations();
   const [rail, setRail] = useSidebarCollapsed();
   const Toggle = rail ? PanelLeftOpen : PanelLeftClose;
+  // The coloured column runs the full height of the page; the sidebar inside it stays put while the page scrolls.
   return (
-    <aside
-      className={cn(
-        "sticky top-0 z-30 hidden h-dvh shrink-0 flex-col border-e border-border bg-sidebar py-3 lg:flex",
-        rail ? "w-[60px] items-center px-2" : "w-[236px] px-3",
-      )}
-    >
-      <div className={cn("flex items-center gap-2", rail ? "flex-col" : "justify-between px-1")}>
-        <Logo withName={!rail} org={me.org.name} />
-        <button
-          type="button"
-          onClick={() => setRail(!rail)}
-          aria-label={rail ? t("shell.expand") : t("shell.collapse")}
-          data-tip={rail ? t("shell.expand") : t("shell.collapse")}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-subtle transition hover:bg-surface-hover hover:text-fg"
-        >
-          <Toggle className="size-4 rtl:-scale-x-100" aria-hidden />
-        </button>
-      </div>
-      <div className={cn("mt-4", rail && "flex justify-center")}>
-        <SearchButton placement={rail ? "rail" : "sidebar"} />
-      </div>
-      <nav aria-label={t("nav.label")} className={cn("mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto", rail && "items-center")}>
-        {main.map((s) => (
-          <SideItem key={s.key} s={s} active={activeKey === s.key} rail={rail} />
-        ))}
-      </nav>
-      <div className={cn("flex flex-col gap-1 border-t border-border pt-3", rail && "items-center")}>
-        <div className={cn("flex items-center gap-1", rail ? "flex-col" : "px-1")}>
-          <NotificationBell className="p-2" />
-          <Link
-            href="/help"
-            aria-label={t("nav.help")}
-            data-tip={t("nav.help")}
-            className="rounded-lg p-2 text-muted transition hover:bg-surface-hover hover:text-fg"
+    <div className={cn("relative z-30 hidden shrink-0 border-e border-border bg-sidebar lg:block", rail ? "w-[60px]" : "w-[236px]")}>
+      <aside
+        className={cn(
+          "sticky top-0 flex h-dvh flex-col py-3",
+          rail ? "items-center px-2" : "px-3",
+        )}
+      >
+        <div className={cn("flex items-center gap-2", rail ? "flex-col" : "justify-between px-1")}>
+          <Logo withName={!rail} org={me.org.name} />
+          <button
+            type="button"
+            onClick={() => setRail(!rail)}
+            aria-label={rail ? t("shell.expand") : t("shell.collapse")}
+            data-tip={rail ? t("shell.expand") : t("shell.collapse")}
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-subtle transition hover:bg-surface-hover hover:text-fg"
           >
-            <LifeBuoy className="size-4" aria-hidden />
-          </Link>
+            <Toggle className="size-4 rtl:-scale-x-100" aria-hidden />
+          </button>
         </div>
-        <AccountMenu me={me} placement={rail ? "rail" : "sidebar"} />
-      </div>
-    </aside>
+        <div className={cn("mt-4", rail && "flex justify-center")}>
+          <SearchButton placement={rail ? "rail" : "sidebar"} />
+        </div>
+        <nav aria-label={t("nav.label")} className={cn("mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto", rail && "items-center")}>
+          {main.map((s) => (
+            <SideItem key={s.key} s={s} active={activeKey === s.key} rail={rail} />
+          ))}
+        </nav>
+        <div className={cn("flex flex-col gap-1 border-t border-border pt-3", rail && "items-center")}>
+          <div className={cn("flex items-center gap-1", rail ? "flex-col" : "px-1")}>
+            <NotificationBell className="p-2" />
+            <Link
+              href="/help"
+              aria-label={t("nav.help")}
+              data-tip={t("nav.help")}
+              className="rounded-lg p-2 text-muted transition hover:bg-surface-hover hover:text-fg"
+            >
+              <LifeBuoy className="size-4" aria-hidden />
+            </Link>
+          </div>
+          <AccountMenu me={me} placement={rail ? "rail" : "sidebar"} />
+        </div>
+      </aside>
+    </div>
   );
 }
 
