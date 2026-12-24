@@ -233,8 +233,8 @@ export function CommandPalette({ me }: { me: Me }) {
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-[12vh]" role="dialog" aria-modal="true" aria-label={t("palette.title")}>
-      <div className="absolute inset-0 bg-black/35 backdrop-blur-[2px] animate-fade-in" onClick={close} />
-      <div className="relative flex max-h-[70dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface-solid shadow-2xl animate-slide-up">
+      <div className="absolute inset-0 bg-[var(--overlay)] animate-fade-in" onClick={close} />
+      <div className="relative flex max-h-[70dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface-solid shadow-pop animate-pop-in">
         <div className="flex items-center gap-3 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-subtle" aria-hidden />
           <input
@@ -246,7 +246,7 @@ export function CommandPalette({ me }: { me: Me }) {
             }}
             onKeyDown={onInputKey}
             placeholder={t("palette.placeholder")}
-            className="h-14 w-full bg-transparent text-[15px] outline-none placeholder:text-subtle"
+            className="h-[52px] w-full bg-transparent text-[15px] outline-none placeholder:text-subtle"
             role="combobox"
             aria-expanded="true"
             aria-controls={listId}
@@ -263,7 +263,7 @@ export function CommandPalette({ me }: { me: Me }) {
             if (!rows.length && !(g === "leads" && searching)) return null;
             return (
               <div key={g} role="group" aria-label={t(`palette.${g}`)} className="pb-1">
-                <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-subtle">{t(`palette.${g}`)}</p>
+                <p className="px-3 pb-1 pt-2 text-[11px] font-medium text-subtle [:lang(en)_&]:uppercase [:lang(en)_&]:tracking-wide">{t(`palette.${g}`)}</p>
                 {rows.map((item) => {
                   index += 1;
                   const i = index;
@@ -278,8 +278,8 @@ export function CommandPalette({ me }: { me: Me }) {
                       onMouseMove={() => active !== i && setActive(i)}
                       onClick={() => choose(item)}
                       className={cn(
-                        "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm",
-                        on ? "bg-accent-soft text-fg" : "text-muted",
+                        "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm",
+                        on ? "bg-surface-hover text-fg" : "text-muted",
                       )}
                     >
                       <item.icon className={cn("size-4 shrink-0", on ? "text-accent" : "text-subtle")} />
@@ -319,7 +319,7 @@ export function CommandPalette({ me }: { me: Me }) {
 }
 
 /** The search button for the rail / top bar. Shows the right shortcut for the device. */
-export function SearchButton({ placement }: { placement: "rail" | "top" }) {
+export function SearchButton({ placement }: { placement: "rail" | "top" | "sidebar" }) {
   const t = useTranslations("palette");
   const mac = React.useSyncExternalStore(
     noop,
@@ -327,6 +327,23 @@ export function SearchButton({ placement }: { placement: "rail" | "top" }) {
     () => false,
   );
   const label = `${t("title")} (${mac ? "⌘" : "Ctrl+"}K)`;
+  // Wide sidebar: looks like a search field with the shortcut on the end (Linear / Vercel).
+  if (placement === "sidebar")
+    return (
+      <button
+        type="button"
+        onClick={openPalette}
+        aria-label={label}
+        aria-keyshortcuts="Meta+K Control+K"
+        className="flex h-9 w-full items-center gap-2 rounded-lg border border-border bg-surface-solid px-2.5 text-[13px] text-subtle shadow-card transition hover:border-border-strong hover:text-muted"
+      >
+        <Search className="size-4 shrink-0" aria-hidden />
+        <span className="flex-1 truncate text-start">{t("title")}…</span>
+        <span className="kbd" aria-hidden>
+          {mac ? "⌘K" : "Ctrl K"}
+        </span>
+      </button>
+    );
   return (
     <button
       type="button"
@@ -335,11 +352,11 @@ export function SearchButton({ placement }: { placement: "rail" | "top" }) {
       aria-keyshortcuts="Meta+K Control+K"
       data-tip={placement === "rail" ? label : undefined}
       className={cn(
-        "flex items-center justify-center text-muted transition hover:bg-surface-muted hover:text-fg",
-        placement === "rail" ? "size-10 rounded-xl" : "rounded-lg p-2",
+        "flex items-center justify-center text-muted transition hover:bg-surface-hover hover:text-fg",
+        placement === "rail" ? "size-9 rounded-lg" : "rounded-lg p-2",
       )}
     >
-      <Search className="size-5" aria-hidden />
+      <Search className={placement === "rail" ? "size-[18px]" : "size-5"} aria-hidden />
     </button>
   );
 }

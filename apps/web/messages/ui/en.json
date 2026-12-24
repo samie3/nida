@@ -52,5 +52,10 @@
       "phoneRegion": "Phone country",
       "phoneRegionHint": "Numbers typed without a country code (like 05…) are read as this country."
     }
+  },
+  "shell": {
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "workspace": "Workspace"
   }
 }

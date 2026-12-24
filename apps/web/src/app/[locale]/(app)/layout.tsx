@@ -38,23 +38,31 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
     );
 
+  // Same frame as the real shell (sidebar width, padding), so nothing jumps when the page arrives.
   if (!me)
     return (
-      <div className="flex min-h-dvh">
-        <div className="hidden w-[264px] flex-col gap-3 p-4 lg:flex">
-          <Skeleton className="h-8 w-32" />
-          {Array.from({ length: 9 }).map((_, i) => (
-            <Skeleton key={i} className="h-8 w-full" />
-          ))}
-        </div>
-        <div className="flex flex-1 flex-col gap-4 p-6 lg:p-10">
-          <Skeleton className="h-9 w-56" />
-          <Skeleton className="h-4 w-80" />
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-28" />
+      <div className="flex min-h-dvh" role="status" aria-busy="true" aria-label={t("loading")}>
+        <div className="hidden w-[236px] shrink-0 flex-col gap-2 border-e border-border bg-sidebar px-3 py-3 lg:flex">
+          <div className="flex items-center gap-2.5 px-1">
+            <Skeleton className="size-8 rounded-[9px]" />
+            <Skeleton className="h-3.5 w-24" />
+          </div>
+          <Skeleton className="mt-3 h-9 w-full rounded-lg" />
+          <div className="mt-3 flex flex-col gap-1.5">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-8 w-full rounded-lg" />
             ))}
           </div>
+        </div>
+        <div className="mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-4 px-4 pt-4 sm:px-6 lg:px-10 lg:pt-7">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-7 w-56" />
+          <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-[108px] rounded-[var(--radius-card)]" />
+            ))}
+          </div>
+          <Skeleton className="h-64 rounded-[var(--radius-card)]" />
         </div>
       </div>
     );
