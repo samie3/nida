@@ -1,6 +1,18 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-25 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-26 (Riyadh time). Written in plain words for the owner and for the next AI._
+
+## 2026-12-26: end-to-end audit (branch `hark/e2e-audit-26dec`)
+- **All gates green:** web lint, typecheck, 80 web tests (77 + 3 new in `tests/e2e-audit.test.ts`), `next build`; API ruff + format + pytest on Postgres 17 + pgvector
+  (678 passed, 1 skipped); jobs 35, voice-worker 115 (1 skipped), SIM Box 30; ruff clean in all four services.
+- **Browser sweep:** every page (40 addresses incl. lead/campaign/agent/company detail) in ar + en at 1440 and 390 wide:
+  no console errors, no failed requests, no horizontal overflow, correct `dir`/`lang`.
+- **Fixed:** (1) any unknown address (`/ar/whatever`) showed Next's plain English "404 This page could not be found" with no
+  `lang`/`dir`; now the branded, translated not-found screen (`app/[locale]/[...rest]/page.tsx`). (2) The landing page's demo
+  form read `/api/workspace/profile` for visitors and logged a 401 in the console; the public form now uses a fixed region
+  (`PhoneInput region="SA"`). (3) Render build baked `https://nida.onrender.com` (not this service) into canonical links,
+  sitemap, robots and social cards; the Dockerfile now uses `NEXT_PUBLIC_SITE_URL`, else Render's `RENDER_EXTERNAL_URL`,
+  else `https://nida-8yqc.onrender.com`.
 
 ## 2026-12-25: developer handoff (read this first, any AI or developer)
 - **New developer? Start with `docs/DEVELOPER_HANDOFF.md`**: what Nida is, architecture, run locally, settings, gates,
