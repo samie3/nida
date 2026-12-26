@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { Link } from "@/i18n/navigation";
 import { api } from "@/lib/api";
+import { useFormat } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type CallIntelSettings = {
@@ -38,6 +39,7 @@ export function CallIntelligencePanel({
   canEdit?: boolean;
 }) {
   const t = useTranslations("callIntel");
+  const f = useFormat();
   const toast = useToast();
   const [settings, setSettings] = React.useState<CallIntelSettings | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -131,7 +133,7 @@ export function CallIntelligencePanel({
                 <span className="truncate">{t("instantSkip")}</span>
               </span>
               <span className="block truncate text-xs text-muted">
-                {t("instantSkipShort", { seconds: Math.round(settings.fast_ring_timeout_s) })}
+                {t("instantSkipShort", { seconds: f.number(Math.round(settings.fast_ring_timeout_s)) })}
               </span>
             </span>
             <Switch
@@ -150,7 +152,7 @@ export function CallIntelligencePanel({
               </span>
               <span className="block truncate text-xs text-muted">
                 {settings.one_ring_hangup_enabled
-                  ? t("oneRingActiveShort", { seconds: settings.one_ring_duration_s })
+                  ? t("oneRingActiveShort", { seconds: f.number(settings.one_ring_duration_s) })
                   : t("oneRingOffShort")}
               </span>
             </span>
@@ -169,7 +171,7 @@ export function CallIntelligencePanel({
                 <span className="truncate">{t("smartHangup")}</span>
               </span>
               <span className="block truncate text-xs text-muted">
-                {t("smartHangupShort", { seconds: Math.round(settings.dead_air_timeout_s) })}
+                {t("smartHangupShort", { seconds: f.number(Math.round(settings.dead_air_timeout_s)) })}
               </span>
             </span>
             <Switch
