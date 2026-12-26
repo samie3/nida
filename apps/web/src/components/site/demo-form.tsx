@@ -67,7 +67,7 @@ export function DemoForm() {
         <Input id="d-email" name="email" type="email" dir="ltr" autoComplete="email" inputMode="email" />
       </Field>
       <Field label={t("demo.phone")} htmlFor="d-phone">
-        <PhoneInput id="d-phone" name="phone" placeholder="05xxxxxxxx" />
+        <PhoneInput id="d-phone" name="phone" placeholder="05xxxxxxxx" region="SA" />
       </Field>
       <Field label={t("demo.sector")} htmlFor="d-sector" className="sm:col-span-2">
         <Select id="d-sector" name="sector" defaultValue="">

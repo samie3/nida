@@ -9,9 +9,11 @@ import { Input } from "./input";
 // One profile read per page load for the company's phone region (Workspace → profile).
 let regionPromise: Promise<string> | null = null;
 const REGION_CHANGED = "nida:phone-region";
-export function usePhoneRegion(): string {
-  const [region, setRegion] = React.useState("SA");
+export function usePhoneRegion(fixed?: string): string {
+  const [region, setRegion] = React.useState(fixed?.toUpperCase() || "SA");
   React.useEffect(() => {
+    // Public pages (landing demo form) pass a fixed region: no profile read, so no 401 for visitors.
+    if (fixed) return;
     // Plain fetch (not api()): on public pages a 401 must not redirect to the login screen.
     regionPromise ??= fetch("/api/workspace/profile", { credentials: "same-origin", headers: { Accept: "application/json", "X-Requested-With": "nida" } })
       .then((r) => (r.ok ? r.json() : null))
@@ -26,7 +28,7 @@ export function usePhoneRegion(): string {
       alive = false;
       window.removeEventListener(REGION_CHANGED, changed);
     };
-  }, []);
+  }, [fixed]);
   return region;
 }
 /** Call after the company changes its phone region: every phone field reads numbers the new way. */
@@ -42,6 +44,8 @@ type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "defaul
   onChange?: (value: string) => void;
   /** Show "✓ +966 50 …" / "check the number" under the field. Default true. */
   feedback?: boolean;
+  /** Fixed phone country (e.g. "SA") for public pages, where there is no signed-in company to read it from. */
+  region?: string;
 };
 
 /**
@@ -49,9 +53,9 @@ type Props = Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "defaul
  * a lost leading 0, +966 05…) and shows the number as it will be saved. Works controlled (value +
  * onChange) or inside a plain <form> (name + defaultValue).
  */
-export function PhoneInput({ value, defaultValue, onChange, feedback = true, className, onBlur, onPaste, ...props }: Props) {
+export function PhoneInput({ value, defaultValue, onChange, feedback = true, region: fixedRegion, className, onBlur, onPaste, ...props }: Props) {
   const t = useTranslations("phoneInput");
-  const region = usePhoneRegion();
+  const region = usePhoneRegion(fixedRegion);
   const [inner, setInner] = React.useState(defaultValue ?? "");
   const [touched, setTouched] = React.useState(false);
   const current = value ?? inner;
