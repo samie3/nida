@@ -6,12 +6,16 @@
 FROM node:22-bookworm-slim AS web
 WORKDIR /w
 ENV NEXT_TELEMETRY_DISABLED=1
-ARG NEXT_PUBLIC_SITE_URL=https://nida.onrender.com
-ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+# Public address baked into canonical links, sitemap and social cards. Render passes its env vars to the
+# build as build args: NEXT_PUBLIC_SITE_URL if you set one (own domain), else the service's own
+# RENDER_EXTERNAL_URL (e.g. https://nida-8yqc.onrender.com). "nida.onrender.com" is not this service.
+ARG NEXT_PUBLIC_SITE_URL
+ARG RENDER_EXTERNAL_URL
 COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY apps/web/ ./
-RUN rm -rf node_modules/.cache .next && npm run build
+RUN rm -rf node_modules/.cache .next \
+ && NEXT_PUBLIC_SITE_URL="${NEXT_PUBLIC_SITE_URL:-${RENDER_EXTERNAL_URL:-https://nida-8yqc.onrender.com}}" npm run build
 
 # --- WhatsApp QR bridge deps (only started when WA_BRIDGE=on, see start.sh) ---
 FROM node:22-bookworm-slim AS wabridge
