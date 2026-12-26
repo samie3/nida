@@ -100,6 +100,8 @@ jobs:
         run: |
           docker compose build
           docker compose --profile simbox build simbox
+      - name: Prepare the backup folder (Docker creates it as root otherwise)
+        run: mkdir -p backups
       - name: Start the stack and wait for every health check
         run: docker compose up -d --wait --wait-timeout 420
       - name: Smoke test (health of every service, pages, sign-up + login through the web app)
