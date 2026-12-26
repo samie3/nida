@@ -96,8 +96,10 @@ web 72 tests, build green.
    Connections, Settings (incl. Advanced > Company quote language): no page overflow, no buttons wrapping mid-word, no
    duplicate actions found. Fixed: tooltips (`data-tip`) on the icon-only setup-banner close, mobile search and
    readiness-card hide buttons; readiness card count now uses locale digits (١ / ٣ on /ar); its hide label said
-   "setup bar" → "Hide this card". Left: some Arabic strings still carry Latin digits inside the text (Calls >
-   call-intelligence cards "12 ثانية", "30 ث"); brand names stay Latin on /ar by design (Google Gemini, Cloud API, SMTP);
+   "setup bar" → "Hide this card". Arabic digits inside Arabic text: fixed 2026-12-26 (Calls >
+   call-intelligence cards "١٢ ثانية", "٣٠ ث"; agent knowledge count, automation delay, knowledge preview, magic-fill
+   picked count). Rule: a plain `{n}` placeholder prints Latin digits, so pass `f.number(n)` from `useFormat()`; ICU
+   plural `#` is already localized. Test `apps/web/tests/arabic-digits.test.ts`. Left: brand names stay Latin on /ar by design (Google Gemini, Cloud API, SMTP);
    inner pages (deals, campaigns, inbox, social, studios, automations) not checked in this pass. (Earlier 2026-12-25:
    offline page, browser bar colour and manifest moved to the teal tokens; no off-brand Tailwind colours left in `src`.)
 4. **X DMs** are a manual poll (no push) — add a schedule or webhook when keys exist.

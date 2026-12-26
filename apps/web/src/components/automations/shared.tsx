@@ -19,6 +19,7 @@ import {
 import { useLocale, useTranslations } from "next-intl";
 import type { Automation, AutomationAction, AutomationCondition } from "@/components/phase3/types";
 import { minutesToParts } from "@/components/phase3/shared";
+import { useFormat } from "@/lib/format";
 export { minutesBeforeOk, stepProblem } from "@/lib/automation-checks";
 
 export const TRIGGER_ICON: Record<string, LucideIcon> = {
@@ -126,10 +127,11 @@ export function useRecipes(): { key: string; draft: Draft }[] {
 /** "Wait 1 day" style label for a delay in minutes. */
 export function useDelayLabel() {
   const t = useTranslations("automations");
+  const f = useFormat();
   return (m: number | undefined) => {
     if (!m) return t("delay.now");
     const p = minutesToParts(m);
-    return t("delay.after", { n: p.n, unit: t(`units.${p.unit}`, { n: p.n }) });
+    return t("delay.after", { n: f.number(p.n), unit: t(`units.${p.unit}`, { n: p.n }) });
   };
 }
 

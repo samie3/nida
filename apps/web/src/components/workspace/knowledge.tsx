@@ -191,7 +191,7 @@ export function KnowledgeTab() {
         open={!!preview}
         onClose={() => setPreview(null)}
         title={preview?.doc.title ?? ""}
-        description={preview ? t("previewHint", { n: preview.chunks.length }) : undefined}
+        description={preview ? t("previewHint", { n: f.number(preview.chunks.length) }) : undefined}
         closeLabel={tc("close")}
         footer={
           canEdit && preview ? (

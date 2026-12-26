@@ -1,6 +1,7 @@
 "use client";
 import { BookOpenText, Check, Pause, Play, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useFormat } from "@/lib/format";
 import * as React from "react";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -463,6 +464,7 @@ type Doc = { id: string; title: string; filename: string; status: string; chunks
 
 export function KnowledgeSection({ draft, set, readOnly }: SectionProps) {
   const t = useTranslations("agents");
+  const f = useFormat();
   const { data } = useApi<Doc[]>("/knowledge");
   const selected = new Set(draft.knowledge_doc_ids ?? []);
   const toggle = (id: string) => {
@@ -489,7 +491,7 @@ export function KnowledgeSection({ draft, set, readOnly }: SectionProps) {
       ) : (
         <>
           <div className={cn("rounded-2xl p-3 text-sm", selected.size ? "bg-surface-muted/70 text-muted" : "bg-accent-soft text-accent")}>
-            {selected.size ? t("usingSome", { n: selected.size }) : t("usingAll")}
+            {selected.size ? t("usingSome", { n: f.number(selected.size) }) : t("usingAll")}
           </div>
           <ul className="flex flex-col gap-2">
             {data.map((d) => {

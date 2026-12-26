@@ -186,7 +186,7 @@ export function MagicProducts({
           <Sparkles className="size-4 text-accent" aria-hidden />
           {t("productsTitle")}
         </h3>
-        <span className="text-xs text-subtle">{t("productsPicked", { n: picked.size, total: products.length })}</span>
+        <span className="text-xs text-subtle">{t("productsPicked", { n: fmt.number(picked.size), total: fmt.number(products.length) })}</span>
       </div>
       <p className="text-xs text-muted">{t("productsHint")}</p>
       <ul className="flex flex-col divide-y divide-[var(--border)] rounded-xl border border-accent/30 bg-accent-soft/50">

@@ -3,9 +3,9 @@
 _Last updated: 2026-12-26 (Riyadh time). Written in plain words for the owner and for the next AI._
 
 ## 2026-12-26: end-to-end audit (branch `hark/e2e-audit-26dec`)
-- **All gates green:** web lint, typecheck, 80 web tests (77 + 3 new in `tests/e2e-audit.test.ts`), `next build`; API ruff + format + pytest on Postgres 17 + pgvector
+- **All gates green:** web lint, typecheck, 83 web tests (incl. 3 new in `tests/e2e-audit.test.ts`), `next build`; API ruff + format + pytest on Postgres 17 + pgvector
   (678 passed, 1 skipped); jobs 35, voice-worker 115 (1 skipped), SIM Box 30; ruff clean in all four services.
-- **Browser sweep:** every page (40 addresses incl. lead/campaign/agent/company detail) in ar + en at 1440 and 390 wide:
+- **Browser sweep:** every page (37 addresses incl. lead/campaign/agent/company detail) in ar + en at 1440 and 390 wide:
   no console errors, no failed requests, no horizontal overflow, correct `dir`/`lang`.
 - **Fixed:** (1) any unknown address (`/ar/whatever`) showed Next's plain English "404 This page could not be found" with no
   `lang`/`dir`; now the branded, translated not-found screen (`app/[locale]/[...rest]/page.tsx`). (2) The landing page's demo
@@ -31,6 +31,9 @@ _Last updated: 2026-12-26 (Riyadh time). Written in plain words for the owner an
   browser bar colour and app manifest background now match the redesign's page background. Web lint, tsc, 74 tests, build green.
 - **Design check (first pass, 6 main sections, ar/en, 1440/390):** no overflow or mid-word wrapping found; added tooltips to
   3 icon-only buttons, locale digits on the Calls readiness count, clearer hide label. Remaining items in handoff 9.3.
+- **2026-12-26: Arabic digits inside Arabic text** on /ar (Calls call-intelligence cards showed "12 ثانية", "30 ث"; also
+  agent knowledge count, automation delay, knowledge preview, magic-fill count) now use `f.number()`. Test
+  `apps/web/tests/arabic-digits.test.ts`; web lint, tsc, 80 tests, build green.
 - **Next, in order:** `docs/DEVELOPER_HANDOFF.md` section 9 (Docker smoke on a real machine first).
 
 ## 2026-12-24 21:30: main merged into `hark/upgrade-24dec` (pull request #4)
