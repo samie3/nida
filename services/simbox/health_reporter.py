@@ -303,9 +303,75 @@ class Healer:
             out = self.cli(f"quectel reset {device}")
             detail = "modem_reset"
         self.events.append({"device": device, "action": action, "detail": detail, "at": int(time.time())})
-        self.events = self.events[-20:]
+        del self.events[:-20]
         log.info("self-heal %s on %s: %s %s", action, device, detail, (out or "").strip()[:200])
         return detail
+
+
+class Watchdog:
+    """Box-level watchdog. Healer only sees modems chan_quectel still lists; this catches the rest:
+    Asterisk's CLI not answering, chan_quectel not loaded, or a modem that was seen before vanishing
+    from the list (USB drop). After `cycles` bad heartbeats in a row it reloads the channel module,
+    then waits 2, 4, 8 ... (max `max_backoff`) heartbeats before trying again, so a dead USB hub
+    never causes a reload loop. Every action is logged and kept in `events` for the diagnostics."""
+
+    def __init__(self, cli=None, cycles: int = 3, max_backoff: int = 20, events: list | None = None):
+        self.cli = cli or run_cli
+        self.cycles, self.max_backoff = cycles, max_backoff
+        self.known: set[str] = set()
+        self.bad = 0
+        self.tries = 0
+        self.wait = 0
+        self.events = events if events is not None else []
+
+    @staticmethod
+    def problem(cli_text: str, rows: list[dict], known: set[str], usb: bool | None = None) -> str | None:
+        text = (cli_text or "").strip()
+        if not text:
+            return "cli_silent"
+        if "no such command" in text.lower():
+            return "module_missing"
+        seen = {r["ID"] for r in rows}
+        if known - seen:
+            return "device_missing"
+        if usb is False and known:
+            return "usb_missing"
+        return None
+
+    def missing(self, rows: list[dict]) -> list[str]:
+        """Known modems absent from this cycle's list: report them to Healer as offline."""
+        return sorted(self.known - {r["ID"] for r in rows})
+
+    def observe(self, cli_text: str, rows: list[dict], usb: bool | None = None) -> str | None:
+        """Called every heartbeat. Returns the CLI command it ran, or None."""
+        reason = self.problem(cli_text, rows, self.known, usb)
+        if reason is None:
+            self.known |= {r["ID"] for r in rows}
+            self.bad = self.tries = self.wait = 0
+            return None
+        self.bad += 1
+        if self.wait > 0:
+            self.wait -= 1
+            return None
+        if self.bad < self.cycles:
+            return None
+        cmd = "module load chan_quectel.so" if reason == "module_missing" else "module reload chan_quectel.so"
+        out = self.cli(cmd)
+        self.tries += 1
+        self.wait = min(self.max_backoff, 2 ** min(self.tries, 5))
+        event = {"device": "*", "action": "module_reload", "detail": reason, "at": int(time.time())}
+        self.events.append(event)
+        del self.events[:-20]
+        log.warning(
+            "watchdog: %s for %d heartbeats, ran %r (try %d, next in %d): %s",
+            reason,
+            self.bad,
+            cmd,
+            self.tries,
+            self.wait,
+            (out or "").strip()[:200],
+        )
+        return cmd
 
 
 def make_conf_rewriter(conf_path: str, template_path: str, setup_path: str):
@@ -356,6 +422,7 @@ def main() -> None:
     setup_path = os.environ.get("SIMBOX_SETUP_FILE", "/var/lib/nida/setup.json")
     rewrite = make_conf_rewriter("/etc/asterisk/quectel.conf", "/opt/nida/templates/quectel.conf", setup_path)
     healer = Healer()
+    watchdog = Watchdog(cycles=env_int("WATCHDOG_CYCLES", 3), events=healer.events)
     meta = {
         "version": VERSION,
         "hostname": platform.node()[:64],
@@ -363,12 +430,18 @@ def main() -> None:
     }
     time.sleep(10)  # let Asterisk load the modems
     while True:
-        rows = parse_devices(run_cli("quectel show devices"))
+        listing = run_cli("quectel show devices")
+        rows = parse_devices(listing)
         details = {
             r["ID"]: parse_state_details(run_cli(f"quectel show device state {r['ID']}")) for r in rows
         }
         devices = collect_from(rows, details)
-        for dev, action in healer.observe(devices):
+        import modem
+
+        gone = watchdog.missing(rows)
+        watchdog.observe(listing, rows, modem.usb_present())
+        lost = [{"device": d, "status": "offline"} for d in gone]
+        for dev, action in healer.observe(devices + lost):
             healer.run(dev, action, rewrite)
         try:
             if box_token:

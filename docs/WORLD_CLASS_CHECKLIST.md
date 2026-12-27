@@ -17,7 +17,7 @@ Related docs: [MASTER_CHECKLIST.md](MASTER_CHECKLIST.md) (full feature list) · 
 | Telephony | EC25-EUX + Asterisk + chan_quectel | Built (IchthysMaranatha fork) | Test on EUX firmware; compare yasserboutaleb / GH3a forks; keep the most stable | P0 | Todo |
 | Telephony | AT checks: SIM, signal, operator | Built (`services/simbox/modem.py`) | Verify against a real modem; record real outputs in tests | P0 | Todo |
 | Telephony | USB audio (UAC) two-way | Config only | Enable UAC via `AT+QCFG="USBCFG"`; test echo and audio dropouts | P0 | Todo |
-| Telephony | Modem watchdog | Partial (heartbeat) | Auto-reset modem / restart channel on USB drop | P1 | Todo |
+| Telephony | Modem watchdog | Partial (heartbeat) | Auto-reset modem / restart channel on USB drop | P1 | Done: Watchdog in services/simbox/health_reporter.py (CLI silent / module missing / modem vanished → module reload chan_quectel.so with backoff, WATCHDOG_CYCLES), tests, README; needs one real unplug test on the box |
 | Telephony | VoLTE | Missing | Check STC / Mobily VoLTE on EC25; 2G/3G shutdown risk | P1 | Todo |
 | Voice AI | Pipecat realtime pipeline | Built (Pipecat 1.18, `services/voice-worker`) | Measure turn latency on real line; target < 800 ms | P0 | Todo |
 | Voice AI | Silero VAD + barge-in | Built | Real-call test of interruptions | P0 | Todo |

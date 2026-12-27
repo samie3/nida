@@ -261,3 +261,46 @@ def test_conf_rewriter_detects_port_change(tmp_path, monkeypatch):
     assert rewrite() is True and "ttyUSB6" in conf.read_text()
     assert rewrite() is False
     assert os.path.exists(setup)
+
+
+def _rows(*ids):
+    return [{"ID": i} for i in ids]
+
+
+def test_watchdog_reloads_module_after_n_silent_heartbeats_with_backoff():
+    calls = []
+    w = hr.Watchdog(cli=lambda c: calls.append(c) or "ok", cycles=2, max_backoff=4)
+    assert w.observe("ID  Group State\nquectel0 0 Free", _rows("quectel0"), True) is None
+    assert w.known == {"quectel0"}
+    assert w.observe("", [], True) is None  # 1st bad heartbeat: wait
+    assert w.observe("", [], True) == "module reload chan_quectel.so"
+    assert w.events[-1]["detail"] == "cli_silent"
+    # backoff: 2 quiet heartbeats, then the 2nd try, then 4
+    assert [w.observe("", [], True) for _ in range(3)] == [None, None, "module reload chan_quectel.so"]
+    assert [w.observe("", [], True) for _ in range(5)] == [None] * 4 + ["module reload chan_quectel.so"]
+    assert w.wait == 4  # capped at max_backoff
+    # back to normal resets everything
+    assert w.observe("listing", _rows("quectel0"), True) is None
+    assert (w.bad, w.tries, w.wait) == (0, 0, 0)
+
+
+def test_watchdog_reasons_and_missing_device():
+    known = {"quectel0", "quectel1"}
+    assert hr.Watchdog.problem("No such command 'quectel show devices'", [], known) == "module_missing"
+    assert hr.Watchdog.problem("x", _rows("quectel0"), known) == "device_missing"
+    assert hr.Watchdog.problem("x", _rows("quectel0", "quectel1"), known, usb=False) == "usb_missing"
+    assert hr.Watchdog.problem("x", _rows("quectel0", "quectel1"), known, usb=True) is None
+    assert hr.Watchdog.problem("x", [], set(), usb=False) is None  # never had a modem: nothing to heal
+    w = hr.Watchdog(cli=lambda c: "", cycles=1)
+    w.known = {"quectel0", "quectel1"}
+    assert w.missing(_rows("quectel1")) == ["quectel0"]
+    assert w.observe("No such command", [], True) == "module load chan_quectel.so"
+
+
+def test_watchdog_shares_events_with_healer():
+    h = hr.Healer(cli=lambda c: "")
+    w = hr.Watchdog(cli=lambda c: "", cycles=1, events=h.events)
+    w.known = {"quectel0"}
+    w.observe("x", [], True)
+    h.run("quectel0", "restart_modem")
+    assert [e["action"] for e in h.events] == ["module_reload", "restart_modem"]
