@@ -38,7 +38,7 @@ Related docs: [MASTER_CHECKLIST.md](MASTER_CHECKLIST.md) (full feature list) · 
 | CRM | WhatsApp / email follow-up | Built | Real-data test | P1 | Todo |
 | CRM | Reports / coaching | Built | Real-data test | P1 | Todo |
 | Compliance | Consent, DNC, PDPL | Built | CST / legal review | P0 | Todo |
-| Ops | Backups | Scripts exist | Schedule encrypted daily backups + restore test | P0 | Todo |
+| Ops | Backups | Scripts exist | Schedule encrypted daily backups + restore test | P0 | Done in code: BACKUP_PASSPHRASE gpg AES-256 + rotation (scripts/lib-backup.sh, self-test scripts/test-backup-lib.sh), cron + Windows Task Scheduler + decrypt/restore in DEPLOY.md §7; owner still schedules it and runs one restore |
 | Ops | Metrics (Prometheus / Grafana) | API `/metrics` built 2026-12-27 (`services/api/app/metrics.py`, on with `METRICS_ENABLED=true`): `nida_calls_started_total`, `nida_calls_failed_total`, `nida_campaign_queue_size`; test `tests/test_metrics.py`. No Grafana yet | Add Prometheus scrape + Grafana dashboard + alerts; per-process counters (one API worker or add multiprocess) | P1 | Todo (endpoint done) |
 | Ops | Error tracking (GlitchTip / Sentry) | Missing | Wire SDK in API, jobs, voice-worker | P1 | Todo |
 | Release | 100 consecutive controlled calls + 24–48 h endurance | Not run | Run with consenting numbers only; log results | P0 | Todo |

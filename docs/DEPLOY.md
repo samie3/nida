@@ -106,7 +106,20 @@ cd /opt/nida && bash scripts/backup.sh
 15 4 * * * cd /opt/nida && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T api python -m app.cli billing-sweep >> backups/billing.log 2>&1
 20 4 * * * cd /opt/nida && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T api python -m app.cli billing-renew >> backups/billing.log 2>&1
 ```
-(The first line is the backup, kept 14 days. The other two end finished trials and send renewal invoices each night.)
+(The first line is the backup, kept 14 days; set `BACKUP_KEEP_DAYS=30` in `.env` to keep more. The other two end finished trials and send renewal invoices each night.)
+
+**Encrypt the backups (recommended):** add a long passphrase to `.env` (never to git):
+```
+BACKUP_PASSPHRASE=choose-a-long-sentence-only-you-know
+```
+From then on every file is saved as `db_DATE.dump.gpg` / `files_DATE.tgz.gpg` (AES-256; needs `gpg`, which
+Ubuntu has). Write the passphrase down somewhere safe off the server: **without it the backups cannot be opened.**
+Check the helpers any time: `bash scripts/test-backup-lib.sh`.
+
+**On a Windows PC (Nida running in Docker Desktop):** open Task Scheduler → Create Basic Task → "Nida backup",
+Daily, 03:30 → Start a program: `C:\Program Files\Git\bin\bash.exe`, arguments
+`-lc "cd /c/nida && bash scripts/backup.sh >> backups/backup.log 2>&1"` (change `/c/nida` to your Nida folder).
+Tick "Run whether user is logged on or not". Git for Windows includes `gpg`.
 
 **Copy backups off the server** now and then (on your PC, in PowerShell):
 ```
@@ -115,7 +128,13 @@ scp -r root@203.0.113.10:/opt/nida/backups C:\nida-backups
 Each company can also switch on its own nightly **Google Drive backup** in Integrations → Google.
 
 ### Restore a backup (only if something went badly wrong)
-This **replaces** all current data with the backup. Use the file names from `ls backups`:
+This **replaces** all current data with the backup. Use the file names from `ls backups`.
+If they end in `.gpg`, decrypt them first (asks for the passphrase):
+```bash
+gpg -d backups/db_2026-12-18_0330.dump.gpg > backups/db_2026-12-18_0330.dump
+gpg -d backups/files_2026-12-18_0330.tgz.gpg > backups/files_2026-12-18_0330.tgz
+```
+Then:
 ```bash
 cd /opt/nida
 C="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
