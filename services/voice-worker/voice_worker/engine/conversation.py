@@ -479,7 +479,7 @@ class ConversationEngine:
         }
 
     def _spoken(self, text: str) -> str:
-        """What the voice reads: Arabic numbers, riyals, times and phone numbers as words.
+        """What the voice reads: Arabic numbers, riyals, times, dates, phone numbers and names as words.
         Off with agent behaviour speech_normalizer=false."""
         if not (self.agent.get("behaviour") or {}).get("speech_normalizer", True):
             return text

@@ -1,10 +1,25 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-26 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-27 (Riyadh time). Written in plain words for the owner and for the next AI._
 
 ## Read first
 1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
 2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
+
+## 2026-12-27: gates re-run + Arabic normalizer dates and names (branch `hark/normalizer-dates-names`)
+- **Gates on main `5396ae5`, all green:** API ruff + format + pytest (681 passed) on Postgres 17 + pgvector, alembic one head
+  (`soc_c22_0001`); jobs 35, voice-worker 144, SIM Box 33 (ruff clean in all); web lint, tsc, 83 tests, `next build`.
+- **Docker smoke not run:** the build machine has no Docker. Still needs the owner's PC (`scripts/smoke.sh` or the Windows installer).
+- **Voice normalizer, dates:** `2026-12-27`, `27/12/2026`, `٢٧-١٢-٢٠٢٦` → "سبعة وعشرين ديسمبر ألفين وستة وعشرين";
+  `15/9/1448هـ` → "خمسة عشر رمضان ألف وأربعمية وثمانية وأربعين هجري" (Hijri month names for هـ or years 1300-1600);
+  `2019م` → "... ميلادي"; "يوم 5/1" → "خمسة يناير" (a day/month without a year only after a date word, so "3/4" stays a number).
+- **Voice normalizer, names:** titles `د.` / `م/` / `أ.` → دكتور / مهندس / أستاذ (feminine form before common women's names:
+  مهندسة سارة); "م" right after a number stays PM. Common names in English letters inside an Arabic sentence → Arabic
+  letters (Mohammed → محمد, Noura → نورة), so a lead's imported name is said right; family names and brands stay as written,
+  English sentences untouched. Code `services/voice-worker/voice_worker/engine/arabic_speech.py`, tests
+  `tests/test_arabic_speech.py` (voice-worker 165 passed). Not yet heard over the real GSM line.
+- **Next:** Grafana dashboard for `/metrics` + free error tracking (GlitchTip/Sentry free), inner-page design check,
+  customer-care settings screen. Docker smoke and hardware rows need the owner.
 
 ## 2026-12-26: end-to-end audit (branch `hark/e2e-audit-26dec`)
 - **All gates green:** web lint, typecheck, 83 web tests (incl. 3 new in `tests/e2e-audit.test.ts`), `next build`; API ruff + format + pytest on Postgres 17 + pgvector

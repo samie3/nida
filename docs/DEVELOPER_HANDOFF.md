@@ -2,7 +2,7 @@
 
 > See also [WORLD_CLASS_CHECKLIST.md](WORLD_CLASS_CHECKLIST.md): the prioritized release checklist (P0/P1, Todo/Done).
 
-_Last updated: 2026-12-25 (Riyadh time). Written so any developer (human or AI) can pick the project up with no other context.
+_Last updated: 2026-12-27 (Riyadh time). Written so any developer (human or AI) can pick the project up with no other context.
 No keys, passwords or tokens are in this file or anywhere in git — keep it that way._
 
 ## 1. What Nida is
@@ -81,6 +81,11 @@ fallback), lighter pages, literal search + Arabic digits, proxy IP spoof fix. La
 web 72 tests, build green.
 
 ## 9. Remaining work (priority order)
+0. **2026-12-27 status:** all gates re-run green on main `5396ae5` (API 681 passed on Postgres 17 + pgvector, ruff/format
+   clean, alembic one head `soc_c22_0001`; jobs 35, voice-worker 144, SIM Box 33; web lint, tsc, 83 tests, build).
+   Arabic speech normalizer now also reads **dates and names** (`services/voice-worker/voice_worker/engine/arabic_speech.py`:
+   `date_words`, `arabize_names`, titles د./م/أ.; tests in `tests/test_arabic_speech.py`, voice-worker 165 passed).
+   Next: Grafana dashboard + free error tracking, inner-page design check, customer-care settings screen.
 1. **Docker smoke rerun** — the last rerun failed only because the build sandbox ran out of disk; all 4 images had built
    earlier. Run `scripts/smoke.sh` (or the Windows installer) on a real machine.
 2. **Quote PDF** — done 2026-12-25: Arabic prints (embedded DejaVu Sans in `services/api/app/fonts/`, `arabic-reshaper`,

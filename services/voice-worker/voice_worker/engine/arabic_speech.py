@@ -7,6 +7,10 @@ This rewrites them the way a person says them on the phone:
   0551234567 / +966 55 123 4567   -> digit by digit: صفر خمسة خمسة ...
   10:30 / 4:15 م                   -> عشرة ونص / أربعة وربع المسا
   15% / 3.5 / 1,250               -> خمسة عشر بالمية / ثلاثة فاصلة خمسة / ألف ومتين وخمسين
+  2026-12-27 / 27/12/2026         -> سبعة وعشرين ديسمبر ألفين وستة وعشرين
+  15/9/1448هـ / 1448هـ / 2026م     -> خمسة عشر رمضان ألف وأربعمية وثمانية وأربعين هجري / ... ميلادي
+  د. خالد / م/ سارة / أ. نورة      -> دكتور خالد / مهندسة سارة / أستاذة نورة
+  أهلا Mohammed                     -> أهلا محمد (common names written in English letters)
 Arabic-Indic digits (٠-٩) are handled too. Pure functions, no I/O. Text without digits or currency
 signs comes back unchanged (only whitespace tidied), and English sentences are left alone.
 """
@@ -180,6 +184,264 @@ def _time(m: re.Match) -> str:
     return time_words(h, mi, m.group(3) or "")
 
 
+# --- dates -------------------------------------------------------------------------------------
+GREG_MONTHS = [
+    "",
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر",
+]
+HIJRI_MONTHS = [
+    "",
+    "محرم",
+    "صفر",
+    "ربيع الأول",
+    "ربيع الثاني",
+    "جمادى الأولى",
+    "جمادى الآخرة",
+    "رجب",
+    "شعبان",
+    "رمضان",
+    "شوال",
+    "ذو القعدة",
+    "ذو الحجة",
+]
+_ERA = r"(?:\s*(هـ|ه|م)(?![\u0621-\u064a]))?"
+# 2026-12-27 / 2026/12/27
+_RE_DATE_YMD = re.compile(rf"(?<![\d/.\-])(\d{{4}})[/\-.](\d{{1,2}})[/\-.](\d{{1,2}})(?![\d/\-]){_ERA}")
+# 27/12/2026 / 27-12-2026 (Saudi order: day first)
+_RE_DATE_DMY = re.compile(rf"(?<![\d/.\-])(\d{{1,2}})[/\-.](\d{{1,2}})[/\-.](\d{{4}})(?![\d/\-]){_ERA}")
+# 27/12 without a year is only a date after a date word ("يوم 27/12"); "3/4 السعر" stays a number.
+_DATE_WORDS = r"(?:يوم|اليوم|تاريخ|بتاريخ|التاريخ|الموافق|موعد|موعدك|موعدنا|لين|حتى|قبل|بعد|من|إلى|الى|في)"
+_RE_DATE_DM = re.compile(rf"(?<![\u0621-\u064a])({_DATE_WORDS}\s+)(\d{{1,2}})/(\d{{1,2}})(?![\d/])")
+# a bare year with its era: 1448هـ / 2026م
+_RE_YEAR_ERA = re.compile(r"(?<![\d/.\-])(\d{4})\s*(هـ|ه|م)(?![\u0621-\u064a])")
+
+
+def _hijri_year(y: int) -> bool:
+    return 1300 <= y <= 1600
+
+
+def date_words(d: int, m: int, y: int | None = None, era: str = "") -> str:
+    """Day, month (1-12) and optional year -> 'سبعة وعشرين ديسمبر ألفين وستة وعشرين'.
+    Hijri month names when the era is هـ or the year is in the Hijri range (1300-1600)."""
+    hijri = era in ("هـ", "ه") or (y is not None and _hijri_year(y) and era != "م")
+    text = f"{number_words(d)} {(HIJRI_MONTHS if hijri else GREG_MONTHS)[m]}"
+    if y is not None:
+        text += f" {number_words(y)}"
+        if era:
+            text += " هجري" if hijri else " ميلادي"
+    return text
+
+
+def _ok(d: int, m: int) -> bool:
+    return 1 <= d <= 31 and 1 <= m <= 12
+
+
+def _date_ymd(m: re.Match) -> str:
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    return date_words(d, mo, y, m.group(4) or "") if _ok(d, mo) else m.group(0)
+
+
+def _date_dmy(m: re.Match) -> str:
+    d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    return date_words(d, mo, y, m.group(4) or "") if _ok(d, mo) else m.group(0)
+
+
+def _date_dm(m: re.Match) -> str:
+    d, mo = int(m.group(2)), int(m.group(3))
+    return m.group(1) + date_words(d, mo) if _ok(d, mo) else m.group(0)
+
+
+def _year_era(m: re.Match) -> str:
+    y = int(m.group(1))
+    return f"{number_words(y)} {'هجري' if m.group(2) in ('هـ', 'ه') else 'ميلادي'}"
+
+
+# --- names and titles ----------------------------------------------------------------------------
+# Short titles before a name. "م" alone is also "PM" / "AD", so it only counts with a dot or slash,
+# not right after a number, and followed by an Arabic name.
+_TITLES = {"د": "دكتور", "أ": "أستاذ", "ا": "أستاذ", "م": "مهندس"}
+_TITLES_F = {"د": "دكتورة", "أ": "أستاذة", "ا": "أستاذة", "م": "مهندسة"}
+_RE_TITLE = re.compile(
+    r"(?:(?<=^)|(?<=[\s،,(]))(?<!\d\s)(د|أ|ا|م)\s?[./]\s*(?=[\u0621-\u064a])([\u0621-\u064a]+)"
+)
+# Common women's names: the title takes its feminine form (أستاذة نورة, دكتورة سارة).
+FEMALE_NAMES = {
+    "نورة",
+    "نوره",
+    "سارة",
+    "ساره",
+    "فاطمة",
+    "فاطمه",
+    "مريم",
+    "ريم",
+    "هند",
+    "منى",
+    "أمل",
+    "امل",
+    "هيا",
+    "لمى",
+    "لطيفة",
+    "لطيفه",
+    "عائشة",
+    "عائشه",
+    "خلود",
+    "حصة",
+    "حصه",
+    "الجوهرة",
+    "الجوهره",
+    "شهد",
+    "رغد",
+    "جواهر",
+    "أسماء",
+    "اسماء",
+    "دانة",
+    "دانه",
+    "غادة",
+    "غاده",
+    "عبير",
+    "منيرة",
+    "منيره",
+    "وعد",
+    "رهف",
+    "ليلى",
+    "نوف",
+    "مها",
+    "العنود",
+    "بشاير",
+}
+
+
+def _title(m: re.Match) -> str:
+    t, name = m.group(1), m.group(2)
+    return f"{(_TITLES_F if name in FEMALE_NAMES else _TITLES)[t]} {name}"
+
+
+# Names a lead list often stores in English letters; an Arabic voice spells or mangles them.
+LATIN_NAMES = {
+    "mohammed": "محمد",
+    "mohammad": "محمد",
+    "mohamed": "محمد",
+    "muhammad": "محمد",
+    "muhammed": "محمد",
+    "ahmed": "أحمد",
+    "ahmad": "أحمد",
+    "abdullah": "عبدالله",
+    "abdulla": "عبدالله",
+    "abdallah": "عبدالله",
+    "abdulrahman": "عبدالرحمن",
+    "abdulaziz": "عبدالعزيز",
+    "abdelaziz": "عبدالعزيز",
+    "abdulmajeed": "عبدالمجيد",
+    "abdulmalik": "عبدالملك",
+    "abdulelah": "عبدالإله",
+    "khalid": "خالد",
+    "khaled": "خالد",
+    "fahad": "فهد",
+    "fahd": "فهد",
+    "faisal": "فيصل",
+    "saud": "سعود",
+    "sultan": "سلطان",
+    "turki": "تركي",
+    "nasser": "ناصر",
+    "naser": "ناصر",
+    "omar": "عمر",
+    "umar": "عمر",
+    "ali": "علي",
+    "saad": "سعد",
+    "saleh": "صالح",
+    "salih": "صالح",
+    "salman": "سلمان",
+    "majed": "ماجد",
+    "majid": "ماجد",
+    "nawaf": "نواف",
+    "bandar": "بندر",
+    "badr": "بدر",
+    "bader": "بدر",
+    "yousef": "يوسف",
+    "yousif": "يوسف",
+    "yusuf": "يوسف",
+    "ibrahim": "إبراهيم",
+    "ebrahim": "إبراهيم",
+    "hamad": "حمد",
+    "hamed": "حامد",
+    "mansour": "منصور",
+    "mansur": "منصور",
+    "meshal": "مشعل",
+    "mishal": "مشعل",
+    "rakan": "راكان",
+    "yazeed": "يزيد",
+    "yazid": "يزيد",
+    "ziyad": "زياد",
+    "ziad": "زياد",
+    "osama": "أسامة",
+    "usama": "أسامة",
+    "hassan": "حسن",
+    "hasan": "حسن",
+    "hussain": "حسين",
+    "hussein": "حسين",
+    "nora": "نورة",
+    "noura": "نورة",
+    "norah": "نورة",
+    "sara": "سارة",
+    "sarah": "سارة",
+    "fatimah": "فاطمة",
+    "fatima": "فاطمة",
+    "maryam": "مريم",
+    "mariam": "مريم",
+    "reem": "ريم",
+    "hind": "هند",
+    "mona": "منى",
+    "muna": "منى",
+    "amal": "أمل",
+    "haya": "هيا",
+    "lama": "لمى",
+    "latifa": "لطيفة",
+    "latifah": "لطيفة",
+    "aisha": "عائشة",
+    "aishah": "عائشة",
+    "khulood": "خلود",
+    "hessa": "حصة",
+    "hissa": "حصة",
+    "aljohara": "الجوهرة",
+    "shahad": "شهد",
+    "raghad": "رغد",
+    "dana": "دانة",
+    "ghada": "غادة",
+    "abeer": "عبير",
+    "munira": "منيرة",
+    "muneera": "منيرة",
+    "rahaf": "رهف",
+    "layla": "ليلى",
+    "leila": "ليلى",
+    "nouf": "نوف",
+    "maha": "مها",
+    "alanoud": "العنود",
+    "al-anoud": "العنود",
+}
+_RE_LATIN_WORD = re.compile(r"(?<![A-Za-z\-])[A-Za-z][A-Za-z\-]*(?![A-Za-z\-])")
+
+
+def _latin_name(m: re.Match) -> str:
+    return LATIN_NAMES.get(m.group(0).lower(), m.group(0))
+
+
+def arabize_names(text: str) -> str:
+    """Known first names in English letters -> Arabic letters ('Hello Mohammed' -> 'Hello محمد').
+    Unknown words (family names, brands) are left as they are."""
+    return _RE_LATIN_WORD.sub(_latin_name, text)
+
+
 def is_arabic(text: str) -> bool:
     ar, en = len(_ARABIC.findall(text or "")), len(_LATIN.findall(text or ""))
     return ar > 0 and ar >= en
@@ -189,11 +451,23 @@ def normalize(text: str, force: bool = False) -> str:
     """Rewrite one sentence for an Arabic voice. English text (more Latin than Arabic letters) is
     returned unchanged unless force=True."""
     t = str(text or "")
-    if not t or not (force or is_arabic(t)):
+    if not t:
+        return t
+    if _LATIN.search(t):
+        named = arabize_names(t)  # "مرحبا Noura Al-Qahtani": Arabic once the name is
+        if not (force or is_arabic(named)):
+            return t
+        t = named
+    elif not (force or is_arabic(t)):
         return t
     t = t.translate(_INDIC)
+    t = _RE_TITLE.sub(_title, t)
     if not re.search(r"\d|﷼|ر\.\s?س|SAR", t, re.IGNORECASE):
-        return t
+        return re.sub(r"[ \t]{2,}", " ", t).strip()
+    t = _RE_DATE_YMD.sub(_date_ymd, t)
+    t = _RE_DATE_DMY.sub(_date_dmy, t)
+    t = _RE_DATE_DM.sub(_date_dm, t)
+    t = _RE_YEAR_ERA.sub(_year_era, t)
     t = _RE_PHONE.sub(_phone, t)
     t = _RE_TIME.sub(_time, t)
     t = _RE_CUR_AFTER.sub(lambda m: riyal_words(m.group(1)), t)
