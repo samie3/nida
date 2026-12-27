@@ -1,5 +1,7 @@
 # Developer handoff — Nida
 
+> See also [WORLD_CLASS_CHECKLIST.md](WORLD_CLASS_CHECKLIST.md): the prioritized release checklist (P0/P1, Todo/Done).
+
 _Last updated: 2026-12-25 (Riyadh time). Written so any developer (human or AI) can pick the project up with no other context.
 No keys, passwords or tokens are in this file or anywhere in git — keep it that way._
 

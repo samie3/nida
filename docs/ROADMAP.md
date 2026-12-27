@@ -1,5 +1,7 @@
 # ROADMAP — build order (each step: "done when")
 
+> See also [WORLD_CLASS_CHECKLIST.md](WORLD_CLASS_CHECKLIST.md): the prioritized release checklist (P0/P1, Todo/Done).
+
 ## Phase 1, Foundation + Talking AI (no phone yet) — done (on `main`, tested with pretend providers; real-key test pending)
 1.1 Monorepo skeleton (web, api, voice-worker, jobs, docker-compose, CI). **Done when:** `docker compose up` shows a login page on Windows.
 1.2 Auth, orgs, roles, AR/EN RTL layout, design system. **Done when:** two companies can log in and never see each other's data (tested).

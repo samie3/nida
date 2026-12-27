@@ -2,6 +2,10 @@
 
 _Last updated: 2026-12-26 (Riyadh time). Written in plain words for the owner and for the next AI._
 
+## Read first
+1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
+2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
+
 ## 2026-12-26: end-to-end audit (branch `hark/e2e-audit-26dec`)
 - **All gates green:** web lint, typecheck, 83 web tests (incl. 3 new in `tests/e2e-audit.test.ts`), `next build`; API ruff + format + pytest on Postgres 17 + pgvector
   (678 passed, 1 skipped); jobs 35, voice-worker 115 (1 skipped), SIM Box 30; ruff clean in all four services.

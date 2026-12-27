@@ -1,5 +1,7 @@
 # MASTER CHECKLIST — Nida AI
 
+> See also [WORLD_CLASS_CHECKLIST.md](WORLD_CLASS_CHECKLIST.md): the prioritized release checklist (P0/P1, Todo/Done).
+
 _Checked against the real code on 2026-12-11 (Riyadh time). Phase 5 and the AI agent on phone calls are merged into `main` (CI green); `main` is the only branch left._
 _Nothing here is taken from earlier "done" messages. Every ✅ points at a file or a test you can open._
 

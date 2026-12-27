@@ -1,0 +1,61 @@
+# World-class checklist — read this first (next AI / developer)
+
+_Created 2026-12-27 (Riyadh). One table of what Nida needs to be a world-class Arabic AI calling platform, what is already in the code, and the next task for each line._
+
+Related docs: [MASTER_CHECKLIST.md](MASTER_CHECKLIST.md) (full feature list) · [ROADMAP.md](ROADMAP.md) (order of work) · [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md) (how the code fits together) · [../HANDOVER.md](../HANDOVER.md) (latest state).
+
+## Rules
+1. **No feature is marked Done without a real hardware test** (real EC25 modem, real SIM, consenting numbers) unless the line says "code-verified".
+2. **Extend existing code, don't rebuild.** Every "Built" item below already exists; find it, test it, improve it.
+3. **Skip LiveKit and Celery.** Pipecat (voice-worker) and our own jobs service already cover realtime media and background work.
+4. No real calls to real people without written consent; no secrets in git.
+
+## Checklist
+
+| Area | Feature | In Nida now | Developer task | Priority | Status |
+|---|---|---|---|---|---|
+| Telephony | EC25-EUX + Asterisk + chan_quectel | Built (IchthysMaranatha fork) | Test on EUX firmware; compare yasserboutaleb / GH3a forks; keep the most stable | P0 | Todo |
+| Telephony | AT checks: SIM, signal, operator | Built (`services/simbox/modem.py`) | Verify against a real modem; record real outputs in tests | P0 | Todo |
+| Telephony | USB audio (UAC) two-way | Config only | Enable UAC via `AT+QCFG="USBCFG"`; test echo and audio dropouts | P0 | Todo |
+| Telephony | Modem watchdog | Partial (heartbeat) | Auto-reset modem / restart channel on USB drop | P1 | Todo |
+| Telephony | VoLTE | Missing | Check STC / Mobily VoLTE on EC25; 2G/3G shutdown risk | P1 | Todo |
+| Voice AI | Pipecat realtime pipeline | Built (Pipecat 1.18, `services/voice-worker`) | Measure turn latency on real line; target < 800 ms | P0 | Todo |
+| Voice AI | Silero VAD + barge-in | Built | Real-call test of interruptions | P0 | Todo |
+| Voice AI | Arabic STT | Built (whisper + cloud) | Measure Saudi dialect accuracy (WER) on real recordings | P0 | Todo |
+| Voice AI | Arabic voice over 8 kHz phone line | Built | Listening test over the real GSM line; pick best voice | P0 | Todo |
+| Voice AI | Arabic normalizer (numbers, names, ريال) | Partial | Finish numbers/dates/currency/names; unit tests | P1 | Todo |
+| Voice AI | Noise / echo (WebRTC APM) | Partial | Enable and tune on the real line | P1 | Todo |
+| Voice AI | Human transfer | Built | Test live transfer end to end | P1 | Todo |
+| Calls | Campaigns, queue, retries | Built (`services/api/app/calls/dialer.py`) | Restart the API/jobs mid-campaign; confirm no lost or double calls | P0 | Todo |
+| Calls | Voicemail / answer detection | Built | Measure accuracy on 100 calls | P0 | Todo |
+| Calls | Saudi calling hours | Built: org rules (09:00–22:00 Asia/Riyadh, allowed days, prayer + Jumuah pause, Ramadan) in `compliance/engine.py` `check_time`; each campaign narrows with its own window (default 10:00–20:00) + days in `dialer._campaign_open`; tests in `test_compliance_engine.py`, `test_calls_api.py` | Code-verified 2026-12-27. Legal team to confirm the exact allowed hours | P0 | Done (code-verified) |
+| Calls | Recordings, transcripts, summaries | Built (retention settings exist) | Confirm retention job deletes on schedule | P0 | Todo |
+| Calls | Multi-modem | Partial | 1 modem ≈ 500 attempts × 1–2 min = 8–17 h, so use 2+ EC25 for 500/day; test line balancing | P1 | Todo |
+| CRM | Leads, import, dedup, E.164 | Built | Real-data import test | P1 | Todo |
+| CRM | Scoring, pipeline, timeline | Built | Real-data test | P1 | Todo |
+| CRM | Callbacks + calendar (Google OAuth) | Built | Test with a real Google account | P1 | Todo |
+| CRM | Quotes / invoices (Moyasar / Tap) | Built | Sandbox payment test | P1 | Todo |
+| CRM | WhatsApp / email follow-up | Built | Real-data test | P1 | Todo |
+| CRM | Reports / coaching | Built | Real-data test | P1 | Todo |
+| Compliance | Consent, DNC, PDPL | Built | CST / legal review | P0 | Todo |
+| Ops | Backups | Scripts exist | Schedule encrypted daily backups + restore test | P0 | Todo |
+| Ops | Metrics (Prometheus / Grafana) | Missing | `/metrics` endpoint + Grafana dashboard | P1 | Todo |
+| Ops | Error tracking (GlitchTip / Sentry) | Missing | Wire SDK in API, jobs, voice-worker | P1 | Todo |
+| Release | 100 consecutive controlled calls + 24–48 h endurance | Not run | Run with consenting numbers only; log results | P0 | Todo |
+
+## Production acceptance checklist (all must be ticked before launch)
+- [ ] 1. EC25 modem registers, SIM/signal/operator checks pass on real hardware
+- [ ] 2. Two-way USB audio clear, no echo, no dropouts over 30 minutes
+- [ ] 3. Outbound and inbound calls work through Asterisk + chan_quectel
+- [ ] 4. Turn latency under 800 ms on the real line (median)
+- [ ] 5. Barge-in works on real calls
+- [ ] 6. Saudi Arabic STT accuracy measured and accepted
+- [ ] 7. Arabic voice sounds natural over the 8 kHz line
+- [ ] 8. Voicemail / answer detection accuracy measured on 100 calls
+- [ ] 9. Calling hours, prayer pause, DNC and consent enforced (legal sign-off)
+- [ ] 10. Campaign survives API/jobs restart with no lost or duplicate calls
+- [ ] 11. Human transfer works end to end
+- [ ] 12. Recordings, transcripts and summaries saved and deleted per retention
+- [ ] 13. Encrypted daily backups run and a restore was tested
+- [ ] 14. Monitoring and error tracking live with alerts
+- [ ] 15. 100 consecutive controlled calls + 24–48 h endurance passed

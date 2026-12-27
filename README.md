@@ -8,6 +8,8 @@ Nida AI is a multi-company software product. It gives any business (clinic, coll
 - **Books meetings** into Google Calendar, and **transfers** to a human when needed.
 - **Is configured without code**: services, products, prices, scripts, voices, API keys and features are all edited from the dashboard.
 
+> **Next developer / AI: read [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md) first.**
+
 ## Run it
 Windows (Docker Desktop): follow **`docs/RUN_ON_WINDOWS.md`** — one command: `docker compose up --build -d`, then open http://localhost:3000.
 
