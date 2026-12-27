@@ -64,6 +64,10 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": "not_found"}, status_code=404)
 
     app.include_router(health.router)
+    from app import metrics as _metrics
+
+    if _metrics.enabled():
+        app.include_router(_metrics.router)
     # 2026-12-22 add-on routers. Their handlers take no auth context, so the guard is applied here:
     # every route needs a signed-in user; reads need viewer, changes need admin (call rules: agent,
     # matching who may edit them on the Calls screen).

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
-from app import clock
+from app import clock, metrics
 from app.calls import missed, reputation
 from app.calls.dispatch import Dispatcher, DispatchError, get_dispatcher
 from app.calls.lifecycle import finish_call
@@ -107,6 +107,8 @@ def sweep_stale(db: Session, now: datetime) -> int:
     )
     for call in rows:
         finish_call(db, call, status="failed", end_reason="timeout", hangup_by="system", now=now)
+    if rows:
+        metrics.inc("nida_calls_failed_total", len(rows))
     return len(rows)
 
 
@@ -360,8 +362,10 @@ def _dispatch(db, org, call: Call, line: SimLine, now, dispatcher, company, reas
         finish_call(db, call, status="failed", end_reason="dispatch_failed", hangup_by="system", now=now)
         db.commit()
         res.failed += 1
+        metrics.inc("nida_calls_failed_total")
         return False
     res.placed.append(str(call.id))
+    metrics.inc("nida_calls_started_total")
     return True
 
 
