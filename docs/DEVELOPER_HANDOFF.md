@@ -92,7 +92,9 @@ web 72 tests, build green.
    Inner-page design check done (same day, 48 screens ar/en 1440/390, see HANDOVER): ريال instead of ر.س, locale digits
    in campaign windows / tab counts / automation steps, automation sources as chips, Arabic message placeholders
    ({{الاسم}} … read by the API). Open: Voice Studio shows provider and voice names (owner to decide).
-   Next: customer-care settings screen.
+   Customer-care settings screen done (same day): Settings > Advanced > Customer care (`/settings?tab=care`,
+   `CustomerCareTab` in `src/components/settings-tabs.tsx`, `src/lib/customer-care.ts`); sends only changed keys.
+   Next: owner-only items (Docker smoke on the PC, hardware rows, Voice Studio provider-name decision).
 1. **Docker smoke rerun** — the last rerun failed only because the build sandbox ran out of disk; all 4 images had built
    earlier. Run `scripts/smoke.sh` (or the Windows installer) on a real machine.
 2. **Quote PDF** — done 2026-12-25: Arabic prints (embedded DejaVu Sans in `services/api/app/fonts/`, `arabic-reshaper`,
@@ -103,7 +105,7 @@ web 72 tests, build green.
    control (تلقائي / عربي / إنجليزي on /ar, Automatic / Arabic / English on /en), saves via
    `POST /api/v1/customer-care/settings` with a toast, admins only (`src/lib/quote-language.ts`,
    `tests/quote-language.test.ts`). Left: no full Unicode bidi (mixed lines are ordered by simple runs); the other
-   customer-care settings still have no web screen (API-only).
+   customer-care settings got a web screen 2026-12-27 (Settings > Advanced > Customer care).
 3. **Design polish** — the 24 Dec redesign moved to teal tokens; remaining is a screen-by-screen check against the owner
    UX brief (consistent accents, spacing, empty states, overflow, mixed-language text, tooltips, rounded toggles, duplicate actions)
    in ar/en at 1440 and 390 px with Playwright. First pass done 2026-12-25 on Home, Leads, Calls, Smart tools,

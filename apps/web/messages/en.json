@@ -527,7 +527,8 @@
       "security": "Password",
       "audit": "Activity log",
       "platform": "Companies on the platform",
-      "calls": "Call rules"
+      "calls": "Call rules",
+      "care": "Customer care: appointments, follow-ups, quotes"
     },
     "company": {
       "title": "Company",
@@ -746,6 +747,45 @@
       "ownerEmail": "Owner email",
       "tempPassword": "Temporary password",
       "tempPasswordHint": "At least 10 characters. Share it privately."
+    },
+    "care": {
+      "title": "Customer care",
+      "subtitle": "How the assistant looks after customers after a call: appointments, follow-ups and quotes.",
+      "appointments": "Appointments",
+      "reminder": "Remind the customer before the appointment",
+      "reminderMinutes": "Minutes before",
+      "reminderMinutesHint": "5 to 120 minutes.",
+      "realAvailability": "Check the time is free on your calendar before booking",
+      "meetingLink": "Add an online meeting link to each appointment",
+      "followups": "Follow-ups",
+      "gentleFollowups": "Gently remind customers who have not replied",
+      "followupEvery": "Follow up every",
+      "days": {
+        "3": "3 days",
+        "5": "5 days"
+      },
+      "followupMode": "Follow-up messages",
+      "modes": {
+        "approve_first": "I review them first",
+        "auto_send": "Send automatically"
+      },
+      "quotes": "Quotes",
+      "autoQuote": "Send the company profile and quote automatically after the call",
+      "quoteChannels": "Send them by",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "Email"
+      },
+      "quoteChannelsHint": "Pick at least one.",
+      "quoteMode": "Quotes before sending",
+      "companyName": "Company name on quotes",
+      "companyWebsite": "Company website on quotes",
+      "companyHint": "Empty = your workspace name and website.",
+      "voice": "Voice",
+      "saudiSpeech": "Speak everyday Saudi Arabic, without formal word endings",
+      "saved": "Customer care settings saved",
+      "noChanges": "Nothing changed",
+      "adminsOnly": "Only admins can change these."
     }
   },
   "integrations": {

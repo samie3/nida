@@ -6,6 +6,23 @@ _Last updated: 2026-12-27 (Riyadh time). Written in plain words for the owner an
 1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
 2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
 
+## 2026-12-27: customer-care settings screen (branch `hark/customer-care-screen`)
+- **New:** Settings > Advanced > **Customer care** (خدمة العملاء: المواعيد والمتابعة والعروض), link `/settings?tab=care`.
+  Appointments: remind before the appointment + minutes (5 to 120), check the calendar is free before booking, add an
+  online meeting link. Follow-ups: gentle reminders, every 3 or 5 days, review first or send automatically. Quotes: send
+  the company profile and quote automatically after the call, by WhatsApp and/or email (at least one), review first or
+  send automatically, company name and website on quotes (empty = workspace profile). Voice: everyday Saudi speech.
+  Admins edit; others see it read-only. Save sends **only the changed keys** (`src/lib/customer-care.ts` `carePatch`),
+  so calendar keys, sync, voices and the price list are never touched. No provider names on the screen.
+- **API hardening** (`customer_care.py` `update_settings`): send modes only `approve_first`/`auto_send`, quote channels
+  only whatsapp/email, company name/website trimmed to 200, every on/off setting stored as true/false (`BOOL_SETTINGS`).
+- **Checked end to end** on a local stack with Playwright: ar and en at 1440 and 390, no overflow, no console errors,
+  /ar screen pure Arabic; changing 5 days, send automatically, Saudi speech off and the company name then Save showed
+  "تم حفظ إعدادات خدمة العملاء" and the API returned exactly those values.
+- Still API-only (on purpose, they name providers or need keys): calendar provider and keys, Sheets/Contacts sync,
+  Apps Script webhook, voice priority list, price list (the Workspace products are used for quotes).
+- Tests: web `tests/customer-care-settings.test.ts` (92 web tests), API `tests/test_customer_care_settings.py` (692 passed).
+
 ## 2026-12-27: design check of the inner pages (branch `hark/inner-pages-design`)
 - **Checked:** deals, pipeline, campaigns (list, new, detail), inbox, social, agent studio (list + agent), voice studio,
   automations (list + editor) in ar and en at 1440 and 390 wide with Playwright, on a local stack with Arabic sample data:

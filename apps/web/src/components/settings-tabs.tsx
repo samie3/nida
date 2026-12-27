@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { api, ROLE_RANK, type Role } from "@/lib/api";
 import { useErrorText } from "@/lib/errors";
+import { CARE_SETTINGS_PATH, carePatch, clampMinutes, FOLLOWUP_DAYS, normalizeCare, QUOTE_CHANNELS, SEND_MODES, type CareSettings } from "@/lib/customer-care";
 import { normalizeQuoteLanguage, QUOTE_LANGUAGES, QUOTE_SETTINGS_PATH, quoteLanguageBody, type QuoteLanguage } from "@/lib/quote-language";
 import { Tabs } from "@/components/ui/tabs";
 import { Phone, useFormat } from "@/lib/format";
@@ -127,6 +128,175 @@ function QuoteLanguageSetting({ canAdmin }: { canAdmin: boolean }) {
         />
       </fieldset>
     </div>
+  );
+}
+
+/** Customer-care add-on settings (appointments, follow-ups, quotes, voice). Admins edit; others read. */
+export function CustomerCareTab() {
+  const t = useTranslations("settings.care");
+  const tc = useTranslations("common");
+  const canAdmin = useCan("admin");
+  const toast = useToast();
+  const save = useSaver();
+  const { data, error } = useApi<Record<string, unknown>>(CARE_SETTINGS_PATH);
+  const [base, setBase] = React.useState<CareSettings | null>(null);
+  const [draft, setDraft] = React.useState<CareSettings | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    if (data && !base) {
+      const s = normalizeCare(data);
+      setBase(s);
+      setDraft(s);
+    }
+  }, [data, base]);
+  if (error) return null; // add-on not reachable for this company
+  if (!base || !draft) return <Card className="p-6"><SkeletonRows rows={4} /></Card>;
+  const set = <K extends keyof CareSettings>(k: K, v: CareSettings[K]) => setDraft({ ...draft, [k]: v });
+  const off = !canAdmin || busy;
+  const noChannel = draft.auto_send_profile_and_quote && draft.quote_channels.length === 0;
+  const row = (k: keyof CareSettings, label: string) => (
+    <div className="flex items-center justify-between gap-4 py-1">
+      <span className="text-sm">{label}</span>
+      <Switch label={label} checked={Boolean(draft[k])} disabled={off} onChange={(v) => set(k, v as never)} />
+    </div>
+  );
+  const section = (title: string, children: React.ReactNode) => (
+    <section className="flex flex-col gap-3 border-t border-border pt-5 first:border-t-0 first:pt-0">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("title")}</CardTitle>
+        <CardDescription>{canAdmin ? t("subtitle") : `${t("subtitle")} ${t("adminsOnly")}`}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="flex flex-col gap-5"
+          aria-busy={busy}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (off || noChannel) return;
+            const patch = carePatch(base, draft);
+            if (Object.keys(patch).length === 0) {
+              toast(t("noChanges"));
+              return;
+            }
+            setBusy(true);
+            const box: { saved?: Record<string, unknown> } = {};
+            const ok = await save(async () => {
+              box.saved = await api<Record<string, unknown>>(CARE_SETTINGS_PATH, { method: "POST", body: patch });
+            }, t("saved"));
+            if (ok && box.saved) {
+              const s = normalizeCare(box.saved);
+              setBase(s);
+              setDraft(s);
+            }
+            setBusy(false);
+          }}
+        >
+          {section(
+            t("appointments"),
+            <>
+              {row("appointment_reminder_15m", t("reminder"))}
+              {draft.appointment_reminder_15m && (
+                <Field label={t("reminderMinutes")} htmlFor="care-min" hint={t("reminderMinutesHint")} className="max-w-48">
+                  <Input
+                    id="care-min"
+                    type="number"
+                    inputMode="numeric"
+                    min={5}
+                    max={120}
+                    disabled={off}
+                    value={draft.appointment_reminder_minutes}
+                    onChange={(e) => set("appointment_reminder_minutes", e.target.value === "" ? 5 : Number(e.target.value))}
+                    onBlur={() => set("appointment_reminder_minutes", clampMinutes(draft.appointment_reminder_minutes))}
+                  />
+                </Field>
+              )}
+              {row("calendar_real_availability_check", t("realAvailability"))}
+              {row("auto_google_meet_link", t("meetingLink"))}
+            </>,
+          )}
+          {section(
+            t("followups"),
+            <>
+              {row("gentle_followup_reminders", t("gentleFollowups"))}
+              <fieldset disabled={off || !draft.gentle_followup_reminders} className="flex flex-col gap-3">
+                <Field label={t("followupEvery")}>
+                  <Tabs
+                    label={t("followupEvery")}
+                    value={String(draft.followup_interval_days) as "3" | "5"}
+                    onChange={(v) => set("followup_interval_days", Number(v) as 3 | 5)}
+                    items={FOLLOWUP_DAYS.map((d) => ({ value: String(d) as "3" | "5", label: t(`days.${d}`) }))}
+                  />
+                </Field>
+                <Field label={t("followupMode")}>
+                  <Tabs
+                    label={t("followupMode")}
+                    value={draft.followup_send_mode}
+                    onChange={(v) => set("followup_send_mode", v)}
+                    items={SEND_MODES.map((m) => ({ value: m, label: t(`modes.${m}`) }))}
+                  />
+                </Field>
+              </fieldset>
+            </>,
+          )}
+          {section(
+            t("quotes"),
+            <>
+              {row("auto_send_profile_and_quote", t("autoQuote"))}
+              <fieldset disabled={off || !draft.auto_send_profile_and_quote} className="flex flex-col gap-3">
+                <Field label={t("quoteChannels")} hint={t("quoteChannelsHint")} error={noChannel ? t("quoteChannelsHint") : undefined}>
+                  <div className="flex flex-wrap gap-2">
+                    {QUOTE_CHANNELS.map((c) => {
+                      const on = draft.quote_channels.includes(c);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => set("quote_channels", on ? draft.quote_channels.filter((x) => x !== c) : QUOTE_CHANNELS.filter((x) => x === c || draft.quote_channels.includes(x)))}
+                          className={`rounded-full border px-3 py-1.5 text-sm transition-colors disabled:opacity-60 ${on ? "border-accent bg-accent-soft text-accent" : "border-border bg-surface text-muted hover:bg-surface-hover"}`}
+                        >
+                          {t(`channels.${c}`)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Field>
+                <Field label={t("quoteMode")}>
+                  <Tabs
+                    label={t("quoteMode")}
+                    value={draft.quote_send_mode}
+                    onChange={(v) => set("quote_send_mode", v)}
+                    items={SEND_MODES.map((m) => ({ value: m, label: t(`modes.${m}`) }))}
+                  />
+                </Field>
+              </fieldset>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={t("companyName")} htmlFor="care-name" hint={t("companyHint")}>
+                  <Input id="care-name" dir="auto" maxLength={200} disabled={off} value={draft.company_name} onChange={(e) => set("company_name", e.target.value)} />
+                </Field>
+                <Field label={t("companyWebsite")} htmlFor="care-site">
+                  <Input id="care-site" dir="ltr" type="url" inputMode="url" maxLength={200} disabled={off} value={draft.company_website} onChange={(e) => set("company_website", e.target.value)} />
+                </Field>
+              </div>
+            </>,
+          )}
+          {section(t("voice"), row("saudi_pronunciation_norm", t("saudiSpeech")))}
+          {canAdmin && (
+            <div className="flex justify-end">
+              <Button type="submit" loading={busy} disabled={noChannel}>
+                {tc("save")}
+              </Button>
+            </div>
+          )}
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 

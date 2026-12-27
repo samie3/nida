@@ -1,10 +1,10 @@
 "use client";
-import { Building, Building2, ChevronDown, HeartPulse, KeyRound, PhoneCall, ScrollText, SlidersHorizontal, ToggleRight, Users } from "lucide-react";
+import { Building, Building2, ChevronDown, Headset, HeartPulse, KeyRound, PhoneCall, ScrollText, SlidersHorizontal, ToggleRight, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import * as React from "react";
-import { AuditTab, CompanyTab, ComplianceTab, FeaturesTab, PlatformTab, SecurityTab, UsersTab } from "@/components/settings-tabs";
+import { AuditTab, CompanyTab, ComplianceTab, CustomerCareTab, FeaturesTab, PlatformTab, SecurityTab, UsersTab } from "@/components/settings-tabs";
 import { useCan, useMe } from "@/components/shell/me-context";
 import { useHashFocus } from "@/components/ui/fix-hint";
 import { PageHeader } from "@/components/ui/page-header";
@@ -22,7 +22,7 @@ const ICONS = { users: Users, calls: PhoneCall, privacy: HeartPulse, advanced: S
 
 /** Old addresses (links in e-mails, help articles, other pages) still land in the right place. */
 const MOVED: Record<string, string> = { social: "/social?tab=accounts", channels: "/integrations?tab=channels" };
-const ALIAS: Record<string, Tab> = { compliance: "calls", company: "advanced", features: "advanced", security: "advanced", audit: "advanced", platform: "advanced" };
+const ALIAS: Record<string, Tab> = { compliance: "calls", company: "advanced", care: "advanced", features: "advanced", security: "advanced", audit: "advanced", platform: "advanced" };
 
 /** One folded block on the Advanced tab: closed by default so the page stays short. */
 function Fold({ id, icon: Icon, title, open, children }: { id: string; icon: React.ComponentType<{ className?: string }>; title: string; open?: boolean; children: React.ReactNode }) {
@@ -83,6 +83,9 @@ function SettingsInner() {
           <div className="flex flex-col gap-3">
             <Fold id="company" icon={Building2} title={t("tabs.company")} open={openFold === "company"}>
               <CompanyTab />
+            </Fold>
+            <Fold id="care" icon={Headset} title={t("tabs.care")} open={openFold === "care"}>
+              <CustomerCareTab />
             </Fold>
             <Fold id="features" icon={ToggleRight} title={t("tabs.features")} open={openFold === "features"}>
               <FeaturesTab />

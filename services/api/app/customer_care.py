@@ -120,6 +120,10 @@ DEFAULT_CARE_SETTINGS: dict[str, Any] = {
 }
 
 
+# On/off settings: anything else sent for them is read as a yes/no, never stored as text.
+BOOL_SETTINGS = frozenset(k for k, v in DEFAULT_CARE_SETTINGS.items() if isinstance(v, bool))
+
+
 def _now_ast() -> dt.datetime:
     return dt.datetime.now(AST_TZ)
 
@@ -235,6 +239,14 @@ class CareStore:
                         v = 15
                 if k == "quote_language":
                     v = v if v in ("auto", "ar", "en") else "auto"
+                if k in ("followup_send_mode", "quote_send_mode"):
+                    v = v if v in ("approve_first", "auto_send") else "approve_first"
+                if k == "quote_channels":
+                    v = [c for c in ("whatsapp", "email") if isinstance(v, list) and c in v]
+                if k in ("company_name", "company_website"):
+                    v = str(v or "").strip()[:200]
+                if k in BOOL_SETTINGS:
+                    v = v if isinstance(v, bool) else str(v).strip().lower() in ("1", "true", "yes", "on")
                 if k in DEFAULT_CARE_SETTINGS or k in SECRET_FIELDS:
                     cur[k] = v
             for k in ("company_products", "has_products", "setup_href"):
