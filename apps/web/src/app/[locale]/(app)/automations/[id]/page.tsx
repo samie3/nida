@@ -54,6 +54,9 @@ import { Phone, useFormat } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
 
+/** Where a new customer can come from (the API sends "manual" or "import:<file type>"; matching is by part). */
+const CONTACT_SOURCES = ["manual", "import"];
+
 type Meta = { triggers: string[]; actions: string[]; ops: string[] };
 type Named = { id: string; name: string };
 type User = { id: string; full_name: string; email: string };
@@ -158,18 +161,19 @@ function TriggerEditor({ d, set, meta, lookups, disabled }: { d: Draft; set: (p:
         </p>
       )}
       {d.trigger === "contact_created" && (
-        <Field label={t("sources")} htmlFor="tr-src" hint={t("sourcesHint")}>
-          <Input
-            id="tr-src"
-            disabled={disabled}
-            value={((cfg.sources as string[]) ?? []).join(", ")}
-            onChange={(e) =>
-              setCfg(
-                "sources",
-                e.target.value.split(/[,،]/).map((x) => x.trim()).filter(Boolean),
-              )
-            }
-          />
+        <Field label={t("sources")} hint={t("sourcesHint")}>
+          <div className="flex flex-wrap gap-2">
+            {[...CONTACT_SOURCES, ...((cfg.sources as string[]) ?? []).filter((x) => !CONTACT_SOURCES.includes(x))].map((src) => (
+              <Chip
+                key={src}
+                disabled={disabled}
+                on={((cfg.sources as string[]) ?? []).includes(src)}
+                onClick={() => setCfg("sources", toggle((cfg.sources as string[]) ?? [], src))}
+              >
+                {CONTACT_SOURCES.includes(src) ? t(`source.${src}`) : src}
+              </Chip>
+            ))}
+          </div>
         </Field>
       )}
       {d.trigger === "tag_added" && (
@@ -284,6 +288,7 @@ function ActionCard({
   const t = useTranslations("automations");
   const tc = useTranslations("common");
   const te = useTranslations("errors");
+  const f = useFormat();
   const Icon = ACTION_ICON[a.type] ?? Workflow;
   const channel = MESSAGE_CHANNEL[a.type];
   const templates = channel ? lookups.templates.filter((x) => x.channel === channel && x.enabled) : [];
@@ -291,10 +296,10 @@ function ActionCard({
   return (
     <div className="relative" id={`step-${index}`}>
       <div className={cn("flex flex-col gap-3 rounded-2xl border bg-surface-solid p-4 shadow-sm", error ? "border-danger" : "border-border")}>
-        <div className="flex items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-xs font-semibold text-accent tabular">{index + 1}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-accent-soft text-xs font-semibold text-accent tabular">{f.number(index + 1)}</span>
           <Icon className="size-4 text-accent" />
-          <Select aria-label={t("actionType")} disabled={disabled} value={a.type} onChange={(e) => onChange({ type: e.target.value, delay_minutes: a.delay_minutes })} className="h-9 flex-1">
+          <Select aria-label={t("actionType")} disabled={disabled} value={a.type} onChange={(e) => onChange({ type: e.target.value, delay_minutes: a.delay_minutes })} className="h-9 min-w-40 flex-1">
             {meta.actions.map((x) => (
               <option key={x} value={x}>
                 {t(`action.${x}`)}

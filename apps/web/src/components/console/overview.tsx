@@ -5,6 +5,7 @@ import { StatusDot } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatSar } from "@/lib/billing";
+import { sarUnit } from "@/lib/currency";
 import { useFormat } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { SyncCard } from "@/components/sync/sync-card";
@@ -18,7 +19,7 @@ export function OverviewTab() {
   const { data, error, reload } = useApi<Overview>("/platform/overview");
   if (error) return <LoadError onRetry={reload} />;
   const val = (v: string) => (t.has(`values.${v}`) ? t(`values.${v}`) : v);
-  const sar = (h: number) => `${formatSar(h, locale)} ${locale === "ar" ? "ر.س" : "SAR"}`;
+  const sar = (h: number) => `${formatSar(h, locale)} ${sarUnit(locale)}`;
   const kpis: { key: string; icon: LucideIcon; value: (d: Overview) => string; tone?: string }[] = [
     { key: "mrr", icon: TrendingUp, value: (d) => sar(d.mrr), tone: "text-success" },
     { key: "revenue", icon: CircleDollarSign, value: (d) => sar(d.revenue_30d) },

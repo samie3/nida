@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/toast";
 import { Link } from "@/i18n/navigation";
 import { api, ApiError } from "@/lib/api";
 import { formatSar, planName, type BillingSummary, type Interval, type Invoice, type Plan } from "@/lib/billing";
+import { sarUnit } from "@/lib/currency";
 import { useFormat } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
@@ -42,7 +43,7 @@ function BillingInner() {
   const [notice, setNotice] = React.useState<"pending" | "success" | "canceled" | "failed" | null>(null);
 
   const s = summary.data;
-  const currency = locale === "ar" ? "ر.س" : "SAR";
+  const currency = sarUnit(locale);
   const money = (h: number) => `${formatSar(h, locale)} ${currency}`;
   const errorText = (e: unknown) => {
     const code = e instanceof ApiError ? e.detail : "generic";

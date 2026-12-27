@@ -89,7 +89,10 @@ web 72 tests, build green.
    Monitoring (same day): compose profile `monitoring` (Prometheus + Grafana, `deploy/monitoring/`, dashboard
    "Nida overview", 3 alerts) and optional error tracking (`SENTRY_DSN`, GlitchTip or Sentry free; `error_tracking.py` in
    API, jobs, voice-worker; personal data masked). How to turn on: `docs/OPERATIONS.md`. API 686, jobs 38, voice-worker 168.
-   Next: inner-page design check, customer-care settings screen.
+   Inner-page design check done (same day, 48 screens ar/en 1440/390, see HANDOVER): ريال instead of ر.س, locale digits
+   in campaign windows / tab counts / automation steps, automation sources as chips, Arabic message placeholders
+   ({{الاسم}} … read by the API). Open: Voice Studio shows provider and voice names (owner to decide).
+   Next: customer-care settings screen.
 1. **Docker smoke rerun** — the last rerun failed only because the build sandbox ran out of disk; all 4 images had built
    earlier. Run `scripts/smoke.sh` (or the Windows installer) on a real machine.
 2. **Quote PDF** — done 2026-12-25: Arabic prints (embedded DejaVu Sans in `services/api/app/fonts/`, `arabic-reshaper`,
@@ -111,7 +114,7 @@ web 72 tests, build green.
    call-intelligence cards "١٢ ثانية", "٣٠ ث"; agent knowledge count, automation delay, knowledge preview, magic-fill
    picked count). Rule: a plain `{n}` placeholder prints Latin digits, so pass `f.number(n)` from `useFormat()`; ICU
    plural `#` is already localized. Test `apps/web/tests/arabic-digits.test.ts`. Left: brand names stay Latin on /ar by design (Google Gemini, Cloud API, SMTP);
-   inner pages (deals, campaigns, inbox, social, studios, automations) not checked in this pass. (Earlier 2026-12-25:
+   inner pages (deals, campaigns, inbox, social, studios, automations) checked 2026-12-27 (see HANDOVER). (Earlier 2026-12-25:
    offline page, browser bar colour and manifest moved to the teal tokens; no off-brand Tailwind colours left in `src`.)
 4. **X DMs** are a manual poll (no push) — add a schedule or webhook when keys exist.
 5. **Instagram DMs** need Meta app review before they work for real.

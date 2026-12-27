@@ -6,6 +6,28 @@ _Last updated: 2026-12-27 (Riyadh time). Written in plain words for the owner an
 1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
 2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
 
+## 2026-12-27: design check of the inner pages (branch `hark/inner-pages-design`)
+- **Checked:** deals, pipeline, campaigns (list, new, detail), inbox, social, agent studio (list + agent), voice studio,
+  automations (list + editor) in ar and en at 1440 and 390 wide with Playwright, on a local stack with Arabic sample data:
+  48 screens, no horizontal overflow, no console errors, no failed requests, correct `lang`/`dir`.
+- **Fixed:**
+  1. Money on Arabic screens printed the formal "ر.س." (browser SAR format) → everyday **ريال** everywhere
+     (`f.sar`, billing, plans, owner console; `src/lib/currency.ts` `sarUnit`, common `sar` message).
+  2. Campaign calling window showed "10:00–20:00" on /ar → "١٠:٠٠–٢٠:٠٠" (`f.clock`) on the list, detail and new-campaign review.
+  3. Tab counts (e.g. campaign detail "الكل 5") were Latin while the cards beside them were Arabic → locale digits in `ui/tabs.tsx` (every tab bar).
+  4. Automation "new customer" trigger asked for typed English codes ("import أو manual أو whatsapp"; whatsapp never fires
+     it) → two chips, أُضيف من الشاشة / من ملف استيراد (older custom labels still show and can be removed).
+  5. Message placeholders were English on Arabic screens ({{first_name}}) → the API now also reads Arabic names
+     ({{الاسم}}, {{الاسم الكامل}}, {{الشركة}}, {{المدينة}}, {{الجوال}}, {{الإيميل}}) in `messaging/service.py` `render`;
+     Arabic recipes, the automation message hint and the templates hint use them. English names keep working.
+  6. Automation step number in Latin digits → locale digits; the step header wraps on phones so the action name is not cut.
+- **Left on purpose:** phone numbers stay Latin, left-to-right (`<Phone>`), as before; STOP / إيقاف on the inbox is the
+  literal opt-out keyword; the ⌘K hint shows the key name "Ctrl".
+- **Owner decision needed:** Voice Studio lists provider names (Google Gemini, OpenAI, ElevenLabs, Azure …) and every
+  provider voice (Kore, Puck …) because it is where keys are added and voices compared. The rules say never show provider
+  names and approved voices only; tell us whether to hide this page from company users, rename providers, or keep it admin-only.
+- Tests: web `tests/inner-pages-design.test.ts`, API `tests/test_placeholders_arabic.py`.
+
 ## 2026-12-27: Grafana dashboard + free error tracking (branch `hark/monitoring-errors`)
 - **Dashboard:** compose profile `monitoring` (`docker compose --profile monitoring up -d`, needs `METRICS_ENABLED=true`):
   Prometheus 3.1 (local :9090, 30-day history) reads the API's `/metrics`; Grafana OSS 11.4 (local :3001, admin /

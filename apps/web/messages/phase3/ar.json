@@ -327,7 +327,7 @@
     "minutesBefore": "قبل {n} دقيقة",
     "minutesBeforeLabel": "كم دقيقة قبل",
     "sources": "مصادر العملاء",
-    "sourcesHint": "مثل: import أو manual أو whatsapp. فارغة = الكل.",
+    "sourcesHint": "اختر من أين أتى العميل. بدون اختيار = كل العملاء الجدد.",
     "tag": "الوسم",
     "anyTag": "أي وسم",
     "field": "الحقل",
@@ -386,7 +386,7 @@
     "ownText": "أكتب النص بنفسي",
     "subject": "الموضوع",
     "message": "الرسالة",
-    "messageHint": "يمكنك استخدام '{{'first_name'}}' و'{{'company'}}' و'{{'city'}}'.",
+    "messageHint": "تقدر تكتب '{{'الاسم'}}' و'{{'الشركة'}}' و'{{'المدينة'}}'، وتنكتب تلقائيًا لكل عميل.",
     "purpose": "النوع",
     "purposeService": "خدمة (متابعة، تذكير)",
     "purposePromo": "تسويق (يحتاج موافقة)",
@@ -490,6 +490,10 @@
       "openContact": "فتح العميل",
       "cancel": "إيقاف هذا التشغيل",
       "canceled": "تم الإيقاف"
+    },
+    "source": {
+      "manual": "أضيف من الشاشة",
+      "import": "من ملف استيراد"
     }
   },
   "channels": {

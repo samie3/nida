@@ -100,7 +100,7 @@ export default function CampaignDetailPage() {
               </Badge>
             </div>
             <p className="mt-1 text-sm text-muted">
-              {t(`purpose.${c.purpose}`)} · <DaysLabel days={c.days} /> · <span dir="ltr">{t("window", { start: c.window_start, end: c.window_end })}</span>
+              {t(`purpose.${c.purpose}`)} · <DaysLabel days={c.days} /> · <span dir="ltr">{t("window", { start: f.clock(c.window_start), end: f.clock(c.window_end) })}</span>
             </p>
             {c.reason && <p className="mt-1 text-sm text-muted">«{c.reason}»</p>}
           </div>

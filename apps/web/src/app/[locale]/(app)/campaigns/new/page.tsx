@@ -396,7 +396,7 @@ export default function NewCampaignPage() {
                   days: daysText,
                 })}{" "}
                 <span dir="ltr">
-                  {form.window_start}–{form.window_end}
+                  {f.clock(form.window_start)}–{f.clock(form.window_end)}
                 </span>
               </p>
               {form.reason && <p className="text-sm text-muted">«{form.reason}»</p>}

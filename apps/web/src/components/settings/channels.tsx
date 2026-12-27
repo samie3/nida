@@ -1,6 +1,6 @@
 "use client";
 import { BarChart3, Check, Copy, FileText, KeyRound, Mail, MessageCircle, MessageSquareText, Plus, ShieldCheck, Trash2 } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { ChannelIcon } from "@/components/phase3/shared";
 import { CHANNELS, type Channel, type ChannelStatus, type Template } from "@/components/phase3/types";
@@ -47,6 +47,8 @@ type Line = { id: string; name: string; phone_number: string; status: string; en
 type Draft = Partial<MessagingSettings> & { whatsapp_app_secret?: string; wa_list?: string; email_list?: string };
 
 const PLACEHOLDERS = ["name", "first_name", "company", "city", "phone", "email"];
+/** The same placeholders by their Arabic names (the API reads both), for Arabic screens. */
+const PLACEHOLDERS_AR = ["الاسم الكامل", "الاسم", "الشركة", "المدينة", "الجوال", "الإيميل"];
 
 function CopyField({ value, label }: { value: string; label: string }) {
   const [done, setDone] = React.useState(false);
@@ -93,6 +95,7 @@ function ChannelHeader({ channel, title, status, on, onToggle, disabled }: { cha
 
 function TemplateSheet({ tpl, open, onClose, onSaved }: { tpl: Template | null; open: boolean; onClose: () => void; onSaved: () => void }) {
   const t = useTranslations("channels.templates");
+  const locale = useLocale();
   const tc = useTranslations("common");
   const ti = useTranslations("inbox");
   const toast = useToast();
@@ -170,7 +173,7 @@ function TemplateSheet({ tpl, open, onClose, onSaved }: { tpl: Template | null; 
             <Input id="tpl-subject" dir="auto" maxLength={300} value={d.subject} onChange={(e) => set("subject", e.target.value)} />
           </Field>
         )}
-        <Field label={t("body")} htmlFor="tpl-body" hint={t("placeholders", { list: PLACEHOLDERS.map((p) => `{{${p}}}`).join(" ") })}>
+        <Field label={t("body")} htmlFor="tpl-body" hint={t("placeholders", { list: (locale === "ar" ? PLACEHOLDERS_AR : PLACEHOLDERS).map((p) => `{{${p}}}`).join(" ") })}>
           <Textarea id="tpl-body" dir="auto" rows={6} maxLength={4096} value={d.body} onChange={(e) => set("body", e.target.value)} />
         </Field>
         {d.channel === "whatsapp" && (

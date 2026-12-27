@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { formatSar, planDescription, planName, priceFor, type Interval, type Plan } from "@/lib/billing";
 import { cn } from "@/lib/utils";
+import { sarUnit } from "@/lib/currency";
 
 /** Monthly / yearly switch (segmented control). */
 export function IntervalToggle({ value, onChange }: { value: Interval; onChange: (v: Interval) => void }) {
@@ -76,7 +77,7 @@ export function PlanGrid({
                 <>
                   <span className="text-4xl font-semibold tracking-tight tabular">{formatSar(price, locale)}</span>
                   <span className="text-sm text-muted">
-                    {locale === "ar" ? "ر.س" : "SAR"} {t(interval === "year" ? "perYear" : "perMonth")}
+                    {sarUnit(locale)} {t(interval === "year" ? "perYear" : "perMonth")}
                   </span>
                 </>
               )}

@@ -13,6 +13,7 @@ import { formatSar, planName } from "@/lib/billing";
 import { useApi } from "@/lib/use-api";
 import { LoadError, RowsSkeleton } from "./shared";
 import type { AdminPlan } from "./types";
+import { sarUnit } from "@/lib/currency";
 
 /** Price list editor. Prices are typed in SAR and stored in halalas; blank price = "contact sales". */
 export function PlansTab() {
@@ -85,7 +86,7 @@ function PlanCard({ plan, onSaved }: { plan: AdminPlan; onSaved: (p: AdminPlan) 
           </div>
           {plan.price_monthly !== null && (
             <Badge tone="accent">
-              {formatSar(plan.price_monthly, locale)} {locale === "ar" ? "ر.س" : "SAR"}
+              {formatSar(plan.price_monthly, locale)} {sarUnit(locale)}
             </Badge>
           )}
         </div>

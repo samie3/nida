@@ -2,6 +2,7 @@
 import { useLocale } from "next-intl";
 import * as React from "react";
 import { useOrgTimeZone } from "@/components/shell/me-context";
+import { SAR_AR } from "./currency";
 import { formatPhone } from "./phone";
 
 /** Locale-aware formatting helpers (Arabic digits in Arabic, Hijri dates on request), in the company's time zone. */
@@ -12,7 +13,9 @@ export function useFormat() {
     const tag = locale === "ar" ? "ar-SA" : "en-GB";
     const num = new Intl.NumberFormat(tag);
     const pct = new Intl.NumberFormat(tag, { style: "percent", maximumFractionDigits: 0 });
-    const sar = new Intl.NumberFormat(tag, { style: "currency", currency: "SAR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    // Everyday Saudi Arabic says "ريال", not the formal "ر.س." the browser prints for SAR.
+    const sarNum = new Intl.NumberFormat(tag, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    const sarEn = new Intl.NumberFormat(tag, { style: "currency", currency: "SAR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
     const date = new Intl.DateTimeFormat(tag, {
       dateStyle: "medium",
       timeZone,
@@ -31,10 +34,17 @@ export function useFormat() {
     const rel = new Intl.RelativeTimeFormat(tag, { numeric: "auto" });
     return {
       number: (n: number) => num.format(n),
+      /** A clock time as typed ("10:00") in the screen's digits: ١٠:٠٠ on /ar. */
+      clock: (hhmm: string) => (hhmm || "").replace(/\d+/g, (d) => num.format(Number(d)).padStart(d.length, num.format(0))),
       /** "a, b, c" in English, "a، b، c" in Arabic. */
       list: (items: string[]) => items.join(locale === "ar" ? "، " : ", "),
       percent: (ratio: number) => pct.format(ratio),
-      sar: (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "—" : sar.format(Number(v))),
+      sar: (v: string | number | null | undefined) =>
+        v === null || v === undefined || v === ""
+          ? "—"
+          : locale === "ar"
+            ? `${sarNum.format(Number(v))} ${SAR_AR}`
+            : sarEn.format(Number(v)),
       date: (iso: string) => date.format(new Date(iso)),
       dateTime: (iso: string) => dateTime.format(new Date(iso)),
       hijri: (iso: string) => hijri.format(new Date(iso)),

@@ -327,7 +327,7 @@
     "minutesBefore": "{n} min before",
     "minutesBeforeLabel": "Minutes before",
     "sources": "Lead sources",
-    "sourcesHint": "For example: import, manual, whatsapp. Leave empty for any.",
+    "sourcesHint": "Pick where the customer came from. None picked = every new customer.",
     "tag": "Tag",
     "anyTag": "Any tag",
     "field": "Field",
@@ -490,6 +490,10 @@
       "openContact": "Open customer",
       "cancel": "Stop this run",
       "canceled": "Run stopped"
+    },
+    "source": {
+      "manual": "Added on screen",
+      "import": "From an import file"
     }
   },
   "channels": {

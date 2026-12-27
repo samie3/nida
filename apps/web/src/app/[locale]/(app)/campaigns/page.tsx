@@ -92,7 +92,7 @@ export default function CampaignsPage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                   <span className="flex items-center gap-1.5">
-                    <CalendarDays className="size-3.5" /> <DaysLabel days={c.days} /> · <span dir="ltr">{t("window", { start: c.window_start, end: c.window_end })}</span>
+                    <CalendarDays className="size-3.5" /> <DaysLabel days={c.days} /> · <span dir="ltr">{t("window", { start: f.clock(c.window_start), end: f.clock(c.window_end) })}</span>
                   </span>
                   {s.blocked > 0 && <span>{t("blocked")}: {f.number(s.blocked)}</span>}
                 </div>

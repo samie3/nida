@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "next-intl";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -17,6 +18,8 @@ export function Tabs<T extends string>({
   /** Many tabs: the ones not selected show only their icon, with the name as a tooltip. */
   compact?: boolean;
 }) {
+  const locale = useLocale();
+  const nf = React.useMemo(() => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-GB"), [locale]);
   return (
     <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:overflow-visible sm:px-0">
       <div
@@ -57,7 +60,7 @@ export function Tabs<T extends string>({
               {Icon && <Icon className={cn("size-4", value === v && "text-accent")} />}
               {!iconOnly && l}
               {count !== undefined && count > 0 && (
-                <span className="rounded-full bg-surface-hover px-1.5 text-[11px] tabular text-muted">{count}</span>
+                <span className="rounded-full bg-surface-hover px-1.5 text-[11px] tabular text-muted">{nf.format(count)}</span>
               )}
             </button>
           );

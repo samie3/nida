@@ -68,7 +68,23 @@ def get_channel_settings(db: Session) -> ChannelSettings:
 
 
 # --------------------------------------------------------------------------- templates
-_PLACEHOLDER = re.compile(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_.]*)\s*\}\}")
+_PLACEHOLDER = re.compile(r"\{\{\s*([a-zA-Z_\u0621-\u064a][a-zA-Z0-9_.\u0621-\u064a\s]*?)\s*\}\}")
+# Arabic names for the same placeholders, so an Arabic screen never has to show English words:
+# {{الاسم}} = {{first_name}}, {{الاسم الكامل}} = {{name}}, {{الشركة}} = {{company}} ...
+ARABIC_PLACEHOLDERS = {
+    "الاسم": "first_name",
+    "الاسم الأول": "first_name",
+    "الاسم الاول": "first_name",
+    "الاسم الكامل": "name",
+    "الاسم_الكامل": "name",
+    "الشركة": "company",
+    "المدينة": "city",
+    "الجوال": "phone",
+    "رقم الجوال": "phone",
+    "الإيميل": "email",
+    "الايميل": "email",
+    "البريد": "email",
+}
 
 
 def template_vars(db: Session, org: Org, contact: Contact | None, extra: dict | None = None) -> dict:
@@ -86,7 +102,11 @@ def template_vars(db: Session, org: Org, contact: Contact | None, extra: dict | 
 
 
 def render(text: str, variables: dict) -> str:
-    return _PLACEHOLDER.sub(lambda m: variables.get(m.group(1), ""), text or "")
+    def one(m: re.Match) -> str:
+        key = " ".join(m.group(1).split())
+        return variables.get(key, variables.get(ARABIC_PLACEHOLDERS.get(key, ""), ""))
+
+    return _PLACEHOLDER.sub(one, text or "")
 
 
 # --------------------------------------------------------------------------- checks
