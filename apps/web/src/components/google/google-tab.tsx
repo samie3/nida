@@ -191,20 +191,18 @@ function OwnClientCard({ status, onSaved }: { status: GoogleStatus; onSaved: () 
   );
 }
 
-/** Opens the "own Google project" section and puts the cursor in its first field. */
-function openOwnClient() {
-  const el = document.getElementById("google-own") as HTMLDetailsElement | null;
-  if (!el) return;
-  el.open = true;
-  el.scrollIntoView({ behavior: "smooth", block: "start" });
-  window.setTimeout(() => (document.getElementById("g-cid") as HTMLInputElement | null)?.focus({ preventScroll: true }), 300);
-}
-
-/** No Google client anywhere yet: the platform owner jumps to the console field; a company admin can use its own project. */
+/**
+ * No Google sign-in set up on the platform yet. Companies (users and admins) only see one plain
+ * sentence, with no technical words and no buttons; the platform owner gets a link to the console.
+ */
 function NotReadyCard({ status }: { status: GoogleStatus }) {
   const t = useTranslations("google.notReady");
-  const canAdmin = useCan("admin");
-  const ownFix = canAdmin && !status.can_set_platform;
+  if (!status.can_set_platform)
+    return (
+      <Card className="p-5 text-sm text-muted" role="status">
+        {t("simple")}
+      </Card>
+    );
   return (
     <Card>
       <div className="flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
@@ -213,13 +211,8 @@ function NotReadyCard({ status }: { status: GoogleStatus }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{t("title")}</p>
-          <p className="text-sm text-muted">{status.can_set_platform ? t("owner") : ownFix ? t("askAdminOrOwn") : t("askAdmin")}</p>
+          <p className="text-sm text-muted">{t("owner")}</p>
         </div>
-        {ownFix && (
-          <Button variant="secondary" onClick={openOwnClient}>
-            <KeyRound /> {t("useOwn")}
-          </Button>
-        )}
         {status.can_set_platform && (
           <Link href="/console?tab=settings#google" className={buttonVariants({ variant: "primary" })}>
             <Settings2 /> {t("setUp")}
@@ -400,7 +393,9 @@ function useConnectResult(reload: () => void) {
 
 export function GoogleTab() {
   const t = useTranslations("google");
-  const canAdmin = useCan("admin");
+  // The "own Google project" section is for the platform owner only, and stays hidden behind a
+  // quiet "advanced" link unless it is already in use.
+  const [advanced, setAdvanced] = React.useState(false);
   const { data, error, reload } = useApi<GoogleStatus>("/google/status");
   useConnectResult(reload);
 
@@ -435,7 +430,14 @@ export function GoogleTab() {
           {on("drive") && <BackupCard status={data} onSaved={reload} />}
         </div>
       )}
-      {canAdmin && <OwnClientCard key={`${data.client_id}-${data.own_client}`} status={data} onSaved={reload} />}
+      {data.can_set_platform &&
+        (advanced || data.own_client ? (
+          <OwnClientCard key={`${data.client_id}-${data.own_client}`} status={data} onSaved={reload} />
+        ) : (
+          <button type="button" className="self-start text-xs text-subtle hover:text-muted hover:underline" onClick={() => setAdvanced(true)}>
+            {t("advanced")}
+          </button>
+        ))}
     </div>
   );
 }

@@ -113,6 +113,15 @@ function GoogleClientCard() {
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1.5 rounded-2xl bg-surface-muted p-4 text-sm">
+          <p className="font-medium">{t("stepsTitle")}</p>
+          <ol className="list-decimal space-y-1 ps-5 text-muted">
+            <li>{t("step1")}</li>
+            <li>{t("step2")}</li>
+            <li>{t("step3")}</li>
+            <li>{t("step4")}</li>
+          </ol>
+        </div>
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">{t("redirect")}</p>
           {data.redirect_uris.map((u) => (
@@ -123,6 +132,7 @@ function GoogleClientCard() {
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">{t("origin")}</p>
           <CopyRow value={data.js_origin} label={t("origin")} />
+          <p className="text-xs text-subtle">{t("originHint")}</p>
         </div>
         <form onSubmit={save} className="flex flex-col gap-4 border-t border-border pt-5">
           <Field label={t("clientId")} hint={data.source === "env" ? t("envHint") : t("clientIdHint")} htmlFor="pg-cid">

@@ -4,7 +4,13 @@
 set -eu
 
 export APP_ENV="${APP_ENV:-production}"
-URL="${APP_URL:-${RENDER_EXTERNAL_URL:-http://localhost:${PORT:-10000}}}"
+# Public address: APP_URL, unless it is empty or still localhost - then Render's own address
+# (RENDER_EXTERNAL_URL, set by Render). Google sign-in and e-mail links must point here.
+URL="${APP_URL:-}"
+case "$URL" in
+  "" | *://localhost* | *://127.0.0.1* | *://0.0.0.0*) URL="${RENDER_EXTERNAL_URL:-${URL:-http://localhost:${PORT:-10000}}}" ;;
+esac
+URL="${URL%/}"
 export APP_URL="$URL" CORS_ORIGINS="${CORS_ORIGINS:-$URL}" COOKIE_SECURE="${COOKIE_SECURE:-true}"
 export API_INTERNAL_URL="http://127.0.0.1:8000"
 # Render serves through Cloudflare, which keeps whatever X-Forwarded-For a visitor sends; the web proxy
