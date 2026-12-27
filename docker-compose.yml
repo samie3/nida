@@ -199,6 +199,46 @@ services:
       timeout: 5s
       retries: 8
 
+  # Monitoring (Prometheus + Grafana, both free), optional. Only starts with:
+  #   docker compose --profile monitoring up -d
+  # Set METRICS_ENABLED=true in .env first. Grafana: http://127.0.0.1:3001 (admin / GRAFANA_ADMIN_PASSWORD,
+  # or admin/admin with a forced change on first sign-in). Dashboard "Nida overview"; alerts in deploy/monitoring/alerts.yml.
+  prometheus:
+    <<: *restart
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.1.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"   # local only
+    depends_on:
+      - api
+
+  grafana:
+    <<: *restart
+    profiles: ["monitoring"]
+    image: grafana/grafana-oss:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: Asia/Riyadh
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"   # local only
+    depends_on:
+      - prometheus
+
 volumes:
   wa-sessions:
   simbox_state:
@@ -206,3 +246,5 @@ volumes:
   pgdata:
   redisdata:
   uploads:
+  promdata:
+  grafanadata:

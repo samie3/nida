@@ -69,6 +69,23 @@ read. Copy the `backups` folder to a USB disk or a cloud drive.
 
 **Test your backup once a month**: restore it on a spare PC and check that you can log in and see your customers.
 
+## Monitoring and error alerts (optional, free)
+**Dashboard (Prometheus + Grafana, run on this PC):**
+1. In `.env` set `METRICS_ENABLED=true` (and `GRAFANA_ADMIN_PASSWORD=` a password of your choice).
+2. `docker compose up -d api` (picks up the setting), then `docker compose --profile monitoring up -d`.
+3. Open http://127.0.0.1:3001, sign in as `admin`, open **Nida > Nida overview**: API up, calls started and failed
+   (last 24 hours and per hour), failure rate, leads waiting in campaigns, and alerts.
+4. Alerts (http://127.0.0.1:9090/alerts): API not answering for 2 minutes; more than 30% of calls failing over
+   15 minutes (at least 5 attempts); leads waiting with no call for 45 minutes (normal outside calling hours).
+Files: `deploy/monitoring/` (prometheus.yml, alerts.yml, Grafana provisioning and dashboard). Both ports are local only.
+Counters live in the API process and reset on restart; keep one API worker (the default).
+
+**Error tracking (GlitchTip or Sentry free plan):** create a project in GlitchTip (self-hosted, free) or Sentry's free
+plan, copy its DSN into `.env` as `SENTRY_DSN=`, restart api, jobs and voice-worker. Crashes and logged errors then show
+there with the service name. No personal data leaves the PC: phone numbers and emails are masked, and no request
+bodies, cookies, IPs or local variables are sent. `SENTRY_TRACES_SAMPLE_RATE` stays 0 (errors only) to keep the free quota.
+On Render, add `SENTRY_DSN` under the service's Environment to turn it on there too.
+
 ## Upgrading to a new version
 1. Back up first (the commands above).
 2. Get the new code: `git pull` (or GitHub Desktop → **Pull origin**).

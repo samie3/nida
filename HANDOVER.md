@@ -6,6 +6,25 @@ _Last updated: 2026-12-27 (Riyadh time). Written in plain words for the owner an
 1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
 2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
 
+## 2026-12-27: Grafana dashboard + free error tracking (branch `hark/monitoring-errors`)
+- **Dashboard:** compose profile `monitoring` (`docker compose --profile monitoring up -d`, needs `METRICS_ENABLED=true`):
+  Prometheus 3.1 (local :9090, 30-day history) reads the API's `/metrics`; Grafana OSS 11.4 (local :3001, admin /
+  `GRAFANA_ADMIN_PASSWORD`) opens with the provisioned "Nida overview" dashboard (API up, calls started/failed 24 h and per
+  hour, failure rate, leads waiting, alert list; Asia/Riyadh). Alerts in `deploy/monitoring/alerts.yml`: API down 2 min,
+  over 30% of calls failing (15 min, 5+ attempts), leads waiting with no call for 45 min. Checked with the real
+  Prometheus and Grafana binaries (scrape up=1, every panel query returns, rules load, datasource healthy); not yet run
+  through Docker on the owner PC. Test `services/api/tests/test_monitoring_config.py` keeps dashboard/alerts in step with
+  what `/metrics` serves.
+- **Error tracking:** `sentry-sdk` (MIT) in API, jobs and voice-worker (`error_tracking.py` in each), off unless
+  `SENTRY_DSN` is set (GlitchTip self-hosted or Sentry free plan). PDPL-safe: phone numbers and emails masked in messages,
+  exceptions and breadcrumbs; no request bodies, cookies, user IPs or local variables; traces off by default. A real event
+  sent to a local DSN arrived masked with its service name. Tests `test_error_tracking.py` in all three services.
+- Settings documented in `.env.example` (`GRAFANA_ADMIN_PASSWORD`, `SENTRY_DSN`, `SENTRY_ENVIRONMENT`,
+  `SENTRY_TRACES_SAMPLE_RATE`) and `docs/OPERATIONS.md` "Monitoring and error alerts".
+- Gates: API ruff + format + 686 passed, alembic one head `soc_c22_0001`; jobs 38, voice-worker 168, SIM Box 33 (ruff clean).
+  Web code unchanged in this batch (last run: lint, tsc, 83 tests, build green).
+- **Owner:** run the monitoring profile once and paste a free GlitchTip/Sentry DSN. **Next:** inner-page design check.
+
 ## 2026-12-27: gates re-run + Arabic normalizer dates and names (branch `hark/normalizer-dates-names`)
 - **Gates on main `5396ae5`, all green:** API ruff + format + pytest (681 passed) on Postgres 17 + pgvector, alembic one head
   (`soc_c22_0001`); jobs 35, voice-worker 144, SIM Box 33 (ruff clean in all); web lint, tsc, 83 tests, `next build`.

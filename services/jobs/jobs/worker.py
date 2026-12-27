@@ -40,6 +40,7 @@ import httpx
 from arq import cron
 from arq.connections import RedisSettings
 
+from jobs import error_tracking
 from jobs.health import start_health_server
 
 log = logging.getLogger("nida.jobs")
@@ -97,6 +98,7 @@ def api_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.Async
 
 
 async def startup(ctx: dict) -> None:
+    error_tracking.init("jobs")  # off unless SENTRY_DSN is set
     ctx["http"] = api_client()
     if os.environ.get("JOBS_HEALTH_PORT", "8200") != "0":  # 0 = no health endpoint
         try:

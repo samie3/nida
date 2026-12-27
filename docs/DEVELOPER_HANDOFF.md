@@ -40,7 +40,8 @@ Every setting is listed in `.env.example` with a comment; the "Advanced (optiona
 (`APP_ENV`, `APP_URL`, `SECRET_KEY`, `ENCRYPTION_KEY`, `CORS_ORIGINS`…), database/redis (`DATABASE_URL`, `REDIS_URL`,
 `RUN_MIGRATIONS`), voice (`VOICE_*`, `CALL_TRANSPORT`, `AUDIOSOCKET_*`, `RECORD_CALLS`), SIM Box (`SIMBOX_*`, `QUECTEL_*`),
 Google (`GOOGLE_*`), social (`META_*`, `X_*`, `TIKTOK_*`), mail (`MAILER`, `SMTP_*`), billing (`BILLING_PROVIDER`, `VAT_PERCENT`,
-payment-provider secrets), sync/backup (`SYNC_*`, `ONLINE_*`, `BACKUP_KEEP_DAYS`). AI provider keys are **not** env vars:
+payment-provider secrets), sync/backup (`SYNC_*`, `ONLINE_*`, `BACKUP_KEEP_DAYS`), monitoring (`METRICS_ENABLED`,
+`GRAFANA_ADMIN_PASSWORD`, `SENTRY_DSN`). AI provider keys are **not** env vars:
 they are entered per company in the dashboard and stored encrypted.
 
 ## 5. Tests and gates (all must be green before a push)
@@ -85,7 +86,10 @@ web 72 tests, build green.
    clean, alembic one head `soc_c22_0001`; jobs 35, voice-worker 144, SIM Box 33; web lint, tsc, 83 tests, build).
    Arabic speech normalizer now also reads **dates and names** (`services/voice-worker/voice_worker/engine/arabic_speech.py`:
    `date_words`, `arabize_names`, titles د./م/أ.; tests in `tests/test_arabic_speech.py`, voice-worker 165 passed).
-   Next: Grafana dashboard + free error tracking, inner-page design check, customer-care settings screen.
+   Monitoring (same day): compose profile `monitoring` (Prometheus + Grafana, `deploy/monitoring/`, dashboard
+   "Nida overview", 3 alerts) and optional error tracking (`SENTRY_DSN`, GlitchTip or Sentry free; `error_tracking.py` in
+   API, jobs, voice-worker; personal data masked). How to turn on: `docs/OPERATIONS.md`. API 686, jobs 38, voice-worker 168.
+   Next: inner-page design check, customer-care settings screen.
 1. **Docker smoke rerun** — the last rerun failed only because the build sandbox ran out of disk; all 4 images had built
    earlier. Run `scripts/smoke.sh` (or the Windows installer) on a real machine.
 2. **Quote PDF** — done 2026-12-25: Arabic prints (embedded DejaVu Sans in `services/api/app/fonts/`, `arabic-reshaper`,

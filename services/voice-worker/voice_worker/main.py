@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
+from voice_worker import error_tracking
 from voice_worker.adapters import registry
 from voice_worker.adapters.registry import CAPABILITIES
 from voice_worker.config import Settings, get_settings
@@ -24,6 +25,7 @@ from voice_worker.telephony import install as install_telephony
 from voice_worker.tickets import UsedTickets, make_used_tickets  # noqa: F401 - UsedTickets re-exported
 
 log = logging.getLogger("nida.voice")
+error_tracking.init("voice-worker")
 
 # WebSocket close codes the browser understands (4000-4999 are application codes).
 CLOSE_BAD_ORIGIN = 4403

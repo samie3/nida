@@ -14,6 +14,9 @@ from app.tenancy import TenantViolation
 
 def create_app() -> FastAPI:
     s = get_settings()
+    from app import error_tracking
+
+    error_tracking.init("api")
     weak = s.secret_key.startswith("change-me") or len(s.secret_key) < 32  # noqa: S105
     if s.is_production and (weak or not s.encryption_key or s.encryption_key.startswith("change-me")):
         raise RuntimeError(
