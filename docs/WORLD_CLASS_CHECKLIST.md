@@ -23,7 +23,7 @@ Related docs: [MASTER_CHECKLIST.md](MASTER_CHECKLIST.md) (full feature list) · 
 | Voice AI | Silero VAD + barge-in | Built | Real-call test of interruptions | P0 | Todo |
 | Voice AI | Arabic STT | Built (whisper + cloud) | Measure Saudi dialect accuracy (WER) on real recordings | P0 | Todo |
 | Voice AI | Arabic voice over 8 kHz phone line | Built | Listening test over the real GSM line; pick best voice | P0 | Todo |
-| Voice AI | Arabic normalizer (numbers, names, ريال) | Partial | Finish numbers/dates/currency/names; unit tests | P1 | Todo |
+| Voice AI | Arabic normalizer (numbers, names, ريال) | Partial | Finish numbers/dates/currency/names; unit tests | P1 | Done (numbers, ريال/هللة, times, %, phone digit-by-digit, Arabic-Indic digits): voice-worker engine/arabic_speech.py before every TTS call (agent behaviour speech_normalizer, default on), tests; dates/names still open |
 | Voice AI | Noise / echo (WebRTC APM) | Partial | Enable and tune on the real line | P1 | Todo |
 | Voice AI | Human transfer | Built | Test live transfer end to end | P1 | Todo |
 | Calls | Campaigns, queue, retries | Built (`services/api/app/calls/dialer.py`) | Restart the API/jobs mid-campaign; confirm no lost or double calls | P0 | Todo |

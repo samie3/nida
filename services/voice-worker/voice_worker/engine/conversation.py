@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from voice_worker.engine import arabic_speech
 from voice_worker.engine import dialect as dialects
 from voice_worker.engine.speech import (
     FALLBACK_SORRY,
@@ -477,15 +478,26 @@ class ConversationEngine:
             "dialect": self.dialect,
         }
 
+    def _spoken(self, text: str) -> str:
+        """What the voice reads: Arabic numbers, riyals, times and phone numbers as words.
+        Off with agent behaviour speech_normalizer=false."""
+        if not (self.agent.get("behaviour") or {}).get("speech_normalizer", True):
+            return text
+        try:
+            return arabic_speech.normalize(text) or text
+        except Exception:  # noqa: BLE001 - normalising is best effort; the raw text still plays
+            return text
+
     async def _speak(self, text: str) -> None:
         """Synthesize one sentence with the TTS fallback chain and play it."""
         voices = dict(self.tts_chain)
         if not voices:
             raise AllProvidersFailed("tts", [])
         speed = float(self.voice.get("speed") or 1.0)
+        said = self._spoken(text)
 
         async def call(provider: str, key: str, config: dict) -> CallResult:
-            stream = await prime(self.p.tts(provider, key, config, text, voices[provider], speed, OUT_RATE))
+            stream = await prime(self.p.tts(provider, key, config, said, voices[provider], speed, OUT_RATE))
             return CallResult(value=stream, units=len(text), unit_type="chars")
 
         res = await self.keys.arun("tts", call, operation="tts", providers=list(voices))
@@ -542,9 +554,10 @@ class ConversationEngine:
         if not voices:
             return b""
         speed = float(self.voice.get("speed") or 1.0)
+        said = self._spoken(text)
 
         async def call(provider: str, key: str, config: dict) -> CallResult:
-            stream = await prime(self.p.tts(provider, key, config, text, voices[provider], speed, OUT_RATE))
+            stream = await prime(self.p.tts(provider, key, config, said, voices[provider], speed, OUT_RATE))
             return CallResult(value=stream, units=len(text), unit_type="chars")
 
         res = await self.keys.arun("tts", call, operation="tts_filler", providers=list(voices))
