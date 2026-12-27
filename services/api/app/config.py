@@ -6,8 +6,18 @@ Nothing secret is hard-coded: every value comes from the environment, and
 
 from functools import lru_cache
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _is_local_url(url: str) -> bool:
+    """True when the URL is empty or points at this machine (not reachable from the internet)."""
+    u = (url or "").strip().lower()
+    if not u:
+        return True
+    host = u.split("://", 1)[-1].split("/", 1)[0].rsplit("@", 1)[-1]
+    host = host.split("]", 1)[0].lstrip("[") if host.startswith("[") else host.split(":", 1)[0]
+    return host in {"localhost", "127.0.0.1", "0.0.0.0", "::1"}  # noqa: S104 (a check, not a bind)
 
 
 class Settings(BaseSettings):
@@ -15,6 +25,10 @@ class Settings(BaseSettings):
 
     app_env: str = "development"  # development | test | production
     app_url: str = "http://localhost:3000"
+    # Set automatically by Render (e.g. https://nida-xxxx.onrender.com). Used as the public address
+    # when APP_URL is left empty or still points at localhost, so links Google and e-mails send
+    # people back to (OAuth redirect, unsubscribe, verify e-mail, billing) are the real site.
+    render_external_url: str = ""
     database_url: str = "postgresql+psycopg://nida:nida@localhost:5432/nida"
     redis_url: str = "redis://localhost:6379/0"
 
@@ -169,6 +183,12 @@ class Settings(BaseSettings):
         if v.startswith("postgres://"):
             return "postgresql+psycopg://" + v[len("postgres://") :]
         return v
+
+    @model_validator(mode="after")
+    def _public_app_url(self) -> "Settings":
+        if _is_local_url(self.app_url) and self.render_external_url.strip():
+            self.app_url = self.render_external_url.strip().rstrip("/")
+        return self
 
     @property
     def cors_origin_list(self) -> list[str]:

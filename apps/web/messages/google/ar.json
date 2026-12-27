@@ -9,24 +9,24 @@
       "connected": "متصل",
       "not_connected": "غير متصل",
       "error": "يحتاج إعادة ربط",
-      "notConfigured": "لم يُجهَّز بعد"
+      "notConfigured": "غير متاح بعد"
     },
     "setup": {
-      "title": "استخدام مشروع Google Cloud خاص بشركتك (متقدم)",
-      "body": "تحتاجه فقط إذا كانت شركتك ملزمة بمشروع Google خاص بها. غير ذلك اضغط «ربط Google» في الأعلى.",
-      "redirect": "رابط إعادة التوجيه (انسخه إلى Google Cloud)",
+      "title": "ربط Google بحساب Google Cloud آخر (لمالك المنصة)",
+      "body": "نادرًا ما تحتاجه. يجعل هذه الشركة تستخدم تطبيق Google آخر بدل تطبيق المنصة. أنشئ التطبيق في Google Cloud، وأضف إليه رابط الرجوع أدناه، ثم الصق رمزي التطبيق هنا.",
+      "redirect": "رابط الرجوع (أضفه في Google Cloud)",
       "copy": "نسخ",
       "copied": "تم النسخ",
-      "clientId": "معرّف العميل (Client ID)",
-      "clientIdHint": "يشبه ⁦1234-abc….apps.googleusercontent.com⁩",
-      "clientSecret": "سرّ العميل (Client secret)",
-      "clientSecretHint": "يُحفظ مشفّرًا. اتركه فارغًا للإبقاء على المحفوظ.",
-      "save": "حفظ المفتاح",
-      "saved": "تم حفظ مفتاح Google",
-      "edit": "تغيير المفتاح",
-      "remove": "إزالة إعداد Google",
-      "removed": "تمت إزالة إعداد Google",
-      "openCloud": "افتح Google Cloud ← بيانات الاعتماد",
+      "clientId": "رمز التطبيق",
+      "clientIdHint": "يسمّيه Google «Client ID»، وينتهي بـ ⁦.apps.googleusercontent.com⁩",
+      "clientSecret": "الرمز السري للتطبيق",
+      "clientSecretHint": "يسمّيه Google «Client secret». يُحفظ مشفّرًا. اتركه فارغًا للإبقاء على المحفوظ.",
+      "save": "حفظ",
+      "saved": "تم الحفظ",
+      "edit": "تغيير",
+      "remove": "إزالة",
+      "removed": "تمت الإزالة",
+      "openCloud": "افتح Google Cloud",
       "inUse": "مستخدم"
     },
     "connect": {
@@ -58,7 +58,7 @@
       "since": "مرتبط {when}",
       "disconnect": "فصل الربط",
       "disconnected": "تم فصل Google",
-      "reconnectNeeded": "توقّفت Google عن قبول الربط (تغيّرت كلمة المرور، أو أُزيل الوصول، أو ما زال التطبيق في وضع «الاختبار» لأكثر من ٧ أيام). اضغط «إعادة الربط».",
+      "reconnectNeeded": "توقّف ربط Google (ربما تغيّرت كلمة المرور أو أُزيل الإذن). اضغط «إعادة الربط».",
       "off": "متوقف"
     },
     "result": {
@@ -69,9 +69,9 @@
         "access_denied": "ضغطت «إلغاء» في شاشة Google.",
         "state_invalid": "انتهت صلاحية الرابط أو فتحه مستخدم آخر. اضغط «ربط» مرة أخرى.",
         "login_required": "انتهت جلستك. سجّل الدخول ثم اضغط «ربط» مرة أخرى.",
-        "exchange_failed": "رفضت Google المفتاح. تحقّق من معرّف العميل وسرّه ورابط إعادة التوجيه.",
-        "no_refresh_token": "لم تمنح Google وصولًا طويل المدى. أزِل {brand} من myaccount.google.com/permissions ثم اربط مرة أخرى.",
-        "google_refused": "رفضت Google الطلب. تحقّق من شاشة الموافقة والمستخدمين التجريبيين."
+        "exchange_failed": "تعذّر إكمال الربط مع Google. اضغط «ربط Google» مرة أخرى، وإن تكرر ذلك فتواصل مع الدعم.",
+        "no_refresh_token": "لم تكتمل موافقة Google. أزِل {brand} من صفحة الأذونات في حساب Google (myaccount.google.com/permissions) ثم اربط مرة أخرى.",
+        "google_refused": "رفضت Google الطلب. حاول مرة أخرى لاحقًا، وإن تكرر ذلك فتواصل مع الدعم."
       }
     },
     "calendar": {
@@ -217,16 +217,15 @@
     },
     "setUp": "إعداد ←",
     "notReady": {
-      "title": "لم يُجهَّز Google بعد",
-      "owner": "أضف مفتاح Google للمنصة مرة واحدة، وبعدها تربط كل شركة بضغطة واحدة.",
-      "askAdmin": "اطلب من مسؤول المنصة تجهيز Google.",
-      "setUp": "جهّز Google",
-      "useOwn": "استخدم مشروع Google خاص بشركتك",
-      "askAdminOrOwn": "اطلب من مسؤول المنصة تجهيزه، أو اربط مشروع Google Cloud خاصًا بشركتك."
-    }
+      "title": "ربط Google لم يُفعَّل بعد",
+      "owner": "فعّله مرة واحدة من لوحة المنصة، وبعدها تربط كل شركة حسابها بضغطة واحدة.",
+      "setUp": "تفعيل ربط Google",
+      "simple": "ربط Google غير متاح بعد. سيتم تفعيله قريبًا."
+    },
+    "advanced": "خيارات متقدمة"
   },
   "errors": {
-    "google_not_configured": "احفظ مفتاح Google أولًا.",
+    "google_not_configured": "ربط Google غير متاح بعد. سيتم تفعيله قريبًا.",
     "google_not_connected": "لم يتم ربط Google بعد.",
     "google_feature_off": "هذه الميزة من Google متوقفة. أعد الربط وحدّدها.",
     "google_reconnect_needed": "يحتاج Google إلى إعادة ربط. اذهب إلى «التكاملات ← Google Workspace».",
@@ -235,8 +234,8 @@
     "google_rate_limited": "Google مشغولة الآن. حاول بعد دقيقة.",
     "google_error": "لم تستجب Google. حاول بعد دقيقة.",
     "google_contacts_empty": "لم يُعثر على جهات اتصال بجوال أو بريد.",
-    "invalid_google_client_id": "معرّف العميل غير صحيح (ينتهي بـ ⁦.apps.googleusercontent.com⁩).",
-    "invalid_google_client_secret": "الصق سرّ العميل أيضًا.",
+    "invalid_google_client_id": "رمز التطبيق غير صحيح (ينتهي بـ ⁦.apps.googleusercontent.com⁩).",
+    "invalid_google_client_secret": "الصق الرمز السري للتطبيق أيضًا.",
     "invalid_sheet_url": "الصق الرابط الكامل لجدول Google.",
     "contact_has_no_email": "لا يوجد بريد إلكتروني لهذا العميل.",
     "name_column_required": "طابِق عمودًا واحدًا مع «الاسم».",

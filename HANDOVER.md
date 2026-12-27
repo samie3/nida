@@ -6,6 +6,23 @@ _Last updated: 2026-12-27 (Riyadh time). Written in plain words for the owner an
 1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
 2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
 
+## 2026-12-27: Google screen in plain words + real return link on Render (branch `fix/google-plain-language`)
+
+- **Return link**: `APP_URL` now falls back to `RENDER_EXTERNAL_URL` (set by Render) when it is empty or still
+  localhost, in both `services/api/app/config.py` (validator; covers the Google/social OAuth redirect,
+  e-mail unsubscribe/verify links, billing return links) and `deploy/render/start.sh`. Tests:
+  `services/api/tests/test_public_app_url.py` (no database needed: `pytest --noconftest`).
+- **Integrations → Google Workspace**: when Google is not turned on, company users and admins see one
+  sentence ("ربط Google غير متاح بعد. سيتم تفعيله قريبًا.") and no buttons. The "own Google Cloud app"
+  section is only for the platform owner (`can_set_platform`), behind a quiet "Advanced options" link.
+  Error texts companies can see no longer mention Client ID / secret / redirect URL / consent screen.
+- **Owner console → Settings → Google**: plain labels ("App code", "App secret code", "Return links")
+  with Google's own names in the hints, plus a 4-step list.
+- **Social settings**: the developer app-keys card is hidden from non-admin users.
+- Test: `apps/web/tests/google-plain-language.test.ts`.
+- Still needed to make Google work: the platform owner creates a Google OAuth client (Web application)
+  and pastes it in the console with the return link `https://<site>/api/google/oauth/callback`.
+
 ## 2026-12-27: customer-care settings screen (branch `hark/customer-care-screen`)
 - **New:** Settings > Advanced > **Customer care** (خدمة العملاء: المواعيد والمتابعة والعروض), link `/settings?tab=care`.
   Appointments: remind before the appointment + minutes (5 to 120), check the calendar is free before booking, add an

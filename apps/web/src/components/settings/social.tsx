@@ -24,6 +24,8 @@ import { useApi } from "@/lib/use-api";
 export function SocialTab({ onChange }: { onChange?: () => void } = {}) {
   const t = useTranslations("social.settings");
   const { data, reload: own } = useApi<SocialOverview>("/social/overview");
+  // Developer app keys (app id/secret, return link, webhook) are admin-only: other users never see them.
+  const isAdmin = useCan("admin");
   const reload = React.useCallback(() => {
     own();
     onChange?.();
@@ -46,6 +48,7 @@ export function SocialTab({ onChange }: { onChange?: () => void } = {}) {
   return (
     <div className="flex flex-col gap-5">
       <Switches data={data} onChange={reload} />
+      {isAdmin && (
       <Card id="social-keys">
         <details open={keysOpen} onToggle={(e) => setKeysOpen(e.currentTarget.open)} className="group">
           <summary className="flex cursor-pointer list-none items-start gap-3 p-5 [&::-webkit-details-marker]:hidden">
@@ -63,6 +66,7 @@ export function SocialTab({ onChange }: { onChange?: () => void } = {}) {
           </CardContent>
         </details>
       </Card>
+      )}
     </div>
   );
 }

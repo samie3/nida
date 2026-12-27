@@ -9,24 +9,24 @@
       "connected": "Connected",
       "not_connected": "Not connected",
       "error": "Needs reconnecting",
-      "notConfigured": "Not set up yet"
+      "notConfigured": "Not available yet"
     },
     "setup": {
-      "title": "Use your own Google Cloud project (advanced)",
-      "body": "Only needed if your company must use its own Google project. Otherwise just press Connect Google above.",
-      "redirect": "Redirect URL (copy this into Google Cloud)",
+      "title": "Connect through another Google Cloud app (platform owner)",
+      "body": "Rarely needed. Makes this company use a different Google app instead of the platform's. Create the app in Google Cloud, add the return link below to it, then paste the app's two codes here.",
+      "redirect": "Return link (add it in Google Cloud)",
       "copy": "Copy",
       "copied": "Copied",
-      "clientId": "Client ID",
-      "clientIdHint": "Looks like 1234-abc….apps.googleusercontent.com",
-      "clientSecret": "Client secret",
-      "clientSecretHint": "Stored encrypted. Leave empty to keep the saved one.",
-      "save": "Save key",
-      "saved": "Google key saved",
-      "edit": "Change key",
-      "remove": "Remove Google setup",
-      "removed": "Google setup removed",
-      "openCloud": "Open Google Cloud → Credentials",
+      "clientId": "App code",
+      "clientIdHint": "Google calls it \"Client ID\"; it ends with .apps.googleusercontent.com",
+      "clientSecret": "App secret code",
+      "clientSecretHint": "Google calls it \"Client secret\". Stored encrypted. Leave empty to keep the saved one.",
+      "save": "Save",
+      "saved": "Saved",
+      "edit": "Change",
+      "remove": "Remove",
+      "removed": "Removed",
+      "openCloud": "Open Google Cloud",
       "inUse": "In use"
     },
     "connect": {
@@ -58,7 +58,7 @@
       "since": "Connected {when}",
       "disconnect": "Disconnect",
       "disconnected": "Google disconnected",
-      "reconnectNeeded": "Google stopped accepting the connection (password changed, access removed, or the app is still in \"Testing\" for more than 7 days). Press Reconnect.",
+      "reconnectNeeded": "The Google connection stopped working (the password may have changed or access was removed). Press Reconnect.",
       "off": "Off"
     },
     "result": {
@@ -69,9 +69,9 @@
         "access_denied": "You pressed Cancel on Google's screen.",
         "state_invalid": "The link expired or was opened by another user. Please press Connect again.",
         "login_required": "Your session ended. Sign in and press Connect again.",
-        "exchange_failed": "Google refused the key. Check the Client ID, Client secret and redirect URL.",
-        "no_refresh_token": "Google did not give long-term access. Remove {brand} at myaccount.google.com/permissions and connect again.",
-        "google_refused": "Google refused the request. Check the consent screen and test users."
+        "exchange_failed": "Google couldn't finish connecting. Press Connect Google again; if it keeps happening, contact support.",
+        "no_refresh_token": "Google's approval didn't complete. Remove {brand} on your Google account's permissions page (myaccount.google.com/permissions) and connect again.",
+        "google_refused": "Google turned down the request. Try again later; if it keeps happening, contact support."
       }
     },
     "calendar": {
@@ -217,16 +217,15 @@
     },
     "setUp": "Set up →",
     "notReady": {
-      "title": "Google isn't set up yet",
-      "owner": "Add the platform's Google key once, then every company connects with one click.",
-      "askAdmin": "Ask your admin to set up Google for this platform.",
-      "setUp": "Set up Google",
-      "useOwn": "Use your own Google project",
-      "askAdminOrOwn": "Ask the platform admin to set it up, or connect your company's own Google Cloud project."
-    }
+      "title": "Google connection isn't turned on yet",
+      "owner": "Turn it on once in the platform console, then every company connects its account with one click.",
+      "setUp": "Turn on Google connection",
+      "simple": "Connecting Google isn't available yet. It will be turned on soon."
+    },
+    "advanced": "Advanced options"
   },
   "errors": {
-    "google_not_configured": "Save your Google key first.",
+    "google_not_configured": "Connecting Google isn't available yet. It will be turned on soon.",
     "google_not_connected": "Google is not connected yet.",
     "google_feature_off": "This Google feature is switched off. Connect again and tick it.",
     "google_reconnect_needed": "Google needs reconnecting. Go to Integrations → Google Workspace.",
@@ -235,8 +234,8 @@
     "google_rate_limited": "Google is busy. Try again in a minute.",
     "google_error": "Google did not answer. Try again in a minute.",
     "google_contacts_empty": "No contacts with a phone or email were found.",
-    "invalid_google_client_id": "That Client ID does not look right (it ends with .apps.googleusercontent.com).",
-    "invalid_google_client_secret": "Paste the Client secret too.",
+    "invalid_google_client_id": "That app code doesn't look right (it ends with .apps.googleusercontent.com).",
+    "invalid_google_client_secret": "Paste the app secret code too.",
     "invalid_sheet_url": "Paste the full link of a Google Sheet.",
     "contact_has_no_email": "This lead has no email address.",
     "name_column_required": "Match one column to Name.",
