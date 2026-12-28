@@ -1,10 +1,39 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-27 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-28 (Riyadh time). Written in plain words for the owner and for the next AI._
 
 ## Read first
 1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
 2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
+
+## 2026-12-28: reliability + design audit (branch `hark/audit-28dec`)
+
+- **How it was checked:** every API route called with no sign-in (only health, public plans/sectors/config,
+  compliance cities, auth status/logout answer; internal routes 503 without the internal key), then signed in
+  with wrong values (wrong types, NUL characters, broken dates, huge numbers), then as a *viewer* with every
+  change route (nothing changed except reading a campaign preview and marking own notifications read).
+  Playwright on a local stack: all screens, ar + en, 1440 + 390, light + dark (43 addresses, 344 page loads): no console errors, no failed requests, no sideways overflow, correct lang/dir; the only flags are the deliberate 404 test address and `/go` (the launcher probes the PC copy and then moves on, so its check request is cut on purpose).
+- **Fixed (were 500 errors):**
+  1. A NUL character (`%00` / `\u0000`) in a search or a saved text crashed Postgres queries (customers board,
+     owner console companies, lead knowledge): now a plain 400 `invalid_characters` (`app/main.py`).
+  2. Customer care availability / booking with a missing or wrong start time or length: 422
+     `invalid_start_time` / `invalid_duration` (5 to 240 minutes); texts trimmed to 2000.
+  3. Voice clone: a body that is not an object, bad base64, or an unknown voice: 400 / 404, not 500;
+     preview speed kept between 0.5x and 2x, preview text cut at 500.
+  4. Social outreach search plan: `limit` kept between 1 and 100 (was unlimited and crashed on text).
+  5. Add-on routes (`/api/v1/...`, `/api/addons/...`): a leftover wrong-type error is a logged 422
+     `invalid_input`; elsewhere a logged 500 `server_error` with a plain sentence.
+- **Business-ready wording:** 38 API error codes had no sentence and showed "something went wrong"
+  (e.g. file too large, wrong confirm word, sign-up link expired, account suspended); all now have plain Arabic
+  and English text. A web test compares the API's codes with the message files so a new code without text fails.
+  Google not-ready text no longer promises "coming soon" (it says to contact support); a test blocks
+  "coming soon" texts.
+- **Design:** cards 14 px corners (as in DECISIONS, code had 12 px); empty states less tall (py-10) with a
+  compact variant inside cards (billing invoices); billing usage with no limit shows the number used and no
+  empty bar; Arabic "يتجدّد كل بضع ثوانٍ" (refreshes) instead of "يتحدث" (talks); consent filter "كل الموافقات"
+  (was cut on phones).
+- **Tests:** API `tests/test_input_hardening.py`; web `tests/audit-28dec.test.ts`. Gates: web lint + typecheck + build OK, web 104 tests; API 703 passed; jobs 38, voice-worker 168, simbox 33; ruff check + format clean.
+- Screenshots (local, not in the repo): `work/shots-nida-28dec/` in the Hark workspace.
 
 ## 2026-12-27: Google screen in plain words + real return link on Render (branch `fix/google-plain-language`)
 
