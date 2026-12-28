@@ -43,5 +43,5 @@ for (const l of ["ar", "en"]) {
 }
 
 test("the not-ready sentence is the plain one", () => {
-  assert.equal(msgs("ar").google.notReady.simple, "ربط Google غير متاح بعد. سيتم تفعيله قريبًا.");
+  assert.equal(msgs("ar").google.notReady.simple, "ربط Google غير مفعّل لحسابكم حاليًا. تواصل مع الدعم لتفعيله.");
 });

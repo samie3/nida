@@ -48,9 +48,17 @@ def connect_so_platform(body: dict):
     )
 
 
+def _clamp_limit(value, default: int = 20) -> int:
+    """1 to 100 search lines; a broken value falls back to the default instead of a 500."""
+    try:
+        return max(1, min(100, int(value)))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 @router.get("/dork-plan")
 def get_so_dork_plan(limit: int = 20):
-    return _SOCIAL.build_dork_plan(limit=limit)
+    return _SOCIAL.build_dork_plan(limit=_clamp_limit(limit))
 
 
 @router.post("/dork-plan")
@@ -61,7 +69,7 @@ def post_so_dork_plan(body: dict):
         keywords=b.get("keywords"),
         locations=b.get("locations"),
         niche=b.get("niche"),
-        limit=int(b.get("limit", 20)),
+        limit=_clamp_limit(b.get("limit", 20)),
     )
 
 

@@ -587,6 +587,15 @@ class VoiceCloner:
         }
 
 
+def _speed(value: Any) -> float:
+    """Preview speed 0.5x to 2x; a broken value plays at normal speed instead of a 500."""
+    try:
+        speed = float(value or 1.0)
+    except (TypeError, ValueError):
+        return 1.0
+    return max(0.5, min(2.0, speed)) if speed == speed else 1.0
+
+
 def register_voice_clone_routes(app: Any, cloner: VoiceCloner, prefix: str = "/api/voice-clone") -> None:
     """Register all /api/voice-clone/* endpoints on a FastAPI app or APIRouter."""
     from fastapi.responses import JSONResponse, Response
@@ -612,11 +621,19 @@ def register_voice_clone_routes(app: Any, cloner: VoiceCloner, prefix: str = "/a
                 notes = str(form.get("notes") or "")
                 cartesia_sync = str(form.get("cartesia_sync") or "").lower() in ("1", "true", "yes")
             else:
-                b = await request.json()
+                try:
+                    b = await request.json()
+                except ValueError:
+                    b = None
+                if not isinstance(b, dict):
+                    return JSONResponse({"ok": False, "error": "invalid_body"}, status_code=400)
                 b64 = str(b.get("audio_b64") or "")
                 if "," in b64:
                     b64 = b64.split(",", 1)[1]
-                audio_bytes = base64.b64decode(b64) if b64 else b""
+                try:
+                    audio_bytes = base64.b64decode(b64) if b64 else b""
+                except (ValueError, TypeError):
+                    return JSONResponse({"ok": False, "error": "invalid_audio"}, status_code=400)
                 filename = str(b.get("filename") or "sample.wav")
                 name = str(b.get("name") or Path(filename).stem)
                 dialect = str(b.get("dialect") or "saudi")
@@ -645,11 +662,14 @@ def register_voice_clone_routes(app: Any, cloner: VoiceCloner, prefix: str = "/a
     def _vc_preview(body: dict):
         b = body or {}
         vid = str(b.get("voice_id") or "")
-        res = cloner.synthesize_preview(
-            vid,
-            text=str(b.get("text") or "حياك الله، معك فريقنا، بس ثانية وحدة وأعطيك الفكرة."),
-            speed=float(b.get("speed") or 1.0),
-        )
+        try:
+            res = cloner.synthesize_preview(
+                vid,
+                text=str(b.get("text") or "حياك الله، معك فريقنا، بس ثانية وحدة وأعطيك الفكرة.")[:500],
+                speed=_speed(b.get("speed")),
+            )
+        except FileNotFoundError:
+            return JSONResponse({"ok": False, "error": "voice_not_found"}, status_code=404)
         if not res.get("ok"):
             return JSONResponse(res, status_code=400)
         return res

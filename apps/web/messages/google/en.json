@@ -220,12 +220,12 @@
       "title": "Google connection isn't turned on yet",
       "owner": "Turn it on once in the platform console, then every company connects its account with one click.",
       "setUp": "Turn on Google connection",
-      "simple": "Connecting Google isn't available yet. It will be turned on soon."
+      "simple": "Google isn't turned on for your workspace yet. Contact support to turn it on."
     },
     "advanced": "Advanced options"
   },
   "errors": {
-    "google_not_configured": "Connecting Google isn't available yet. It will be turned on soon.",
+    "google_not_configured": "Google isn't turned on for your workspace yet. Contact support to turn it on.",
     "google_not_connected": "Google is not connected yet.",
     "google_feature_off": "This Google feature is switched off. Connect again and tick it.",
     "google_reconnect_needed": "Google needs reconnecting. Go to Integrations → Google Workspace.",
