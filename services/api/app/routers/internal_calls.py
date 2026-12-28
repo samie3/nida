@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app import clock
-from app.calls import recordings
+from app.calls import recordings, reputation
 from app.calls.after_call import memory_for_call, process_pending
 from app.calls.dialer import run_tick
 from app.calls.lifecycle import ENDED, advance, finish_call
@@ -357,6 +357,10 @@ def call_event(call_id: uuid.UUID, body: CallEvent) -> dict:
                 now=now,
                 duration=body.duration,
             )
+            if body.end_reason == "line_barred" and call.line_id:  # the network refused our SIM
+                line = db.get(SimLine, call.line_id)
+                if line is not None:
+                    reputation.mark_restricted(db, org, line, "barred", now)
         db.commit()
         return {"ok": True, "status": call.status}
 
@@ -579,8 +583,9 @@ class Heartbeat(BaseModel):
     devices: list[DeviceStatus] = Field(default_factory=list, max_length=64)
 
 
-def apply_device_status(line: SimLine, dev: DeviceStatus, now: datetime) -> None:
-    """One modem's report onto its line (shared with the paired-box report, routers/simbox.py)."""
+def apply_device_status(line: SimLine, dev: DeviceStatus, now: datetime, db=None, org=None) -> None:
+    """One modem's report onto its line (shared with the paired-box report, routers/simbox.py).
+    With `db` + `org`, a modem error saying the SIM is barred / refused marks the line unavailable."""
     # "busy" is a modem state; our own call table decides line occupancy.
     line.status = "online" if dev.status == "busy" else dev.status
     line.signal, line.volte, line.last_seen_at = dev.signal, dev.volte, now
@@ -589,6 +594,8 @@ def apply_device_status(line: SimLine, dev: DeviceStatus, now: datetime) -> None
         line.operator = dev.operator
     if dev.phone_number and not line.phone_number:
         line.phone_number = dev.phone_number
+    if db is not None and org is not None and dev.error:
+        reputation.check_line_error(db, org, line, dev.error, now)
 
 
 @router.post("/lines/heartbeat")
@@ -608,7 +615,7 @@ def lines_heartbeat(body: Heartbeat) -> dict:
             line = db.execute(
                 select(SimLine).where(SimLine.box == body.box, SimLine.device == dev.device)
             ).scalar_one()
-            apply_device_status(line, dev, now)
+            apply_device_status(line, dev, now, db, db.get(Org, org_id))
             db.commit()
             updated += 1
     return {"updated": updated, "unknown": unknown}

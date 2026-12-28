@@ -1,7 +1,8 @@
 """Phone-line protection, tested with the pretend voice-worker (FakeDispatcher) and pretend SIM Box:
 
 * 3.10 missed inbound call -> the AI calls back on the next dialer tick (all call rules apply)
-* 3.9  SIM reputation: low answer rate -> the line rests, the dialer skips it, the owner is told
+* P0   campaign review: low answer rate / errors -> the campaign pauses for a person to review (no SIM
+       rest, no moving calls to other lines); a SIM the carrier blocks is taken out of service
 * 3.14 watchdog: voice-worker down, SIM Box silent, modem not registered (restart), stuck calls
 * 1.8  voicemail: context carries the campaign's action + message; a voicemail result updates the lead
 * 1.9  the voice-worker can fetch the agent's sounds for a call (same company only)
@@ -247,17 +248,28 @@ def test_stop_all_blocks_missed_callbacks(client, at):
     assert _inbound(client) == {"action": "reject", "reason": "stopped"}
 
 
-# ============================================================ 3.9 SIM reputation
-def _history(org_id, line_id, answered: int, missed: int, end=OPEN):
+# ============================================================ campaign review (replaced the 3.9 SIM rest)
+def _history(
+    org_id,
+    line_id,
+    answered: int,
+    missed: int,
+    end=OPEN,
+    campaign_id=None,
+    status_missed="no_answer",
+    reason=None,
+):
     with scoped(org_id) as db:
         for i in range(answered + missed):
             ok = i < answered
             db.add(
                 Call(
                     direction="out",
-                    status="completed" if ok else "no_answer",
+                    status="completed" if ok else status_missed,
+                    end_reason=None if ok else reason,
                     line_id=line_id,
-                    remote_number=f"+96650000{i:04d}",
+                    campaign_id=campaign_id,
+                    remote_number=f"+96659900{i:04d}",
                     answered_at=end - timedelta(minutes=60 - i) if ok else None,
                     ended_at=end - timedelta(minutes=60 - i),
                 )
@@ -265,82 +277,159 @@ def _history(org_id, line_id, answered: int, missed: int, end=OPEN):
         db.commit()
 
 
-def test_low_answer_rate_rests_the_sim_and_tells_the_owner(client, at):
+def _campaign(org_id, camp_id):
+    from app.models import Campaign
+
+    with scoped(org_id) as db:
+        c = db.get(Campaign, camp_id)
+        return c.status, c.paused_reason
+
+
+def test_low_answer_rate_pauses_the_campaign_for_review_and_never_moves_calls(client, at):
+    """P0: a low answer rate pauses the *campaign* for a person to review; no line rests and no call
+    moves to another SIM."""
     org_id, _ = make_org("Org", "owner@org.com")
-    bad = add_line(org_id, "quectel0")
-    good = add_line(org_id, "quectel1")
+    a = add_line(org_id, "quectel0")
+    add_line(org_id, "quectel1")
     _settings(org_id, alert_whatsapp=["+966500000001"], alert_emails=["boss@org.com"])
-    _history(org_id, bad, answered=2, missed=18)  # 10 %
-    _history(org_id, good, answered=10, missed=10)  # 50 %
-    add_campaign(org_id, add_contacts(org_id, 5))
+    camp = add_campaign(org_id, add_contacts(org_id, 5), started_at=OPEN - timedelta(hours=2))
+    _history(org_id, a, answered=2, missed=18, campaign_id=camp)  # 10 %
     d = FakeDispatcher()
     run_tick(OPEN, d)
-    assert [p["line"]["device"] for p in d.originated] == ["quectel1"]
+    assert d.originated == []  # nothing placed on any line
+    assert _campaign(org_id, camp) == ("paused", "low_answer_rate")
     with scoped(org_id) as db:
-        line = db.get(SimLine, bad)
-        assert line.rest_reason == "low_answer_rate" and line.rest_answer_rate == 10
-        assert line.rested_until == OPEN + timedelta(hours=12)
-        assert db.get(SimLine, good).rested_until is None
+        assert all(ln.rested_until is None for ln in db.execute(select(SimLine)).scalars())
         [note] = db.execute(select(Notification)).scalars().all()
-        assert "quectel0" in note.title and note.link == "/phones"
+        assert "Test" in note.title and note.link == "/campaigns"
+        assert "10" in note.body
         inc = db.execute(select(WatchdogIncident)).scalar_one()
-        assert (inc.kind, inc.target, inc.status) == ("sim_rested", bad, "open")
+        assert (inc.kind, inc.target, inc.status) == ("campaign_review", camp, "open")
     assert [m.to for m in FAKE_OUTBOX.items if m.channel == "whatsapp"] == ["+966500000001"]
-    assert [m.to for m in FAKE_OUTBOX.items if m.channel == "email"] == ["boss@org.com"]
-    # Next tick: still resting, no second alert.
-    run_tick(OPEN + timedelta(minutes=5), FakeDispatcher())
+    # Next tick: still paused, no second alert, still nothing dialled.
+    run_tick(OPEN + timedelta(minutes=5), d)
+    assert d.originated == []
     with scoped(org_id) as db:
         assert db.execute(select(func.count()).select_from(Notification)).scalar_one() == 1
-    # The Phones screen shows it.
-    _seen(org_id, bad, OPEN + timedelta(minutes=5))
-    at(OPEN + timedelta(minutes=5))
-    rows = {r["device"]: r for r in login("owner@org.com").get("/lines").json()}
-    assert rows["quectel0"]["resting"] is True and rows["quectel0"]["health"] == "yellow"
-    assert rows["quectel0"]["recent_answer_rate"] == 10 and rows["quectel0"]["recent_calls"] == 20
-    assert rows["quectel1"]["resting"] is False and rows["quectel1"]["recent_answer_rate"] == 50
-    # After the rest it wakes up with a clean sheet (old calls no longer count).
-    later = OPEN + timedelta(hours=12, minutes=1)
-    at(later)
-    run_tick(later, FakeDispatcher())
+    # A person reviews and starts it again: fresh sample (old calls no longer count), calls go out.
+    at(OPEN + timedelta(minutes=10))
+    r = login("owner@org.com").post(f"/campaigns/{camp}/start")
+    assert r.status_code == 200, r.text
+    run_tick(OPEN + timedelta(minutes=10), d)
+    assert len(d.originated) == 1 and _campaign(org_id, camp) == ("running", None)
     with scoped(org_id) as db:
-        line = db.get(SimLine, bad)
-        assert line.rested_until is None and line.reputation_since == later
-        inc = db.execute(select(WatchdogIncident)).scalar_one()
-        assert inc.status == "resolved"
+        assert db.execute(select(WatchdogIncident)).scalar_one().status == "resolved"
 
 
-def test_reputation_needs_a_minimum_sample_and_can_be_switched_off(client, at):
+def test_low_answer_rate_needs_a_minimum_sample_and_can_be_switched_off(client, at):
     org_id, _ = make_org("Org", "owner@org.com")
     line = add_line(org_id)
-    _history(org_id, line, answered=0, missed=14)  # 0 % but only 14 calls (minimum 15)
+    camp = add_campaign(org_id, add_contacts(org_id, 3), started_at=OPEN - timedelta(hours=2))
+    _history(org_id, line, answered=0, missed=14, campaign_id=camp)  # 0 % but only 14 calls (minimum 15)
     run_tick(OPEN, FakeDispatcher())
-    with scoped(org_id) as db:
-        assert db.get(SimLine, line).rested_until is None
-    _history(org_id, line, answered=0, missed=1)
+    assert _campaign(org_id, camp)[0] == "running"
     _settings(org_id, reputation_enabled=False)
-    run_tick(OPEN, FakeDispatcher())
-    with scoped(org_id) as db:
-        assert db.get(SimLine, line).rested_until is None
-    _settings(org_id, reputation_enabled=True, reputation_min_answer_rate=5, reputation_rest_hours=2)
-    run_tick(OPEN, FakeDispatcher())
-    with scoped(org_id) as db:
-        assert db.get(SimLine, line).rested_until == OPEN + timedelta(hours=2)
+    _history(org_id, line, answered=0, missed=5, campaign_id=camp, end=OPEN - timedelta(minutes=1))
+    run_tick(OPEN + timedelta(minutes=5), FakeDispatcher())
+    assert _campaign(org_id, camp)[0] == "running"
+    _settings(org_id, reputation_enabled=True)
+    run_tick(OPEN + timedelta(minutes=10), FakeDispatcher())
+    assert _campaign(org_id, camp) == ("paused", "low_answer_rate")
 
 
-def test_admin_can_wake_a_resting_sim(client, at):
+def test_error_streak_pauses_the_campaign_with_a_reason(client, at):
     org_id, _ = make_org("Org", "owner@org.com")
-    add_user(org_id, "viewer@org.com", Role.viewer)
     line = add_line(org_id)
-    _history(org_id, line, answered=0, missed=20)
-    run_tick(OPEN, FakeDispatcher())
-    assert login("viewer@org.com").post(f"/lines/{line}/wake").status_code == 403
-    r = login("owner@org.com").post(f"/lines/{line}/wake")
-    assert r.status_code == 200 and r.json()["resting"] is False
-    assert r.json()["recent_answer_rate"] is None  # fresh sample
+    camp = add_campaign(org_id, add_contacts(org_id, 3), started_at=OPEN - timedelta(hours=2))
+    _history(
+        org_id, line, answered=0, missed=5, campaign_id=camp, status_missed="failed", reason="line_error"
+    )
+    d = FakeDispatcher()
+    run_tick(OPEN, d)
+    assert d.originated == [] and _campaign(org_id, camp) == ("paused", "too_many_errors")
+    got = {c["id"]: c for c in login("owner@org.com").get("/campaigns").json()}
+    assert got[camp]["paused_reason"] == "too_many_errors"  # the screen shows why
+
+
+def test_old_sim_rest_is_lifted_and_old_answer_rate_rule_rests_nothing(client, at):
+    org_id, _ = make_org("Org", "owner@org.com")
+    line = add_line(org_id, rested_until=OPEN + timedelta(hours=5), rest_reason="low_answer_rate")
+    _history(org_id, line, answered=0, missed=20)  # no campaign: a line is never rested for it
     add_campaign(org_id, add_contacts(org_id, 1))
     d = FakeDispatcher()
     run_tick(OPEN, d)
     assert len(d.originated) == 1
+    with scoped(org_id) as db:
+        assert db.get(SimLine, line).rested_until is None
+
+
+def test_barred_sim_is_taken_out_of_service_and_the_admin_is_told(client, at):
+    org_id, _ = make_org("Org", "owner@org.com")
+    add_user(org_id, "viewer@org.com", Role.viewer)
+    a = add_line(org_id, "quectel0")
+    add_campaign(org_id, add_contacts(org_id, 3))
+    d = FakeDispatcher()
+    run_tick(OPEN, d)
+    [first] = d.originated
+    assert first["line"]["device"] == "quectel0"
+    _event(client, first["call_id"], "failed", end_reason="line_barred", hangup_by="system")
+    with scoped(org_id) as db:
+        line = db.get(SimLine, a)
+        assert line.rest_reason == "sim_restricted"
+        [inc] = db.execute(select(WatchdogIncident)).scalars().all()
+        assert inc.kind == "sim_restricted" and inc.status == "open"
+        assert len(db.execute(select(Notification)).scalars().all()) == 1
+    run_tick(OPEN + timedelta(minutes=5), d)
+    assert len(d.originated) == 1  # nothing more on the blocked line, and no other line takes over
+    at(OPEN + timedelta(minutes=5))
+    rows = {r["device"]: r for r in login("owner@org.com").get("/lines").json()}
+    assert rows["quectel0"]["restricted"] is True and rows["quectel0"]["health"] == "red"
+    assert rows["quectel0"]["resting"] is False
+    # Only an admin can put it back ("Check again").
+    assert login("viewer@org.com").post(f"/lines/{a}/wake").status_code == 403
+    r = login("owner@org.com").post(f"/lines/{a}/wake")
+    assert r.status_code == 200 and r.json()["restricted"] is False
+    run_tick(OPEN + timedelta(minutes=6), d)
+    assert len(d.originated) == 2
+
+
+def test_modem_error_saying_the_sim_is_refused_marks_the_line(client, at):
+    org_id, _ = make_org("Org", "owner@org.com")
+    a = add_line(org_id, "quectel0")
+    r = client.post(
+        "/internal/lines/heartbeat",
+        json={
+            "devices": [
+                {
+                    "device": "quectel0",
+                    "status": "online",
+                    "error": "registration denied: Registration denied",
+                }
+            ]
+        },
+        headers=INTERNAL,
+    )
+    assert r.status_code == 200, r.text
+    with scoped(org_id) as db:
+        assert db.get(SimLine, a).rest_reason == "sim_restricted"
+    # A healthy report afterwards does not quietly bring it back.
+    client.post(
+        "/internal/lines/heartbeat",
+        json={"devices": [{"device": "quectel0", "status": "online"}]},
+        headers=INTERNAL,
+    )
+    with scoped(org_id) as db:
+        assert db.get(SimLine, a).rest_reason == "sim_restricted"
+
+
+def test_restriction_reasons():
+    from app.calls.reputation import restriction_from_error
+
+    assert restriction_from_error("Call barred") == "barred"
+    assert restriction_from_error("operator determined barring") == "barred"
+    assert restriction_from_error("registration denied: x") == "registration_denied"
+    assert restriction_from_error("SIM PUK required") == "sim_blocked"
+    assert restriction_from_error("Not connected") is None and restriction_from_error(None) is None
 
 
 def test_protection_settings_api(client, at):
@@ -618,4 +707,4 @@ def test_rest_gap_counts_only_our_outbound_calls(client, at):
     _event(client, d.originated[0]["call_id"], "no_answer")
     add_campaign(org_id, add_contacts(org_id, 1))
     run_tick(OPEN + timedelta(minutes=2), d)
-    assert len(d.originated) == 1  # our own outbound call just ended: the 10-minute rest applies
+    assert len(d.originated) == 1  # our own outbound call just ended: the 10-minute pause applies

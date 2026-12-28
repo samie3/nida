@@ -3,10 +3,13 @@
 For each active org it:
   1. frees lines held by stuck calls,
   2. asks the compliance engine whether calling is allowed right now (Stop All, hours, prayer),
-  3. finds free lines (enabled, online, not busy, rested, under the SIM's daily cap),
-  4. picks due callbacks first, then leads from running campaigns (round robin, respecting each
+  3. pauses campaigns that need a human review (low answer rate, errors: see calls/reputation.py),
+  4. finds free lines (enabled, online, not busy, not blocked by the carrier, past the short pause after
+     the previous call, under the SIM's daily cap),
+  5. picks due callbacks first, then leads from running campaigns (campaigns take turns, respecting each
      campaign's schedule window, max concurrent calls and daily limit),
-  5. re-checks each contact (DNC, consent) and hands the call to the voice-worker.
+  6. re-checks each contact (DNC, consent), never calls a number that is already on a call, and hands
+     the call to the voice-worker.
 
 Everything runs on a tenant-scoped session per org, so one org's tick can never touch another's rows.
 """
@@ -142,8 +145,8 @@ def free_lines(db: Session, org: Org, now: datetime) -> list[SimLine]:
             .group_by(Call.line_id)
         ).all()
     )
-    # The rest gap protects the SIM from looking like an auto-dialer: only our own outbound calls count
-    # (a customer calling in, or a missed inbound call, must not delay the call-back).
+    # A short pause after each of our own outbound calls lets the modem release the channel before the
+    # next dial (a customer calling in, or a missed inbound call, must not delay the call-back).
     last_end = dict(
         db.execute(
             select(Call.line_id, func.max(Call.ended_at))
@@ -155,11 +158,11 @@ def free_lines(db: Session, org: Org, now: datetime) -> list[SimLine]:
     for ln in lines:
         if ln.id in busy or today.get(ln.id, 0) >= ln.daily_cap:
             continue
-        if ln.rested_until is not None and ln.rested_until > now:
-            continue  # 3.9 SIM reputation: resting after a low answer rate
+        if reputation.is_restricted(ln):
+            continue  # the carrier blocked this SIM: unavailable until an admin checks it again
         ended = last_end.get(ln.id)
         if ended and ended + timedelta(seconds=ln.rest_seconds) > now:
-            continue  # SIM rest period between calls
+            continue  # short pause after the previous call
         out.append(ln)
     return out
 
@@ -179,12 +182,12 @@ def org_tick(db: Session, org: Org, now: datetime, dispatcher: Dispatcher) -> Ti
     complete_finished_campaigns(db, now)
     db.commit()
 
-    try:  # 3.9 SIM reputation (rest / wake lines); never blocks the dialer
+    try:  # campaign review (pause on low answer rate / errors); never blocks the dialer
         with db.begin_nested():
             reputation.evaluate(db, org, now)
         db.commit()
     except Exception:  # noqa: BLE001
-        log.exception("sim reputation check failed for org %s", org.id)
+        log.exception("campaign review check failed for org %s", org.id)
 
     rules = Rules.load(db, org)
     gate = check_time(rules, now)
@@ -200,7 +203,7 @@ def org_tick(db: Session, org: Org, now: datetime, dispatcher: Dispatcher) -> Ti
     profile = db.execute(select(BusinessProfile)).scalar_one_or_none()
     company = (profile.name if profile else "") or org.name
 
-    # Work queue: due callbacks first, then running campaigns in round robin.
+    # Work queue: due callbacks first, then running campaigns taking turns.
     callbacks = list(
         db.execute(
             select(Callback)
@@ -235,10 +238,26 @@ def org_tick(db: Session, org: Org, now: datetime, dispatcher: Dispatcher) -> Ti
             if not _campaign_has_room(db, camp, day_start):
                 continue  # full for now; drop from this tick
             placed = _place_campaign_lead(db, org, camp, line, now, dispatcher, company, res)
-            campaigns.append(camp)  # round robin
+            campaigns.append(camp)  # next campaign's turn
             if placed:
                 break
     return res
+
+
+BUSY_NUMBER_RETRY = timedelta(minutes=2)
+
+
+def number_on_a_call(db: Session, phone: str | None) -> bool:
+    """True when this number is already being called or talking to us on any line (any campaign,
+    callback, test call or inbound call): the same person is never rung on two lines at once."""
+    if not phone:
+        return False
+    return (
+        db.execute(
+            select(Call.id).where(Call.remote_number == phone, Call.status.in_(ACTIVE_CALL_STATUSES)).limit(1)
+        ).first()
+        is not None
+    )
 
 
 def _campaign_has_room(db: Session, camp: Campaign, day_start: datetime) -> bool:
@@ -281,6 +300,11 @@ def _place_campaign_lead(db, org, camp, line, now, dispatcher, company, res) -> 
             res.blocked[reason] = res.blocked.get(reason, 0) + 1
             db.commit()
             continue
+        if number_on_a_call(db, contact.phone):  # already on a call: try again in a moment
+            lead.next_attempt_at = now + BUSY_NUMBER_RETRY
+            res.blocked["number_on_a_call"] = res.blocked.get("number_on_a_call", 0) + 1
+            db.commit()
+            continue
         # Phase 4.6: a clearly better (and allowed) hour soon for this lead? Move it there.
         later = smart_hooks.defer_until(db, org, camp, contact, lead, now)
         if later is not None:
@@ -321,6 +345,11 @@ def _place_callback(db, org, cb: Callback, line, now, dispatcher, company, res) 
             decision = Decision(False, "consent_revoked")
     if decision is None or not decision.allowed:
         cb.status, cb.note = "canceled", decision.reason if decision else "missing_contact"
+        db.commit()
+        return False
+    if number_on_a_call(db, contact.phone):  # already on a call: keep the callback for a later tick
+        cb.due_at = now + BUSY_NUMBER_RETRY
+        res.blocked["number_on_a_call"] = res.blocked.get("number_on_a_call", 0) + 1
         db.commit()
         return False
     call = Call(

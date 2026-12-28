@@ -9,7 +9,10 @@ the same settings. This module keeps those engines as written and makes them per
   own engine, built on first use in its own folder `<base>/org_<org id>`.
 * The add-on's settings files (`files=`) are kept in Postgres (`org_addon_settings`): written into the
   company folder before its engine is built, and saved back after every engine call that changed them.
-  Add-ons holding passwords or API keys (`secret=True`) are stored encrypted.
+  Add-ons holding passwords or API keys (`secret=True`) are stored encrypted, and their files never stay
+  on disk in plain text: they exist only while one engine call runs (under a lock), are saved back to
+  the encrypted row, then wiped. Plain files left by older versions are moved into the encrypted row
+  (when the company has none yet) and deleted on first use.
 
 A company with no saved row starts from the engine's own defaults, so defaults are unchanged.
 """
@@ -170,11 +173,66 @@ class OrgEngines:
             if eng is None:
                 d = self.dir_for(org_id)
                 os.makedirs(d, exist_ok=True)
+                if self._secret:
+                    self._migrate_plaintext(org_id, d)
                 self._hydrate(org_id, d)
                 eng = self._factory(d)
                 self._engines[org_id] = eng
                 self._digests[org_id] = self._digest(d)
+                if self._secret:
+                    self._finish_secret_call(org_id, d)
             return eng
+
+    # -- secret add-ons: no plain-text files at rest --
+    def _wipe(self, d: str) -> None:
+        for name in self._files:
+            for p in (
+                os.path.join(d, name),
+                os.path.join(d, name + ".tmp"),
+                os.path.join(d, name + ".hydrate.tmp"),
+            ):
+                try:
+                    if os.path.isfile(p):
+                        size = os.path.getsize(p)
+                        with open(p, "r+b") as fh:  # overwrite before unlinking (best effort)
+                            fh.write(b"\0" * size)
+                        os.remove(p)
+                except OSError:
+                    log.warning("add-on %s: could not remove a settings file", self._addon, exc_info=True)
+
+    def _migrate_plaintext(self, org_id: uuid.UUID, d: str) -> None:
+        """Plain files from older versions: keep them (encrypted) only when the DB has nothing yet."""
+        found = self._read_files(d)
+        if not found:
+            self._wipe(d)
+            return
+        try:
+            with _session_for(org_id) as db:
+                if load_addon_data(db, org_id, self._addon) is None:
+                    save_addon_data(db, org_id, self._addon, found, secret=True)
+                    log.info("add-on %s: moved plain settings into the encrypted store", self._addon)
+        except Exception:  # noqa: BLE001 (no DB right now: still never keep secrets in plain text)
+            log.warning("add-on %s: could not move plain settings; removing them", self._addon, exc_info=True)
+        self._wipe(d)
+
+    def _finish_secret_call(self, org_id: uuid.UUID, d: str) -> None:
+        try:
+            self.persist(org_id)
+        except Exception:  # noqa: BLE001
+            log.warning("add-on %s: could not save settings", self._addon, exc_info=True)
+        self._wipe(d)
+
+    def _secret_call(self, org_id: uuid.UUID, target: Callable, args: tuple, kwargs: dict) -> Any:
+        """Run one engine call with the decrypted files present, then save them encrypted and wipe."""
+        d = self.dir_for(org_id)
+        with self._lock:
+            os.makedirs(d, exist_ok=True)
+            self._hydrate(org_id, d)
+            self._digests[org_id] = self._digest(d)
+            try:
+                return target(*args, **kwargs)
+            finally:
+                self._finish_secret_call(org_id, d)
 
     def current(self) -> Any:
         return self.engine_for(current_org_id())
@@ -240,6 +298,13 @@ class OrgEngines:
         if not callable(target):
             return target
         proxy = self
+
+        if self._secret and self._files:
+
+            def secret_call(*args: Any, **kwargs: Any) -> Any:
+                return proxy._secret_call(org_id, target, args, kwargs)
+
+            return secret_call
 
         def call(*args: Any, **kwargs: Any) -> Any:
             try:

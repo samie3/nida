@@ -9,7 +9,6 @@ from app.addon_scope import OrgEngines, load_addon_data
 from app.call_intelligence_ava import (
     CallIntelligenceStore,
     evaluate_dial_skip,
-    evaluate_one_ring_cutoff,
     parse_ec25_disconnect_state,
     settings_from_saved,
 )
@@ -124,12 +123,6 @@ def dial_eval(body: dict):
             ring_elapsed_s=float(b.get("ring_elapsed_s", 0.0)),
             is_voicemail=bool(b.get("is_voicemail", False)),
             settings=cfg,
-        ),
-        "one_ring": evaluate_one_ring_cutoff(
-            dial_elapsed_s=float(b.get("dial_elapsed_s", b.get("ring_elapsed_s", 0.0))),
-            clcc_state=b.get("clcc_state"),
-            settings=cfg,
-            alert_elapsed_s=b.get("alert_elapsed_s"),
         ),
     }
 

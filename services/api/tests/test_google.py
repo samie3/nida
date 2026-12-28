@@ -50,7 +50,7 @@ def test_setup_and_connect_flow(client, fake_g):
     c = login("owner@acme.com")
     s = c.get("/google/status").json()
     assert s["configured"] is False and s["status"] == "not_connected"
-    assert s["redirect_uri"].endswith("/api/google/oauth/callback")
+    assert s["redirect_uri"] == "" and s["client_id"] == ""  # setup details: platform owner only
     assert (
         c.post("/google/connect", json={"features": ["calendar"]}).json()["detail"] == "google_not_configured"
     )

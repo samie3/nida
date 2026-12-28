@@ -6,6 +6,31 @@ _Last updated: 2026-12-28 (Riyadh time). Written in plain words for the owner an
 1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
 2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
 
+## 2026-12-28: P0 safety fixes (branch `fix/p0-safety`)
+
+- **One-ring removed.** No "ring once and hang up" setting, screen text or code path is left (API call
+  settings, voice-worker `telephony/manager.py`, Call rules screen, help article, messages).
+- **Campaign pause for review instead of "SIM rest".** Nida no longer rests SIMs or spreads calls over other
+  SIMs to look less like an auto-dialer. `services/api/app/calls/reputation.py` pauses a running campaign for a
+  person to review when its answer rate falls under 25 % over its last 30 calls (needs at least 15), or after
+  5 failed calls in a row on our side (`paused_reason` `low_answer_rate` / `too_many_errors`); the owner is told
+  once and the campaign screen shows why. Resuming starts a fresh sample.
+- **Blocked SIM detection.** When the network or modem says the SIM is barred or refused (Q.850 cause 8, 52, 53,
+  "registration denied", PUK), the line is marked unavailable (`rest_reason = sim_restricted`), nothing is dialled
+  on it and the admin gets an alert. Only an admin brings it back with "Check again" on the Phones screen.
+- **Recording consent order.** When the recording notice is on, nothing is recorded until the greeting with the
+  notice has played in full; if the customer talks over the notice, that call is not recorded.
+- **Polite hang-up off by default**; when turned on, the customer always hears a short goodbye first.
+- **Add-on secrets encrypted only.** Add-ons holding passwords or keys keep them only in the encrypted
+  database row; files exist only during one call and are wiped; older plain files are moved in and deleted
+  (`services/api/app/addon_scope.py`).
+- **Ring time 45 s** by default; a company may shorten it but never below 25 s (the old 12 s cut people off).
+- **No duplicate dialing.** The same number is never rung on two lines at once (campaigns, callbacks, test
+  calls); a busy number is tried again 2 minutes later (`dialer.number_on_a_call`).
+- **Google status:** `/google/status` returns the app code and return link to the platform owner only.
+- **Tests:** API `tests/test_p0_safety.py`, voice-worker `tests/test_p0_safety.py`, web `tests/p0-safety.test.ts`.
+  Gates: API 721, voice-worker 180, simbox 34, jobs 38, web 109; typecheck, eslint and ruff clean.
+
 ## 2026-12-28: reliability + design audit (branch `hark/audit-28dec`)
 
 - **How it was checked:** every API route called with no sign-in (only health, public plans/sectors/config,
@@ -380,7 +405,7 @@ _Last updated: 2026-12-28 (Riyadh time). Written in plain words for the owner an
 
 ## 2026-12-22 (later): add-on follow-ups finished (branch `fA22`, merged, on main c2c7ef1)
 Everything listed as "still open" in the verification below, except where noted:
-- **Add-on settings are per company now.** Call rules (Instant-Skip, One-Ring, smart hang-up), call controls,
+- **Add-on settings are per company now.** Call rules (Instant-Skip, smart hang-up; One-Ring was removed 2026-12-28), call controls,
   customer care, inbox, A/B tests, social outreach, EC25 add-ons (MCP, keypad menu, alerts/webhooks, modems),
   lead-scoring rules and pasted keys: each company has its own. They are kept in the database
   (`org_addon_settings`, migration `addon_0001`); the ones holding passwords/keys are stored encrypted. How:
@@ -485,7 +510,7 @@ Checked on branch `m22` (not pushed, not merged). Nothing from that push was rem
   pushes merge cleanly; lint them when next changed); the small routers/edited files were fixed.
 - ~~**Still open:**~~ fixed 2026-12-22 (`fA22`, per-company `org_addon_settings`). Was: the add-on stores are global files/SQLite under
   `/data/uploads/*` (or `/tmp/nida_*`), **not per company** — on a multi-company server one admin's settings
-  (e.g. Instant-Skip, One-Ring) apply to every company. `smart_keys` router is imported but never mounted.
+  (e.g. Instant-Skip) apply to every company. `smart_keys` router is imported but never mounted.
   `apps/web/public/{ab_hormozi_ui,call_intelligence_ui,customer_care_ui,live_call_controls_ui,smart_dock_ui}.js`
   are not loaded by any page (12 lint warnings). `services/voice-worker/voice_worker/{customer_care,saudi_norm}.py`
   are unused copies. The Quick Launch bar always shows 3/3 ready (`or True` in the probe). Hard-coded

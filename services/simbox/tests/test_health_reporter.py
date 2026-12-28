@@ -45,3 +45,12 @@ def test_collect_with_fake_cli(monkeypatch):
     }
     assert devs[1]["status"] == "offline" and devs[1]["phone_number"] is None
     assert devs[2]["status"] == "busy" and devs[2]["signal"] is None
+
+
+def test_sim_refused_by_the_network_is_reported():
+    """P0: a SIM the network refuses is reported (read-only), so the API takes the line out of service."""
+    rows = hr.parse_devices(SAMPLE)
+    devs = hr.collect_from(rows, {"quectel0": {"gsm registration status": "Registration denied"}})
+    assert devs[0]["error"].startswith("registration denied")
+    assert hr.device_error({"State": "Free"}, {"gsm registration status": "Registered, home network"}) is None
+    assert hr.device_error({"State": "Not connected"}, {}) == "Not connected"

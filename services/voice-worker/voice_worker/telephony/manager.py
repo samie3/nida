@@ -25,6 +25,8 @@ from voice_worker.telephony.transport import CallTransport, TransportError, not_
 
 log = logging.getLogger("nida.telephony")
 MIN_RECORDING_SECONDS = 0.5
+MIN_RING_SECONDS = 25.0  # a call always rings at least this long (see CallManager.ring_timeout)
+RING_GRACE_SECONDS = 5.0  # the line's own timer normally ends the call first
 
 
 @dataclass
@@ -37,6 +39,14 @@ class Pending:
     created: float = field(default_factory=time.monotonic)
     answered: asyncio.Event = field(default_factory=asyncio.Event)
     canceled: bool = False
+
+
+def notice_required(context: dict | None) -> bool:
+    """True when the customer must hear the recording notice before anything is recorded."""
+    ctx = context or {}
+    flags = ctx.get("flags") or {}
+    behaviour = (ctx.get("agent") or {}).get("behaviour") or {}
+    return bool(flags.get("recording_notice") or behaviour.get("recording_notice"))
 
 
 class CallManager:
@@ -108,27 +118,29 @@ class CallManager:
         await self._event(call_id, "dialing")
         await self._watch_outbound(p)
 
+    def ring_timeout(self, ci: dict | None) -> float:
+        """How long an outbound call may ring before it counts as "no answer".
+
+        The phone line's ring time (RING_TIMEOUT_SECONDS, 45 s) is the default and the upper limit. A
+        company may choose a shorter ring time in its call settings, but never under 25 s: the old 12 s
+        default cut people off before they could reach the phone."""
+        full = float(self.s.ring_timeout_seconds)
+        chosen = (ci or {}).get("fast_ring_timeout_s")
+        if chosen is None:
+            return full
+        try:
+            chosen = float(chosen)
+        except (TypeError, ValueError):
+            return full
+        return min(full, max(MIN_RING_SECONDS, chosen))
+
     async def _watch_outbound(self, p: Pending) -> None:
         reported_ringing = False
-        dial_started = time.monotonic()
-        ring_started: float | None = None
         ci = (p.context or {}).get("call_intelligence") or {}
-        one_ring_on = bool(ci.get("one_ring_hangup_enabled", False))
-        one_ring_dur = max(2.0, min(10.0, float(ci.get("one_ring_duration_s", 4.5))))
-        one_ring_hold = max(0.8, min(5.0, float(ci.get("one_ring_alert_hold_s", 1.8))))
-        instant_skip_on = bool(ci.get("instant_skip_enabled", True))
-        skip_timeout = max(
-            6.0, min(60.0, float(ci.get("fast_ring_timeout_s", ci.get("instant_skip_ring_timeout_s", 12.0))))
-        )
-        effective_timeout = (
-            min(float(self.s.ring_timeout_seconds), skip_timeout)
-            if instant_skip_on and ci
-            else float(self.s.ring_timeout_seconds) + 5.0
-        )
-        deadline = dial_started + effective_timeout
-        poll = min(
-            self.poll_seconds, 0.25 if one_ring_on else (0.5 if instant_skip_on and ci else self.poll_seconds)
-        )
+        ring = self.ring_timeout(ci)
+        # At the full ring time the line's own timer ends the call; we only step in a little after it.
+        grace = RING_GRACE_SECONDS if ring >= float(self.s.ring_timeout_seconds) else 0.0
+        deadline = time.monotonic() + ring + grace
         while not p.answered.is_set() and not p.canceled:
             state = await self.transport.state(p.call_id)
             if p.answered.is_set() or p.canceled:
@@ -143,30 +155,16 @@ class CallManager:
                     hangup_by="system" if status == "failed" else "customer",
                 )
                 return
-            now = time.monotonic()
             if state == "ringing" and not reported_ringing:
                 reported_ringing = True
-                ring_started = now
                 await self._event(p.call_id, "ringing")
-            if one_ring_on:
-                alert_elapsed = (now - ring_started) if ring_started is not None else 0.0
-                if (ring_started is not None and alert_elapsed >= one_ring_hold) or (
-                    now - dial_started
-                ) >= one_ring_dur:
-                    self.pending.pop(p.call_id, None)
-                    await self.transport.hangup(p.call_id)
-                    await self._event(
-                        p.call_id, "no_answer", end_reason="one_ring_hangup", hangup_by="system"
-                    )
-                    return
-            if now > deadline:
+            if time.monotonic() > deadline:
                 self.pending.pop(p.call_id, None)
                 await self.transport.hangup(p.call_id)
-                end_reason = "instant_skip_ring_timeout" if (instant_skip_on and ci) else "ring_timeout"
-                await self._event(p.call_id, "no_answer", end_reason=end_reason, hangup_by="system")
+                await self._event(p.call_id, "no_answer", end_reason="ring_timeout", hangup_by="system")
                 return
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(p.answered.wait(), timeout=poll)
+                await asyncio.wait_for(p.answered.wait(), timeout=self.poll_seconds)
 
     async def _end_cause(self, call_id: str) -> int | None:
         """The hangup handler's report can arrive a moment after the channel is gone: wait briefly."""
@@ -217,6 +215,7 @@ class CallManager:
             frame_seconds=self.frame_seconds,
             record=record,
             max_seconds=self.s.max_call_minutes * 60,
+            record_after_notice=record and notice_required(p.context),
         )
         session.direction = p.direction
         # One mixed track (both voices) unless the company keeps the two sides apart (stereo).

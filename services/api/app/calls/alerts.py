@@ -1,4 +1,4 @@
-"""Owner alerts for the phone system (SIM rested, watchdog incidents).
+"""Owner alerts for the phone system (campaign paused for review, SIM blocked, watchdog incidents).
 
 Every alert is an in-app notification (the bell, everyone in the company). When the company has set
 alert recipients on the Phones screen (or, if not, the daily-report recipients), it also goes out by
@@ -99,18 +99,41 @@ def alert_owner(
     return out
 
 
-# Alert texts (the company's language). {name} = line/box name, {rate} answer rate, {hours} rest.
+# Alert texts (the company's language). {name} = campaign/line/box name, {rate} answer rate.
 TEXTS = {
-    "sim_rested": {
+    "campaign_low_answer_rate": {
         "ar": (
-            "تم إراحة الشريحة {name}",
-            "نسبة الرد على آخر {n} مكالمة نزلت إلى {rate}٪ (الحد {min}٪). أوقفنا الاتصال منها {hours} ساعة "
-            "لحمايتها من الحظر، والاتصال مستمر من بقية الخطوط.",
+            "أوقفنا الحملة {name} للمراجعة",
+            "نسبة الرد على آخر {n} مكالمة {rate}٪ (أقل من {min}٪). غالباً القائمة أو موافقات العملاء تحتاج مراجعة. "
+            "راجعها ثم شغّل الحملة من جديد.",
         ),
         "en": (
-            "SIM {name} is resting",
-            "Its answer rate over the last {n} calls fell to {rate}% (limit {min}%). We paused calls from it "
-            "for {hours} hours to protect it from being flagged; other lines keep calling.",
+            "Campaign {name} paused for review",
+            "Only {rate}% of the last {n} calls were answered (below {min}%). The list or the customers' "
+            "consent usually needs a look. Check it, then start the campaign again.",
+        ),
+    },
+    "campaign_too_many_errors": {
+        "ar": (
+            "أوقفنا الحملة {name} للمراجعة",
+            "آخر {n} مكالمات فشلت بسبب الخط أو الشبكة. تأكد من الخطوط في صفحة الهواتف ثم شغّل الحملة من جديد.",
+        ),
+        "en": (
+            "Campaign {name} paused for review",
+            "The last {n} calls failed because of the line or the network. Check the lines on the Phones "
+            "page, then start the campaign again.",
+        ),
+    },
+    "sim_restricted": {
+        "ar": (
+            "الشريحة {name} موقوفة من شركة الاتصالات",
+            "الشبكة ترفض المكالمات من هذه الشريحة. أوقفنا استخدام الخط ولن نتصل منه. تواصل مع شركة الاتصالات، "
+            "ثم اضغط «افحص مرة أخرى» في صفحة الهواتف.",
+        ),
+        "en": (
+            "SIM {name} is blocked by the carrier",
+            "The network refuses calls from this SIM. We stopped using this line and won't call from it. "
+            'Contact the carrier, then press "Check again" on the Phones page.',
         ),
     },
     "voice_worker_down": {
