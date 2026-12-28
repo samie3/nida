@@ -220,12 +220,12 @@
       "title": "ربط Google لم يُفعَّل بعد",
       "owner": "فعّله مرة واحدة من لوحة المنصة، وبعدها تربط كل شركة حسابها بضغطة واحدة.",
       "setUp": "تفعيل ربط Google",
-      "simple": "ربط Google غير متاح بعد. سيتم تفعيله قريبًا."
+      "simple": "ربط Google غير مفعّل لحسابكم حاليًا. تواصل مع الدعم لتفعيله."
     },
     "advanced": "خيارات متقدمة"
   },
   "errors": {
-    "google_not_configured": "ربط Google غير متاح بعد. سيتم تفعيله قريبًا.",
+    "google_not_configured": "ربط Google غير مفعّل لحسابكم حاليًا. تواصل مع الدعم لتفعيله.",
     "google_not_connected": "لم يتم ربط Google بعد.",
     "google_feature_off": "هذه الميزة من Google متوقفة. أعد الربط وحدّدها.",
     "google_reconnect_needed": "يحتاج Google إلى إعادة ربط. اذهب إلى «التكاملات ← Google Workspace».",

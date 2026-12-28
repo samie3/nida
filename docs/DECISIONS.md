@@ -79,3 +79,7 @@
 - 2026-12-24 (redesign): Sign-in screens get a brand panel beside the form on desktop; phones show only the card.
 - 2026-12-24 (redesign): One table style (`.data-table` in `globals.css`) for all 9 lists (leads, deals, calls, reports, billing, integrations, usage meters, owner console companies and payments): same header, row height, hover and empty state. New lists must reuse it.
 - 2026-12-24 (redesign): Inbox times use the company's time zone (`me.org.timezone`, fallback Asia/Riyadh). OPEN: shared date formatting (`lib/format.tsx`, `calls/shared.tsx`, `i18n/request.ts`), reports date range and calendar still hard-code Asia/Riyadh.
+- 2026-12-28 (audit): Card radius is 14 px (`--radius-card: 0.875rem`), as decided on 2026-12-24; the code had drifted to 12 px. Inner boxes 10 px, controls 8 px, panels 16 px stay.
+- 2026-12-28 (audit): Text with a NUL character is refused with 400 `invalid_characters` before it reaches the database (PostgreSQL cannot store it), instead of cleaning it silently.
+- 2026-12-28 (audit): Every API error code a screen can receive must have its own sentence in `messages/*/errors` (ar + en); `tests/audit-28dec.test.ts` enforces it. Webhook / internal codes are exempt.
+- 2026-12-28 (audit): No "coming soon" text on screens: a feature that is not on says who turns it on (e.g. contact support).

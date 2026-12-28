@@ -43,6 +43,21 @@ def create_app() -> FastAPI:
     )
 
     @app.middleware("http")
+    async def reject_nul_bytes(request: Request, call_next):
+        # PostgreSQL text cannot hold a NUL (0x00) character; a search or a saved text with one used to end
+        # in a 500. Refuse it up front with a plain 400 instead (query, path or JSON body).
+        raw_qs = request.scope.get("query_string", b"") or b""
+        path = request.scope.get("path", "") or ""
+        if b"%00" in raw_qs or b"\x00" in raw_qs or "\x00" in path:
+            return JSONResponse({"detail": "invalid_characters"}, status_code=400)
+        ctype = request.headers.get("content-type", "")
+        if request.method in ("POST", "PUT", "PATCH") and "json" in ctype:
+            body = await request.body()
+            if b"\x00" in body or b"\\u0000" in body.lower():
+                return JSONResponse({"detail": "invalid_characters"}, status_code=400)
+        return await call_next(request)
+
+    @app.middleware("http")
     async def security_headers(request: Request, call_next):
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -61,6 +76,21 @@ def create_app() -> FastAPI:
         return JSONResponse(
             {"detail": {"code": "subscription_inactive", "status": exc.status}}, status_code=402
         )
+
+    # The 2026-12-22 add-on routers read loose JSON bodies; a wrong type (text where a number belongs) used to
+    # end in a 500. Answer it as a plain 422 for those routes and log it; anything else stays a logged 500.
+    addon_prefixes = ("/api/v1/", "/api/addons/", "/api/ab-testing/", "/api/voices/", "/api/voice-clone/")
+
+    @app.exception_handler(ValueError)
+    @app.exception_handler(TypeError)
+    async def addon_bad_input(request: Request, exc: Exception):
+        if request.url.path.startswith(addon_prefixes):
+            logging.getLogger("nida.api").warning(
+                "bad add-on input on %s: %s", request.url.path, type(exc).__name__
+            )
+            return JSONResponse({"detail": "invalid_input"}, status_code=422)
+        logging.getLogger("nida.api").exception("unhandled error on %s", request.url.path)
+        return JSONResponse({"detail": "server_error"}, status_code=500)
 
     @app.exception_handler(TenantViolation)
     async def tenant_violation(_: Request, __: TenantViolation):

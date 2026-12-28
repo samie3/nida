@@ -99,8 +99,8 @@
   --color-info-soft: var(--info-soft);
   --shadow-card: var(--shadow);
   --shadow-pop: var(--shadow-pop);
-  /* One radius scale for the whole app: controls 8px, inner boxes 10px, cards 12px, panels 16px. */
-  --radius-card: 0.75rem;
+  /* One radius scale for the whole app: controls 8px, inner boxes 10px, cards 14px (docs/DECISIONS.md), panels 16px. */
+  --radius-card: 0.875rem;
   --radius-lg: 0.5rem;
   --radius-xl: 0.625rem;
   --radius-2xl: 0.75rem;
