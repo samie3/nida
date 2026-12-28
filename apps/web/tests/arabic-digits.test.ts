@@ -11,7 +11,6 @@ const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url),
 
 const SITES: [file: string, key: string][] = [
   ["components/calls/call-intelligence-panel.tsx", "instantSkipShort"],
-  ["components/calls/call-intelligence-panel.tsx", "oneRingActiveShort"],
   ["components/calls/call-intelligence-panel.tsx", "smartHangupShort"],
   ["app/[locale]/(app)/calls/page.tsx", "pageOf"],
   ["components/agents/sections.tsx", "usingSome"],
@@ -45,7 +44,7 @@ test("the call-settings Arabic messages are plain placeholders (so they need for
       if (r) return r;
     }
   };
-  for (const k of ["instantSkipShort", "oneRingActiveShort", "smartHangupShort"]) {
+  for (const k of ["instantSkipShort", "smartHangupShort"]) {
     assert.match(find(ar, k) ?? "", /\{seconds\}/, k);
   }
 });

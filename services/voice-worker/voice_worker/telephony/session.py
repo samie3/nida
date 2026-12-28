@@ -46,6 +46,7 @@ class CallSession:
         frame_seconds: float = FRAME_MS / 1000,
         record: bool = True,
         max_seconds: int = 30 * 60,
+        record_after_notice: bool = False,
     ):
         self.call_id = call_id
         self.context = context or {}
@@ -54,6 +55,10 @@ class CallSession:
         self.link = link
         self.frame_seconds = frame_seconds
         self.recorder = StereoRecorder(max_seconds=max_seconds + 60) if record else None
+        # Consent order: when the customer must hear the recording notice, nothing is recorded until
+        # the handler says the notice has been spoken in full (`start_recording`).
+        self.recording_on = bool(record) and not record_after_notice
+        self.waiting_for_notice = bool(record) and record_after_notice
         # Uploaded as one mixed track unless the company keeps the sides apart (set by the manager).
         self.record_stereo = False
         self.max_seconds = max_seconds
@@ -111,7 +116,7 @@ class CallSession:
                 if frame is not None:
                     await self.link.send_audio(frame)
                     self.sent_frames += 1
-                if self.recorder:
+                if self.recorder and self.recording_on:
                     self.recorder.add_agent(frame or SILENCE_FRAME)
                 if self.monitors:
                     self._feed_monitors(frame or SILENCE_FRAME)
@@ -124,12 +129,30 @@ class CallSession:
         except asyncio.CancelledError:
             pass
 
+    def start_recording(self) -> bool:
+        """The recording notice has been spoken: start keeping the audio (once). False when the call
+        is not recorded or recording already started."""
+        if not self.waiting_for_notice or self.ended.is_set():
+            return False
+        self.waiting_for_notice = False
+        self.recording_on = True
+        self.add_transcript("system", "recording started after the notice")
+        return True
+
+    def skip_recording(self, why: str) -> None:
+        """The notice could not be spoken in full: this call is not recorded at all."""
+        if self.waiting_for_notice:
+            self.waiting_for_notice = False
+            self.recording_on = False
+            self.recorder = None
+            self.add_transcript("system", f"not recorded: {why}")
+
     # ---------------------------------------------------------------- transport -> session
     async def on_audio(self, frame: bytes) -> None:
         if self.ended.is_set():
             return
         self.heard_frames += 1
-        if self.recorder:
+        if self.recorder and self.recording_on:
             self.recorder.add_customer(frame)
         if self.monitors:
             self._mon_in.append(frame)

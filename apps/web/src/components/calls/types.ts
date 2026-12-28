@@ -104,7 +104,9 @@ export type Line = {
   answered_today: number;
   in_call: boolean;
   health: "green" | "yellow" | "red" | "unknown";
-  /** 3.9 SIM reputation: the dialer skips a resting line. */
+  /** The carrier blocked this SIM: no calls until an admin presses "Check again". */
+  restricted: boolean;
+  /** Kept for older data: lines are never rested any more (always false). */
   resting: boolean;
   rested_until: string | null;
   rest_reason: string | null;
@@ -113,7 +115,7 @@ export type Line = {
   recent_calls: number;
 };
 
-/** Phones → Line protection (missed-call callback, SIM reputation, watchdog alerts). */
+/** Phones → Line protection (missed-call callback, campaign review, watchdog alerts). */
 export type Protection = {
   missed_call_callback: boolean;
   missed_call_window_minutes: number;
@@ -129,7 +131,7 @@ export type Protection = {
 
 export type Incident = {
   id: string;
-  kind: "voice_worker_down" | "simbox_unreachable" | "simbox_silent" | "line_down" | "stuck_calls" | "sim_rested";
+  kind: "voice_worker_down" | "simbox_unreachable" | "simbox_silent" | "line_down" | "stuck_calls" | "sim_rested" | "sim_restricted" | "campaign_review";
   target: string;
   title: string;
   status: "open" | "resolved";

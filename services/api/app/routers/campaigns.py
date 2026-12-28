@@ -388,6 +388,10 @@ def start_campaign(campaign_id: uuid.UUID, ctx: TenantContext = CanEdit):
     ).scalar_one()
     if lines == 0:
         raise HTTPException(status.HTTP_409_CONFLICT, "no_lines")
+    if camp.paused_reason in ("low_answer_rate", "too_many_errors"):
+        from app.calls import reputation
+
+        reputation.resumed(ctx.db, ctx.org, camp, clock.now())  # reviewed: start a fresh sample
     camp.status, camp.paused_reason = "running", None
     camp.started_at = camp.started_at or clock.now()
     audit(ctx.db, ctx, "campaign.started", "campaign", camp.id)

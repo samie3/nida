@@ -24,6 +24,10 @@ class TransportError(Exception):
 BUSY_CAUSES = {17: "busy", 21: "rejected"}  # 21 = the customer declined (some networks)
 FAILED_CAUSES = {1: "invalid_number", 3: "invalid_number", 22: "invalid_number", 28: "invalid_number"}
 FAILED_CAUSES |= dict.fromkeys((27, 34, 38, 41, 42, 44, 47, 58, 63, 79, 88, 102, 111, 127), "network_error")
+# The network refuses calls from this SIM (operator barring, outgoing calls barred). The API marks the
+# line unavailable and tells the admin; nothing here tries another line.
+BARRED_CAUSES = (8, 52, 53)  # 54/55 are about the person called, not our SIM
+FAILED_CAUSES |= dict.fromkeys(BARRED_CAUSES, "line_barred")
 
 
 def not_reached_outcome(cause: int | None) -> tuple[str, str]:

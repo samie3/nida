@@ -11,10 +11,15 @@ Features:
      with dynamic mid-call LLM instruction + approved voice profile switching.
   3. Quectel EC25 Clean Disconnect Hygiene (NO CARRIER, BUSY, NO ANSWER, ^CEND, +CLCC state parsing
      and verified post-hangup AT+CHUP reset).
-  4. Instant-Skip Mode (zero wasted wait on voicemail, busy, no-carrier, or fast ring timeout).
-  5. One-Ring Missed-Call Mode (default OFF; fast 1-ring ping across the list to save SIM balance).
-  6. Smart Disqualification Auto-Hangup (Not-Interested, 30s Silence, Off-Topic / Emotional / Hostile).
-  7. Quick 3-Step Onboarding Readiness Status & Dismiss persistence.
+  4. Instant-Skip Mode (move on at once on voicemail, busy or no-carrier; the ring time is the full
+     ring time, 45 s by default, never shorter than 25 s).
+  5. Smart hang-up (default OFF): when the company turns it on, a caller who says they are not
+     interested, or who is abusive, hears a polite goodbye before the call ends. Sad or off-topic remarks
+     never end a call.
+  6. Quick 3-Step Onboarding Readiness Status & Dismiss persistence.
+
+Removed 2026-12-28 (P0 safety): the "one-ring" missed-call mode (ring once and hang up to get call-backs)
+and the "hang up after two sad / off-topic remarks" rule.
 """
 
 from __future__ import annotations
@@ -27,6 +32,11 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+RING_TIME_DEFAULT_S = 45.0
+RING_TIME_MIN_S = 25.0
+RING_TIME_MAX_S = 60.0
+SETTINGS_VERSION = 2
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     # Core AVA + EC25
     "auto_hangup_enabled": True,
@@ -38,21 +48,29 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_language": "ar-SA",
     "supported_languages": ["ar-SA", "ar", "en", "ur", "hi", "tl"],
     "ec25_disconnect_hygiene": True,
-    # Instant-Skip Mode (default ON)
+    # Instant-Skip Mode (default ON): voicemail / busy / no carrier move on at once.
     "instant_skip_enabled": True,
     "instant_skip_voicemail": True,
     "instant_skip_busy": True,
-    "fast_ring_timeout_s": 12.0,
+    # How long a call may ring before it counts as "no answer" (25-60 s; the phone line's own ring time
+    # is the upper limit). It used to be 12 s, which cut people off before they could answer.
+    "fast_ring_timeout_s": RING_TIME_DEFAULT_S,
     "inter_call_delay_s": 0.5,
-    # One-Ring Missed-Call Mode (DEFAULT OFF)
-    "one_ring_hangup_enabled": False,
-    "one_ring_duration_s": 4.5,
-    "one_ring_alert_hold_s": 1.8,
-    # Smart Disqualification Hangup (default ON)
-    "hangup_on_not_interested": True,
-    "hangup_on_offtopic_emotional": True,
-    "offtopic_strike_limit": 2,
+    # Smart hang-up (default OFF). When on, the call always ends with a polite goodbye.
+    "hangup_on_not_interested": False,
+    # Only abusive callers (insults). Sad or off-topic remarks never end the call.
+    "hangup_on_offtopic_emotional": False,
+    "settings_version": SETTINGS_VERSION,
 }
+
+# Settings saved before this version had smart hang-up ON and a 12 s ring by default; both are reset
+# once (the company can turn smart hang-up back on). One-ring keys are dropped.
+REMOVED_KEYS = (
+    "one_ring_hangup_enabled",
+    "one_ring_duration_s",
+    "one_ring_alert_hold_s",
+    "offtopic_strike_limit",
+)
 
 EXPLICIT_END_RE = re.compile(
     r"(?:<<\s*(?:END|HANGUP)\s*>>|\[\s*(?:END_CALL|HANGUP)\s*\]|\bhangup_call\b)",
@@ -132,22 +150,6 @@ SOFT_REFUSAL_RE = re.compile(
 HOSTILE_ABUSE_RE = re.compile(
     r"(?:انقلع|اقلب\s*وجهك|تافه|حمار|كلب|غبي|أغبياء|نصابين|نصّاب|نصاب|كذابين|يلعن|طز|زق|وسخ|"
     r"\b(?:fuck|fucking|shit|bullshit|idiot|stupid|scam|scammer|shut\s+up|go\s+to\s+hell|moron|bastard)\b)",
-    re.IGNORECASE,
-)
-
-# Smart Disqualification: Off-topic / Emotional / Prank / Nonsensical
-OFFTOPIC_EMOTIONAL_RE = re.compile(
-    r"(?:مكتئب|حزين\s*جد|تعبان\s*نفسيا|نفسيتي\s*تعبان|أبكي|ابكي|زوجتي\s*تركتني|طلاقي|قلبي\s*مكسور|"
-    r"قصة\s*حب|أحبك|احبك|تتزوجيني|تتزوجني|قولي\s*نكت[ةه]|نكت[ةه]|غني\s*لي|أغني[ةه]|"
-    r"المبارا[ةه]|الهلال|النصر|الاتحاد|الأهلي|كأس\s*العالم|الطقس|الأمطار|وش\s*أكلت|تطبخ|"
-    r"لا\s*تتكلم\s*عن\s*الشغل|خلينا\s*نسولف|طفشان|ملل|أمزح\s*معك|مقلب|"
-    r"\b(?:depressed|crying|heartbroken|my\s+ex|divorce|marry\s+me|love\s+you|tell\s+me\s+a\s+joke|"
-    r"sing\s+a\s+song|weather\s+today|football\s+match|bored|prank|blah\s+blah|whatever\s+man)\b)",
-    re.IGNORECASE,
-)
-
-NONSENSE_GIBBERISH_RE = re.compile(
-    r"^(?:[هحخ]{4,}|[a-z]{1,2}\s*[a-z]{1,2}|(?:bla|ha|he|lo|la|wa|na){3,}|[0-9\W_]+)$",
     re.IGNORECASE,
 )
 
@@ -372,72 +374,11 @@ def evaluate_dial_skip(
         if CEND_RE.search(ev):
             return {"skip": True, "reason": "instant_skip_cend", "next_delay_s": next_delay}
 
-    fast_timeout = float(cfg.get("fast_ring_timeout_s", 12.0))
+    fast_timeout = max(RING_TIME_MIN_S, float(cfg.get("fast_ring_timeout_s", RING_TIME_DEFAULT_S)))
     if ring_elapsed_s >= fast_timeout:
         return {"skip": True, "reason": "instant_skip_ring_timeout", "next_delay_s": next_delay}
 
     return {"skip": False, "reason": "continue_ringing", "next_delay_s": next_delay}
-
-
-def evaluate_one_ring_cutoff(
-    dial_elapsed_s: float,
-    clcc_state: Any = None,
-    settings: dict[str, Any] | None = None,
-    alert_elapsed_s: float | None = None,
-) -> dict[str, Any]:
-    """
-    One-Ring Missed-Call Mode evaluator (DEFAULT OFF):
-    When ON, sends AT+CHUP right after 1 ring before answer so SIM balance cost is 0 SAR.
-    """
-    cfg = {**DEFAULT_SETTINGS, **(settings or {})}
-    next_delay = float(cfg.get("inter_call_delay_s", 0.5))
-    if not cfg.get("one_ring_hangup_enabled", False):
-        return {
-            "hangup_now": False,
-            "reason": "disabled",
-            "log_outcome": "",
-            "next_delay_s": next_delay,
-        }
-
-    # Normalize clcc_state (int 0..6 or string)
-    state_str = ""
-    if isinstance(clcc_state, int):
-        state_str = CLCC_STATES.get(clcc_state, "")
-    elif isinstance(clcc_state, str):
-        s = clcc_state.strip().lower()
-        state_str = CLCC_STATES.get(int(s), s) if s.isdigit() else s
-
-    hold_s = float(cfg.get("one_ring_alert_hold_s", 1.8))
-    max_dur = float(cfg.get("one_ring_duration_s", 4.5))
-
-    if state_str == "active":
-        return {
-            "hangup_now": True,
-            "reason": "one_ring_answered_abort",
-            "log_outcome": "one_ring_ping",
-            "next_delay_s": next_delay,
-        }
-    if state_str == "alerting":
-        if (alert_elapsed_s is not None and alert_elapsed_s >= hold_s) or dial_elapsed_s >= (hold_s + 1.2):
-            return {
-                "hangup_now": True,
-                "reason": "one_ring_alerting_cutoff",
-                "log_outcome": "one_ring_ping",
-                "next_delay_s": next_delay,
-            }
-    if dial_elapsed_s >= max_dur:
-        return {
-            "hangup_now": True,
-            "reason": "one_ring_duration_cutoff",
-            "log_outcome": "one_ring_ping",
-            "next_delay_s": next_delay,
-        }
-    return {
-        "hangup_now": False,
-        "reason": "waiting_one_ring",
-        "log_outcome": "",
-        "next_delay_s": next_delay,
-    }
 
 
 def evaluate_smart_disqualification(
@@ -451,14 +392,14 @@ def evaluate_smart_disqualification(
     """
     Smart Disqualification Auto-Hangup:
       - Not-Interested / Refusal (hangup_on_not_interested)
-      - Hostile / Abusive (immediate hangup when hangup_on_offtopic_emotional is ON)
-      - Off-Topic / Emotional / Prank / Nonsensical (strike-based, strictly guarded against business questions)
+      - Abusive caller (only when hangup_on_offtopic_emotional is ON)
+    Sad, emotional or off-topic remarks never end a call (the old "two strikes" rule was removed).
+    Every hang-up comes with a polite `farewell_text` that is spoken first.
     """
     cfg = {**DEFAULT_SETTINGS, **(settings or {})}
     u = _normalize_text(user_text)
     drain_s = float(cfg.get("graceful_farewell_drain_s", 3.5))
     lang_key = current_lang if current_lang in NOT_INTERESTED_EXIT_LINES else "ar-SA"
-    strike_limit = max(1, int(cfg.get("offtopic_strike_limit", 2)))
     strikes = max(0, int(offtopic_strikes))
 
     if not u:
@@ -472,7 +413,7 @@ def evaluate_smart_disqualification(
         }
 
     # 1. Not-Interested / Refusal
-    if cfg.get("hangup_on_not_interested", True):
+    if cfg.get("hangup_on_not_interested", False):
         # Same guard as the live phone line: "غير مهتم بس كم السعر؟" is a question, not a goodbye.
         if HARD_REFUSAL_RE.search(u) and not is_continuation(u):
             return {
@@ -493,40 +434,17 @@ def evaluate_smart_disqualification(
                 "drain_delay_s": drain_s,
             }
 
-    # 2. Off-Topic / Emotional / Nonsensical / Hostile
-    if cfg.get("hangup_on_offtopic_emotional", True):
+    # 2. Abusive caller only
+    if cfg.get("hangup_on_offtopic_emotional", False):
         if HOSTILE_ABUSE_RE.search(u):
             return {
                 "should_hangup": True,
                 "reason": "hostile_or_abusive",
                 "category": "hostile",
-                "offtopic_strikes": strike_limit,
+                "offtopic_strikes": strikes,
                 "farewell_text": OFFTOPIC_EXIT_LINES[lang_key],
                 "drain_delay_s": drain_s,
             }
-        # Never false-trigger on legitimate business questions, greetings, prices, or objections
-        if not is_business_relevant(u, cfg):
-            is_offtopic = bool(OFFTOPIC_EMOTIONAL_RE.search(u)) or bool(NONSENSE_GIBBERISH_RE.search(u))
-            if is_offtopic:
-                strikes += 1
-                if strikes >= strike_limit:
-                    return {
-                        "should_hangup": True,
-                        "reason": "offtopic_emotional_limit",
-                        "category": "offtopic_emotional",
-                        "offtopic_strikes": strikes,
-                        "farewell_text": OFFTOPIC_EXIT_LINES[lang_key],
-                        "drain_delay_s": drain_s,
-                    }
-                return {
-                    "should_hangup": False,
-                    "reason": "offtopic_warning_strike",
-                    "category": "offtopic_emotional",
-                    "offtopic_strikes": strikes,
-                    "farewell_text": "",
-                    "drain_delay_s": drain_s,
-                }
-
     return {
         "should_hangup": False,
         "reason": "qualified",
@@ -575,7 +493,7 @@ def evaluate_turn_hangup(
             "should_hangup": True,
             "reason": "llm_explicit_end_signal",
             "signal_type": "explicit_tag",
-            "farewell_text": "",
+            "farewell_text": farewell,
             "drain_delay_s": drain_s,
             "offtopic_strikes": offtopic_strikes,
             "confidence": 1.0,
@@ -790,12 +708,28 @@ def clean_ec25_hangup(
     }
 
 
+def _ring_time(value: Any) -> float:
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        v = RING_TIME_DEFAULT_S
+    return round(max(RING_TIME_MIN_S, min(RING_TIME_MAX_S, v)), 1)
+
+
 def settings_from_saved(raw: Any) -> dict[str, Any]:
     """Live settings from a saved state file (defaults + saved values), as `CallIntelligenceStore` loads them."""
     merged = dict(DEFAULT_SETTINGS)
     s = raw.get("settings") if isinstance(raw, dict) else None
     if isinstance(s, dict):
         merged = {**DEFAULT_SETTINGS, **s}
+        for k in REMOVED_KEYS:
+            merged.pop(k, None)
+        if int(s.get("settings_version") or 1) < SETTINGS_VERSION:
+            merged["hangup_on_not_interested"] = False
+            merged["hangup_on_offtopic_emotional"] = False
+            merged["fast_ring_timeout_s"] = RING_TIME_DEFAULT_S
+            merged["settings_version"] = SETTINGS_VERSION
+        merged["fast_ring_timeout_s"] = _ring_time(merged.get("fast_ring_timeout_s"))
         # Migrate legacy 18.0 default to 30.0 if user hasn't explicitly set dead_air_timeout_s
         if "dead_air_timeout_s" not in s and float(s.get("max_dead_air_disconnect_s", 18.0)) == 18.0:
             merged["dead_air_timeout_s"] = 30.0
@@ -819,7 +753,6 @@ class CallIntelligenceStore:
                 "language_switches_count": 0,
                 "ec25_clean_disconnects_count": 0,
                 "instant_skips_count": 0,
-                "one_ring_pings_count": 0,
                 "disqualifications_count": 0,
                 "last_detected_language": "ar-SA",
                 "last_hangup_reason": "",
@@ -868,7 +801,6 @@ class CallIntelligenceStore:
                 "instant_skip_enabled",
                 "instant_skip_voicemail",
                 "instant_skip_busy",
-                "one_ring_hangup_enabled",
                 "hangup_on_not_interested",
                 "hangup_on_offtopic_emotional",
             )
@@ -893,19 +825,9 @@ class CallIntelligenceStore:
                 cur["dead_air_timeout_s"] = val
                 cur["max_dead_air_disconnect_s"] = val
             if "fast_ring_timeout_s" in patch:
-                cur["fast_ring_timeout_s"] = round(
-                    max(6.0, min(30.0, float(patch["fast_ring_timeout_s"]))), 1
-                )
+                cur["fast_ring_timeout_s"] = _ring_time(patch["fast_ring_timeout_s"])
             if "inter_call_delay_s" in patch:
                 cur["inter_call_delay_s"] = round(max(0.0, min(5.0, float(patch["inter_call_delay_s"]))), 1)
-            if "one_ring_duration_s" in patch:
-                cur["one_ring_duration_s"] = round(max(3.0, min(6.5, float(patch["one_ring_duration_s"]))), 1)
-            if "one_ring_alert_hold_s" in patch:
-                cur["one_ring_alert_hold_s"] = round(
-                    max(0.8, min(3.5, float(patch["one_ring_alert_hold_s"]))), 1
-                )
-            if "offtopic_strike_limit" in patch:
-                cur["offtopic_strike_limit"] = max(1, min(5, int(patch["offtopic_strike_limit"])))
             if "default_language" in patch and str(patch["default_language"]) in LANGUAGE_PROFILES:
                 cur["default_language"] = str(patch["default_language"])
             if "supported_languages" in patch and isinstance(patch["supported_languages"], list):
@@ -913,6 +835,9 @@ class CallIntelligenceStore:
                 if valid:
                     cur["supported_languages"] = valid
 
+            for k in REMOVED_KEYS:
+                cur.pop(k, None)
+            cur["settings_version"] = SETTINGS_VERSION
             self._state["settings"] = cur
             self._state["metrics"]["updated_at"] = round(time.time(), 2)
             self._save()
@@ -992,8 +917,6 @@ class CallIntelligenceStore:
                 m["ec25_clean_disconnects_count"] = int(m.get("ec25_clean_disconnects_count", 0)) + 1
             elif kind == "instant_skip":
                 m["instant_skips_count"] = int(m.get("instant_skips_count", 0)) + 1
-            elif kind == "one_ring_ping":
-                m["one_ring_pings_count"] = int(m.get("one_ring_pings_count", 0)) + 1
             elif kind == "disqualification":
                 m["disqualifications_count"] = int(m.get("disqualifications_count", 0)) + 1
                 if detail:

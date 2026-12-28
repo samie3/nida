@@ -12,7 +12,7 @@
 - **Modem Role:** Currently `CALL_TRANSPORT=fake` to keep `COM12` isolated for AI Caller; switch transport cleanly only during scheduled hardware tests.
 - **Key Updates (Dec 22, 2026):**
   - Fixed `/api/call-intelligence/*` proxy routing and injected live settings into `/internal/calls/{id}/context`.
-  - Wired Instant-Skip and One-Ring Hangup (OFF default) in telephony worker (`manager.py`) and Smart Auto-Hangup (30s silence, not-interested, off-topic strike limit) in voice engine (`phone.py`).
+  - Wired Instant-Skip in telephony worker (the one-ring option was removed on 2026-12-28) (`manager.py`) and Smart Auto-Hangup (30s silence, not-interested, off-topic strike limit) in voice engine (`phone.py`).
   - Built native `CallIntelligencePanel` (compact on `/calls`, full controls on **Settings → Call Rules**) and dismissible 3-step **Quick Launch Readiness** bar.
   - Added uniform owner email login (`admin@yaajes.com` alongside existing owner email) and verified HTTP 200.
 - **Immediate System-Specific Next Step:** Build a dedicated **Social DMs & Auto-Commenting** module (backend API + Next.js UI tab + Settings toggles) in pure Arabic (RTL) and English (LTR).
@@ -45,7 +45,6 @@ All 5 systems run on the owner's Windows laptop **Abdulkareem** (`C:\Users\alshb
    - Each of the 5 systems has its own distinct flagship visual identity (never collapse them into one generic theme).
 2. **Call Intelligence & Fast Dialer Controls:**
    - **Instant-Skip:** ON by default (hangs up unanswered/voicemail/dead calls rapidly to keep dialer throughput high).
-   - **One-Ring Hangup:** OFF by default, exposed as an explicit Settings toggle.
    - **Smart Disqualification Hangup:** Auto-hangup on `not_interested`, 30s PCM16 dead-air silence cutoff, and off-topic/emotional strike limit.
    - **Auto-Language Detection** and **Quick 3-Step Onboarding / Readiness Bar**.
 3. **Uniform Login Setup (5/5 Verified):**

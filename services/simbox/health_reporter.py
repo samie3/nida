@@ -141,10 +141,22 @@ def collect_from(rows: list[dict], all_details: dict[str, dict]) -> list[dict]:
                 "volte": volte_from(details),
                 "operator": (row.get("Provider Name") or "")[:64] or None,
                 "phone_number": number if number and number.lower() != "unknown" else None,
-                "error": None if map_state(row.get("State", "")) != "offline" else row.get("State"),
+                "error": device_error(row, details),
             }
         )
     return devices
+
+
+def device_error(row: dict, details: dict) -> str | None:
+    """What is wrong with the modem, in its own words (None when fine). A SIM the network refuses
+    ("registration denied") is reported even while the modem is connected, so the API can mark the line
+    unavailable and tell the admin. Read-only: nothing is written to the modem."""
+    reg = (details.get("gsm registration status") or "").strip()
+    if "denied" in reg.lower() or "rejected" in reg.lower():
+        return f"registration denied: {reg}"[:200]
+    if map_state(row.get("State", "")) == "offline":
+        return row.get("State")
+    return None
 
 
 def post(url: str, token: str, body: dict, header: str = "X-Internal-Token") -> dict:

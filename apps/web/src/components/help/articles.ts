@@ -147,7 +147,7 @@ export const ARTICLES: Article[] = [
         steps: [
           b("وصّل المودم بجهاز SIM Box واتبع دليل الإعداد خطوة بخطوة.", "Plug the modem into the SIM Box computer and follow the step-by-step setup guide."),
           b("في «الشرائح والهواتف» أضف الخط: اسم الصندوق والجهاز (مثل quectel0).", "In Phones, add the line: the box name and device (for example quectel0)."),
-          b("حدد الحد اليومي ووقت الراحة بين المكالمات لحماية الشريحة من الحظر.", "Set a daily cap and rest time between calls to protect the SIM from being blocked."),
+          b("حدد الحد اليومي للمكالمات والفاصل القصير بعد كل مكالمة. إذا قلّ الرد تتوقف الحملة لتراجعها.", "Set a daily call limit and the short pause after each call. If few people answer, the campaign pauses for you to review."),
           b("اضغط «مكالمة تجريبية» للتأكد.", "Press “Test call” to check it."),
         ],
       },

@@ -11,8 +11,8 @@ from sqlalchemy import func, select, update
 
 from app import clock
 from app.audit import audit
-from app.calls import recordings
-from app.calls.dialer import local_day_start, org_status
+from app.calls import recordings, reputation
+from app.calls.dialer import local_day_start, number_on_a_call, org_status
 from app.calls.dispatch import DispatchError, get_dispatcher, safe
 from app.calls.lifecycle import finish_call
 from app.compliance.engine import Rules, agent_flags, check_time, get_settings, next_allowed, on_dnc
@@ -254,6 +254,10 @@ def test_call(body: TestCallIn, ctx: TenantContext = CanAdmin):
         select(Call.id).where(Call.line_id == line.id, Call.status.in_(ACTIVE_CALL_STATUSES))
     ).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "line_busy")
+    if reputation.is_restricted(line):
+        raise HTTPException(status.HTTP_409_CONFLICT, "line_blocked")
+    if number_on_a_call(ctx.db, to):  # never ring the same person on two lines at once
+        raise HTTPException(status.HTTP_409_CONFLICT, "number_on_a_call")
     contact = ctx.db.execute(select(Contact).where(Contact.phone == to)).scalar_one_or_none()
     profile = ctx.db.execute(select(BusinessProfile)).scalar_one_or_none()
     call = Call(

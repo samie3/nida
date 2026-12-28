@@ -83,7 +83,9 @@ class LineOut(ORM):
     answered_today: int = 0
     in_call: bool = False
     health: str = "unknown"
-    # 3.9 SIM reputation
+    # The carrier blocked this SIM (barred / refused): no calls until an admin presses "Check again".
+    restricted: bool = False
+    # Kept for older screens: lines are never rested any more (P0 2026-12-28).
     rested_until: datetime | None = None
     rest_reason: str | None = None
     rest_answer_rate: int | None = None
@@ -93,14 +95,12 @@ class LineOut(ORM):
 
 
 def line_health(line: SimLine, now: datetime, calls_today: int) -> str:
-    """green ready · yellow resting/at cap/stale · red offline/error/off · unknown never reported."""
-    if not line.enabled or line.status in ("offline", "error"):
+    """green ready · yellow at cap/stale · red offline/error/off/blocked by the carrier · unknown never reported."""
+    if not line.enabled or line.status in ("offline", "error") or reputation.is_restricted(line):
         return "red"
     if line.last_seen_at is None or line.status == "unknown":
         return "unknown"
     if now - line.last_seen_at > STALE or calls_today >= line.daily_cap or line.volte is False:
-        return "yellow"
-    if reputation.is_resting(line, now):
         return "yellow"
     return "green"
 
@@ -131,9 +131,9 @@ def _rows(ctx: TenantContext, lines: list[SimLine]) -> list[LineOut]:
         row = LineOut.model_validate(ln)
         row.calls_today, row.answered_today, row.in_call = total, answered, ln.id in busy
         row.health = line_health(ln, now, total)
-        row.resting = reputation.is_resting(ln, now)
-        if not row.resting:
-            row.rested_until, row.rest_reason = None, None
+        row.restricted = reputation.is_restricted(ln)
+        row.resting, row.rested_until, row.rest_answer_rate = False, None, None
+        row.rest_reason = reputation.RESTRICTED if row.restricted else None
         row.recent_answer_rate, row.recent_calls = reputation.recent_rate(ctx.db, ln, settings)
         out.append(row)
     return out
@@ -296,10 +296,11 @@ def list_incidents(include_resolved: bool = False, ctx: TenantContext = CanView)
 
 @router.post("/{line_id}/wake", response_model=LineOut)
 def wake_line(line_id: uuid.UUID, ctx: TenantContext = CanAdmin):
-    """End a SIM rest early (3.9). The line starts a fresh answer-rate sample."""
+    """ "Check again": the admin fixed a SIM the carrier had blocked; the line may call again."""
     line = _get(ctx, line_id)
     now = clock.now()
     reputation.wake(line, now)
+    resolve_incident(ctx.db, ctx.org, reputation.RESTRICTED, str(line.id), now, notify=False)
     resolve_incident(ctx.db, ctx.org, "sim_rested", str(line.id), now, notify=False)
     audit(ctx.db, ctx, "line.woken", "sim_line", line.id)
     ctx.db.commit()

@@ -33,7 +33,7 @@ from app.billing import limits
 from app.config import get_settings
 from app.db import SessionLocal
 from app.deps import CanAdmin, CanView, TenantContext, client_ip
-from app.models import Call, Metric, SimBox, SimBoxPairing, SimLine
+from app.models import Call, Metric, Org, SimBox, SimBoxPairing, SimLine
 from app.ratelimit import RateLimiter
 from app.routers.internal_calls import DeviceStatus, apply_device_status
 from app.tenancy import scope_session
@@ -323,6 +323,7 @@ def box_report(body: BoxReport, x_box_token: str = Header(default="")) -> dict:
         org_id, box_id = found.org_id, found.id
     with scope_session(SessionLocal(), org_id) as db:
         box = db.get(SimBox, box_id)
+        org = db.get(Org, org_id)
         lines = {ln.device: ln for ln in db.execute(select(SimLine).where(SimLine.box == box.name)).scalars()}
         created, unknown = 0, []
         for dev in body.devices:
@@ -343,7 +344,7 @@ def box_report(body: BoxReport, x_box_token: str = Header(default="")) -> dict:
                 db.add(line)
                 lines[dev.device] = line
                 created += 1
-            apply_device_status(line, dev, now)
+            apply_device_status(line, dev, now, db, org)
         if body.diagnostics is not None:
             d = body.diagnostics.model_dump()
             box.diagnostics = {k: d[k] for k in ("usb_found", "modems", "events")}

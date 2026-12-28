@@ -1,4 +1,4 @@
-"""Unit tests for voice-worker Call Intelligence wiring (Instant-Skip, One-Ring, Smart Hangup)."""
+"""Unit tests for voice-worker Call Intelligence wiring (ring time, Smart Hangup; one-ring removed)."""
 
 from voice_worker.engine.phone import evaluate_turn_smart_hangup, phone_agent
 
@@ -19,12 +19,27 @@ def test_smart_hangup_not_interested_and_continuation_guard():
     assert should_q is False and reason_q is None
 
 
-def test_smart_hangup_offtopic_strikes():
-    ci = {"hangup_on_not_interested": True, "hangup_on_offtopic_emotional": True, "offtopic_strike_limit": 2}
-    s1, r1, st1 = evaluate_turn_smart_hangup("tell me a joke", ci, 0)
-    assert s1 is False and st1 == 1
-    s2, r2, st2 = evaluate_turn_smart_hangup("sing a song", ci, st1)
-    assert s2 is True and r2 == "offtopic_emotional" and st2 == 2
+def test_sad_or_off_topic_remarks_never_end_the_call():
+    """P0: the old "two sad / off-topic remarks" rule is gone; only clear abuse can end a call."""
+    ci = {"hangup_on_not_interested": True, "hangup_on_offtopic_emotional": True}
+    strikes = 0
+    for text in (
+        "tell me a joke",
+        "sing a song",
+        "أنا حزين ومكتئب",
+        "قلبي مكسور",
+        "i'm lonely",
+        "i love you",
+    ):
+        should, _, strikes = evaluate_turn_smart_hangup(text, ci, strikes)
+        assert should is False, text
+    assert strikes == 0
+    assert evaluate_turn_smart_hangup("shut up", ci, 0)[:2] == (True, "abusive")
+
+
+def test_smart_hangup_is_off_by_default():
+    for text in ("مو مهتم لا تتصل", "not interested", "shut up"):
+        assert evaluate_turn_smart_hangup(text, {"dead_air_timeout_s": 30}, 0)[0] is False, text
 
 
 def test_negated_want_counts_as_not_interested():

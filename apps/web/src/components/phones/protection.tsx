@@ -14,7 +14,7 @@ import { useErrorText } from "@/lib/errors";
 import { useFormat } from "@/lib/format";
 import { splitList } from "@/lib/lists";
 
-const KINDS = ["voice_worker_down", "simbox_unreachable", "simbox_silent", "line_down", "stuck_calls", "sim_rested"] as const;
+const KINDS = ["voice_worker_down", "simbox_unreachable", "simbox_silent", "line_down", "stuck_calls", "sim_rested", "sim_restricted", "campaign_review"] as const;
 const ACTIONS = ["restart", "reset", "finish", "hangup"] as const;
 
 /** 3.14: open watchdog incidents (stuck calls, silent SIM Box, unregistered modem...). */
@@ -148,11 +148,10 @@ export function ProtectionCard({ value, canEdit, onSaved }: { value: Protection;
           t("reputationTitle"),
           t("reputationBody"),
           "reputation_enabled",
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-3">
             {num("reputation_min_answer_rate", t("minRate"), 1, 90, !draft.reputation_enabled)}
             {num("reputation_min_sample", t("minSample"), 5, 500, !draft.reputation_enabled)}
             {num("reputation_window_calls", t("windowCalls"), 5, 500, !draft.reputation_enabled)}
-            {num("reputation_rest_hours", t("restHours"), 1, 168, !draft.reputation_enabled)}
           </div>,
         )}
         {section(

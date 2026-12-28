@@ -1,5 +1,5 @@
 "use client";
-import { BookOpen, Cable, ChevronRight, Moon, Pencil, PhoneCall, Plus, PowerOff, Signal, SignalLow, Smartphone, Sun, Trash2 } from "lucide-react";
+import { BookOpen, Cable, ChevronRight, Pencil, PhoneCall, Plus, PowerOff, RefreshCw, ShieldOff, Signal, SignalLow, Smartphone, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { SignalBars, usePoll } from "@/components/calls/shared";
@@ -64,23 +64,19 @@ function LineCard({ line, onEdit, onTest, onWake, canEdit }: { line: Line; onEdi
         </span>
         {line.volte !== null && <Badge tone={line.volte ? "success" : "warning"} icon={line.volte ? Signal : SignalLow}>{line.volte ? t("volteOn") : t("volteOff")}</Badge>}
         {line.in_call && <Badge tone="accent" icon={PhoneCall} className="animate-pulse">{t("inCall")}</Badge>}
-        {line.resting && (
-          <Badge tone="warning" icon={Moon}>
-            {t("resting")}
+        {line.restricted && (
+          <Badge tone="danger" icon={ShieldOff}>
+            {tr("blocked")}
           </Badge>
         )}
       </div>
 
-      {line.resting && line.rested_until && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning">
-          <span>
-            {tr("restingUntil", { time: f.dateTime(line.rested_until) })}
-            {line.rest_reason === "low_answer_rate" && line.rest_answer_rate !== null && <> · {tr("lowRate", { rate: f.percent(line.rest_answer_rate / 100) })}</>}
-            {line.rest_reason === "manual" && <> · {tr("manualRest")}</>}
-          </span>
+      {line.restricted && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-danger-soft px-3 py-2 text-xs text-danger">
+          <span>{tr("blockedBody")}</span>
           {canEdit && (
             <Button variant="ghost" size="sm" onClick={onWake}>
-              <Sun /> {tr("wake")}
+              <RefreshCw /> {tr("checkAgain")}
             </Button>
           )}
         </div>

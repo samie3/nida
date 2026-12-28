@@ -79,14 +79,17 @@ def google_status(ctx: TenantContext = CanView) -> dict:
     drive = gbackup.settings_of(conn)
     platform_ready = bool(oauth.platform_client(ctx.db)[2])
     own = oauth.has_own_client(conn)
+    # The app code and the return link are setup details: only the platform owner (who sets up the
+    # Google app) gets them. Company users only need to know whether Google is ready.
+    owner = bool(ctx.user.is_platform_owner)
     return {
         "configured": own or platform_ready,
         "platform_ready": platform_ready,
         "own_client": own,
         "uses_platform_client": platform_ready and not own,
         # Only the platform owner can set the shared client (the web app links them to the console).
-        "can_set_platform": bool(ctx.user.is_platform_owner),
-        "client_id": conn.client_id if conn else "",
+        "can_set_platform": owner,
+        "client_id": (conn.client_id if conn else "") if owner else "",
         "has_secret": bool(conn and conn.encrypted_client_secret),
         "status": conn.status if conn else "not_connected",
         "account_email": conn.account_email if conn else "",
@@ -94,7 +97,7 @@ def google_status(ctx: TenantContext = CanView) -> dict:
         "scopes": (conn.scopes or []) if conn else [],
         "last_error": conn.last_error if conn else None,
         "connected_at": conn.connected_at if conn else None,
-        "redirect_uri": oauth.redirect_uri(),
+        "redirect_uri": oauth.redirect_uri() if owner else "",
         "all_features": list(oauth.FEATURES),
         "calendar": {
             **{k: cal.get(k) for k in (*gcal.DEFAULTS, "last_sync_at", "last_sync_error")},

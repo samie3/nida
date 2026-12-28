@@ -130,26 +130,41 @@ _CI_NOT_INTERESTED_RE = _ci_re.compile(
     r"\b(?:not\s+interested|no\s+thanks|do\s+not\s+call|don't\s+call|remove\s+my\s+number|stop\s+calling)\b)",
     _ci_re.IGNORECASE,
 )
-_CI_OFFTOPIC_RE = _ci_re.compile(
-    r"(?:تزوجني|أحبك|احبك|تعارف|سوالف|غني\s*لي|نكتة|قلبي\s*مكسور|مكتئب|حزين|"
-    r"\b(?:marry\s+me|i\s+love\s+you|tell\s+me\s+a\s+joke|sing\s+a\s+song|i'm\s+lonely|date\s+me|fuck\s+off|shut\s+up)\b)",
+# Only clear abuse (insults). Sad, lonely or off-topic remarks never end a call.
+_CI_ABUSE_RE = _ci_re.compile(
+    r"(?:انقلع|يا\s*حمار|يا\s*كلب|يا\s*غبي|يلعن|"
+    r"\b(?:fuck\s+off|fuck\s+you|shut\s+up|go\s+to\s+hell|idiot|moron|bastard)\b)",
     _ci_re.IGNORECASE,
 )
+_CI_ARABIC_RE = _ci_re.compile(r"[\u0600-\u06FF]")
+
+# Said before every smart hang-up: the call never just drops.
+GOODBYE_LINES = {
+    "ar": "ولا يهمك، شكراً على وقتك، في أمان الله.",
+    "en": "No problem, thank you for your time. Goodbye.",
+}
+
+
+def goodbye_line(text: str, ci: dict | None = None) -> str:
+    """The polite goodbye in the caller's language (Arabic unless they spoke English)."""
+    lang = "ar" if (_CI_ARABIC_RE.search(text or "") or not (text or "").strip()) else "en"
+    custom = (ci or {}).get(f"goodbye_{lang}")
+    return str(custom).strip() if custom and str(custom).strip() else GOODBYE_LINES[lang]
 
 
 def evaluate_turn_smart_hangup(text: str, ci: dict, strikes: int = 0) -> tuple[bool, str | None, int]:
-    """Evaluate a live caller utterance for smart auto-hangup (not-interested / off-topic)."""
+    """Smart hang-up for one caller sentence. OFF unless the company turned it on.
+
+    Ends the call only for a clear "not interested" (and not when a question follows) or, with the
+    abuse switch, for insults. `strikes` is kept for callers of the old signature and never counts up."""
     if not text or not ci:
         return False, None, strikes
     if _CI_CONTINUATION_RE.search(_CI_NEGATED_WANT_RE.sub(" ", text)):
         return False, None, strikes
-    if ci.get("hangup_on_not_interested", True) and _CI_NOT_INTERESTED_RE.search(text):
+    if ci.get("hangup_on_not_interested", False) and _CI_NOT_INTERESTED_RE.search(text):
         return True, "not_interested", strikes
-    if ci.get("hangup_on_offtopic_emotional", True) and _CI_OFFTOPIC_RE.search(text):
-        strikes += 1
-        limit = max(1, int(ci.get("offtopic_strike_limit", 2)))
-        if strikes >= limit:
-            return True, "offtopic_emotional", strikes
+    if ci.get("hangup_on_offtopic_emotional", False) and _CI_ABUSE_RE.search(text):
+        return True, "abusive", strikes
     return False, None, strikes
 
 
@@ -165,6 +180,10 @@ class PhoneIO:
         self.voicemail: VoicemailGuard | None = None
         self._ci_strikes: int = 0
         self._ci_end_reason: str = "completed"
+        self._goodbye_task: asyncio.Task | None = None
+        # Consent order (P0): the first thing the AI says is the greeting, which ends with the recording
+        # notice. Recording starts once that first turn has played in full on the line.
+        self._notice_heard_audio = False
         # 24 kHz voice -> 8 kHz line, filtered (no aliasing) and continuous across streamed chunks.
         self._down = Resampler(OUT_RATE, PHONE_RATE)
 
@@ -172,9 +191,24 @@ class PhoneIO:
         await self.session.play(self._down.process(pcm))
         await self.sync_playback()
 
+    def _check_notice(self) -> None:
+        """Start the recording once the AI's first turn (greeting + recording notice) has fully played."""
+        session, engine = self.session, self.engine
+        if not getattr(session, "waiting_for_notice", False) or engine is None:
+            return
+        if session.playing:
+            self._notice_heard_audio = True
+            return
+        if not self._notice_heard_audio:
+            return
+        still_talking = engine._producing or (engine.mode == "realtime" and engine._turn_audio_started)
+        if not still_talking:
+            session.start_recording()
+
     async def sync_playback(self) -> None:
         """Tell the engine when its audio really starts / stops playing on the line (the engine
         counts caller silence and allows barge-in only while it is actually talking)."""
+        self._check_notice()
         engine = self.engine
         if engine is None or engine._closed:
             return
@@ -184,6 +218,11 @@ class PhoneIO:
             await engine.on_bot_stopped()
 
     async def flush(self) -> None:
+        if getattr(self.session, "waiting_for_notice", False) and (
+            self._notice_heard_audio or self.session.playing
+        ):
+            # The customer talked over the greeting: the notice was not heard in full, so no recording.
+            self.session.skip_recording("recording notice interrupted")
         await self.session.flush()  # barge-in: drop everything not yet played
         self._down.reset()
 
@@ -198,15 +237,20 @@ class PhoneIO:
                 if self.voicemail is not None:
                     self.voicemail.heard(data.get("text", ""))
                 ci = (self.session.context or {}).get("call_intelligence") or {}
-                should_end, reason, self._ci_strikes = evaluate_turn_smart_hangup(
-                    str(data.get("text", "")), ci, self._ci_strikes
-                )
-                if should_end and reason:
+                text = str(data.get("text", ""))
+                should_end, reason, self._ci_strikes = evaluate_turn_smart_hangup(text, ci, self._ci_strikes)
+                if should_end and reason and self._goodbye_task is None and not self.hung_up:
                     self._ci_end_reason = reason
-                    await self.hang_up()
+                    # In its own task: the engine task that reported this sentence is stopped first.
+                    self._goodbye_task = asyncio.create_task(
+                        self._say_goodbye_then_hang_up(goodbye_line(text, ci))
+                    )
         elif kind == "sound" and self.sounds is not None:
             await self._sound(str(data.get("slot") or ""))
         await self.session.event(data)
+        if kind == "transcript" and self._goodbye_task is not None and not self._goodbye_task.done():
+            # Let the goodbye start now: it stops the reply this sentence would otherwise get.
+            await asyncio.sleep(0)
 
     async def _sound(self, slot: str) -> None:
         """1.9: the engine asks for a sound (greeting before the first words, thinking while it waits,
@@ -215,6 +259,23 @@ class PhoneIO:
             return
         with contextlib.suppress(Exception):  # a sound never breaks the call
             await self.sounds.play(slot, wait=1.0 if slot == "greeting" else 0.0)
+
+    async def _say_goodbye_then_hang_up(self, line: str) -> None:
+        """Smart hang-up: stop what the AI was about to say, say a polite goodbye, then hang up."""
+        engine = self.engine
+        try:
+            if engine is not None and not engine._closed:
+                await engine.stop_talking()
+                if not self.session.ended.is_set() and await engine.say_line(line, timeout=15):
+                    loop = asyncio.get_running_loop()
+                    started = loop.time()
+                    while not self.session.playing and not self.session.ended.is_set():
+                        if loop.time() - started > 5:  # live voice starts a moment later
+                            break
+                        await asyncio.sleep(self.session.frame_seconds or 0.02)
+        except Exception:  # noqa: BLE001 - whatever happens, the call still ends cleanly
+            log.exception("goodbye failed on %s", self.session.call_id)
+        await self.hang_up()
 
     async def hang_up(self) -> None:
         """The AI ends the call: let the goodbye finish playing (then the closing sound), hang up."""

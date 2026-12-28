@@ -73,15 +73,16 @@ def test_other_addons_do_not_leak_between_companies():
 def test_voice_worker_context_gets_the_calls_own_company_settings(client, at):
     a_id, _ = make_org("Org A", "a@x.sa")
     make_org("Org B", "b@x.sa")
-    login("a@x.sa").post("/call-intelligence/settings", json={"one_ring_hangup_enabled": True})
-    login("b@x.sa").post("/call-intelligence/settings", json={"one_ring_hangup_enabled": False})
+    login("a@x.sa").post("/call-intelligence/settings", json={"hangup_on_not_interested": True})
+    login("b@x.sa").post("/call-intelligence/settings", json={"hangup_on_not_interested": False})
     add_line(a_id)
     add_campaign(a_id, add_contacts(a_id, 1))
     d = FakeDispatcher()
     at(OPEN)
     run_tick(OPEN, d)
     ctx = client.get(f"/internal/calls/{d.originated[0]['call_id']}/context", headers=INTERNAL).json()
-    assert ctx["call_intelligence"]["one_ring_hangup_enabled"] is True
+    assert ctx["call_intelligence"]["hangup_on_not_interested"] is True
+    assert not any(k.startswith("one_ring") for k in ctx["call_intelligence"])  # removed (P0)
     assert ctx["call_intelligence"]["instant_skip_enabled"] is True  # defaults kept for the rest
 
 
