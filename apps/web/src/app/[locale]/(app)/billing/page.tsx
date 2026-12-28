@@ -297,7 +297,7 @@ function BillingInner() {
                 ))}
               </div>
             ) : invoices.data.length === 0 ? (
-              <EmptyState icon={Receipt} title={t("noInvoices")} description={t("noInvoicesBody")} />
+              <EmptyState compact icon={Receipt} title={t("noInvoices")} description={t("noInvoicesBody")} />
             ) : (
               <div className="overflow-x-auto">
                 <table className="data-table w-full min-w-[640px] text-sm">
@@ -387,15 +387,18 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="text-muted">{label}</span>
         <span className="font-medium tabular">
-          {limit === null ? t("unlimited") : t("of", { used: fmt.number(used), limit: fmt.number(limit) })}
+          {limit === null ? `${fmt.number(used)} · ${t("unlimited")}` : t("of", { used: fmt.number(used), limit: fmt.number(limit) })}
         </span>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-surface-muted" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div
-          className={cn("h-full rounded-full transition-all duration-700", pct >= 90 ? "bg-danger" : pct >= 70 ? "bg-warning" : "bg-accent")}
-          style={{ width: `${limit === null ? 0 : Math.max(pct, used > 0 ? 3 : 0)}%` }}
-        />
-      </div>
+      {/* No limit: an always-empty bar says nothing, so only the number used is shown. */}
+      {limit !== null && (
+        <div className="h-2 overflow-hidden rounded-full bg-surface-muted" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <div
+            className={cn("h-full rounded-full transition-all duration-700", pct >= 90 ? "bg-danger" : pct >= 70 ? "bg-warning" : "bg-accent")}
+            style={{ width: `${Math.max(pct, used > 0 ? 3 : 0)}%` }}
+          />
+        </div>
+      )}
     </div>
   );
 }
