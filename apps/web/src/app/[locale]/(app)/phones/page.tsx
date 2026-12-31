@@ -1,5 +1,6 @@
 "use client";
 import { BookOpen, Cable, ChevronRight, Pencil, PhoneCall, Plus, PowerOff, RefreshCw, ShieldOff, Signal, SignalLow, Smartphone, Trash2 } from "lucide-react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { SignalBars, usePoll } from "@/components/calls/shared";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmButton } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LoadError } from "@/components/ui/load-error";
 import { useOpenParam } from "@/components/ui/fix-hint";
 import { Field, Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
@@ -135,7 +137,7 @@ function LineCard({ line, onEdit, onTest, onWake, canEdit }: { line: Line; onEdi
 
 export default function PhonesPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <PhonesInner />
     </React.Suspense>
   );
@@ -150,7 +152,7 @@ function PhonesInner() {
   const errorText = useErrorText();
   const router = useRouter();
   const tr = useTranslations("phones.reputation");
-  const { data, loading, reload } = useApi<Line[]>("/lines");
+  const { data, loading, error, reload } = useApi<Line[]>("/lines");
   const incidents = useApi<Incident[]>("/lines/incidents");
   const protection = useApi<Protection>("/lines/protection");
   const reloadIncidents = incidents.reload;
@@ -268,7 +270,9 @@ function PhonesInner() {
 
       {data && data.length > 0 && <IncidentsCard incidents={incidents.data} lineNames={Object.fromEntries(data.map((l) => [l.id, l.name]))} />}
 
-      {loading && !data ? (
+      {error && !data ? (
+        <LoadError onRetry={reload} />
+      ) : loading && !data ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-60 rounded-[var(--radius-card)]" />

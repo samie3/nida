@@ -7,6 +7,7 @@ import { StopAllButton } from "@/components/calls/stop-all";
 import type { LiveBoard } from "@/components/calls/types";
 import { StatusDot, type Health } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LoadError } from "@/components/ui/load-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/components/shell/me-context";
 import { Link } from "@/i18n/navigation";
@@ -64,11 +65,12 @@ function Stat({ label, value, icon: Icon, hint, href }: { label: string; value: 
 
 export default function HomePage() {
   const t = useTranslations("home");
+  const tc = useTranslations("common");
   const ti = useTranslations("integrations");
   const me = useMe();
   const f = useFormat();
   const locale = useLocale();
-  const { data, loading } = useApi<Summary>("/dashboard/summary");
+  const { data, loading, error, reload } = useApi<Summary>("/dashboard/summary");
   const health = useApi<ProviderHealth>("/integrations/health");
   const live = useApi<LiveBoard>("/calls/live");
   const ready = useApi<Readiness>("/call-intelligence/onboarding/status");
@@ -85,6 +87,8 @@ export default function HomePage() {
   const checklist: [string, boolean][] = data ? [...extra, ...Object.entries(data.checklist)] : [];
   const done = checklist.filter(([, v]) => v).length;
   const maxStage = Math.max(1, ...(data?.stages.map((s) => s.count) ?? [1]));
+
+  if (error && !data) return <LoadError onRetry={reload} />;
 
   return (
     <div className="flex flex-col gap-5">
@@ -221,7 +225,9 @@ export default function HomePage() {
               <CardDescription>{t("providersBody")}</CardDescription>
             </CardHeader>
             <CardContent>
-              {health.loading ? (
+              {health.error && !health.data ? (
+                <button type="button" onClick={health.reload} className="text-sm font-medium text-accent hover:underline">{tc("loadError")}</button>
+              ) : health.loading ? (
                 <Skeleton className="h-16" />
               ) : health.data && health.data.some((p) => p.keys > 0) ? (
                 (() => {

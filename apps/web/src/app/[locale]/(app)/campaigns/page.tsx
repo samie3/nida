@@ -10,6 +10,7 @@ import { statusIcon } from "@/components/ui/status-icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "@/i18n/navigation";
@@ -20,7 +21,7 @@ export default function CampaignsPage() {
   const t = useTranslations("campaigns");
   const f = useFormat();
   const canEdit = useCan("agent");
-  const { data, loading, reload } = useApi<Campaign[]>("/campaigns");
+  const { data, loading, error, reload } = useApi<Campaign[]>("/campaigns");
   const status = useApi<OrgCallStatus>("/calls-status");
   usePoll(() => (reload(), status.reload()), 10000);
   const { act, busy } = useCampaignActions(reload);
@@ -39,7 +40,9 @@ export default function CampaignsPage() {
         }
       />
       {status.data && <CallingBanner status={status.data} className="mb-5" />}
-      {loading && !data ? (
+      {error && !data ? (
+        <LoadError onRetry={reload} />
+      ) : loading && !data ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-48 rounded-[var(--radius-card)]" />

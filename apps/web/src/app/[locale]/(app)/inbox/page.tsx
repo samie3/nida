@@ -12,6 +12,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
@@ -179,7 +180,7 @@ function AssignSelect({ contactId, value, disabled, onChanged }: { contactId: st
   const t = useTranslations("inbox");
   const toast = useToast();
   const errorText = useErrorText();
-  const { data: team } = useApi<Member[]>("/users");
+  const { data: team, error: teamError, reload: reloadTeam } = useApi<Member[]>("/users");
   const [busy, setBusy] = React.useState(false);
   const members = (team ?? []).filter((m) => m.is_active || m.id === value);
   const change = async (id: string) => {
@@ -194,13 +195,14 @@ function AssignSelect({ contactId, value, disabled, onChanged }: { contactId: st
       setBusy(false);
     }
   };
+  if (teamError) return <LoadError onRetry={() => void reloadTeam()} />;
   return (
     <div className="relative flex shrink-0 items-center" title={t("assignee")}>
       <UserCheck className="pointer-events-none absolute start-2.5 size-4 text-subtle" />
       <Select
         aria-label={t("assignee")}
         value={value ?? ""}
-        disabled={disabled || busy || !team}
+        disabled={disabled || busy || !team || !!teamError}
         onChange={(e) => void change(e.target.value)}
         className="h-9 w-auto max-w-[9.5rem] ps-8 text-xs sm:max-w-[12rem]"
       >
@@ -228,7 +230,7 @@ function Composer({ thread, onSent }: { thread: Thread; onSent: () => void }) {
   const [subject, setSubject] = React.useState("");
   const [templateId, setTemplateId] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const { data: templates } = useApi<Template[]>(`/messaging/templates?channel=${channel}`);
+  const { data: templates, error: templatesError, reload: reloadTemplates } = useApi<Template[]>(`/messaging/templates?channel=${channel}`);
   const usable = (templates ?? []).filter((x) => x.enabled);
   const tpl = usable.find((x) => x.id === templateId);
   const windowClosed = channel === "whatsapp" && !thread.whatsapp_window_open;
@@ -282,6 +284,9 @@ function Composer({ thread, onSent }: { thread: Thread; onSent: () => void }) {
             </option>
           ))}
         </Select>
+        {templatesError && (
+          <button type="button" onClick={reloadTemplates} className="text-xs font-medium text-accent hover:underline">{t("loadError")}</button>
+        )}
         {usable.length > 0 && (
           <Select aria-label={t("template")} value={templateId} onChange={(e) => setTemplateId(e.target.value)} className="h-9 w-auto max-w-[14rem]">
             <option value="">{t("noTemplate")}</option>
@@ -473,7 +478,7 @@ function InboxInner() {
 
 export default function InboxPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <InboxInner />
     </React.Suspense>
   );

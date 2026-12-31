@@ -469,7 +469,7 @@ function VoiceStudioInner() {
 
 export default function VoiceStudioPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <VoiceStudioInner />
     </React.Suspense>
   );

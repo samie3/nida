@@ -15,6 +15,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmButton } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LoadError } from "@/components/ui/load-error";
 import { Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonRows } from "@/components/ui/skeleton";
@@ -166,7 +167,7 @@ function HistoryTab() {
   const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
   if (direction) params.set("direction", direction);
   if (outcome) params.set("outcome", outcome);
-  const { data, loading } = useApi<CallPage>(`/calls?${params}`);
+  const { data, loading, error, reload } = useApi<CallPage>(`/calls?${params}`);
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
   const filtered = Boolean(direction || outcome);
   const tpg = useTranslations("pager");
@@ -190,7 +191,9 @@ function HistoryTab() {
           ))}
         </Select>
       </div>
-      {loading && !data ? (
+      {error && !data ? (
+        <LoadError onRetry={reload} />
+      ) : loading && !data ? (
         <div className="p-5">
           <SkeletonRows rows={6} />
         </div>
@@ -293,8 +296,9 @@ function CallbacksTab() {
   const toast = useToast();
   const errorText = useErrorText();
   const tc = useTranslations("common");
-  const { data, loading, reload } = useApi<Callback[]>("/callbacks?status=pending");
+  const { data, loading, error, reload } = useApi<Callback[]>("/callbacks?status=pending");
   const now = useNow(30000);
+  if (error && !data) return <LoadError onRetry={reload} />;
   if (loading && !data) return <Card className="p-6"><SkeletonRows rows={4} /></Card>;
   if (!data?.length)
     return (
@@ -382,7 +386,7 @@ function CallsInner() {
 
 export default function CallsPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <CallsInner />
     </React.Suspense>
   );

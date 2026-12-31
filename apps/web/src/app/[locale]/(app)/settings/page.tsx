@@ -112,7 +112,7 @@ function SettingsInner() {
 
 export default function SettingsPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <SettingsInner />
     </React.Suspense>
   );

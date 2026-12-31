@@ -1,5 +1,6 @@
 "use client";
 import { ArrowRight, AudioLines, BookOpenText, History, MessageSquareText, MessagesSquare, PowerOff, RefreshCw, Save, SlidersHorizontal, Trash2, UserRound } from "lucide-react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { useTranslations } from "next-intl";
 import { useParams, useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -210,7 +211,7 @@ function EditorInner() {
 
 export default function AgentEditorPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <EditorInner />
     </React.Suspense>
   );

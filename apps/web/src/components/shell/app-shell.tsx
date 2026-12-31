@@ -261,6 +261,7 @@ function DesktopSidebar({ me, main, activeKey }: { me: Me; main: NavSection[]; a
 
 export function AppShell({ me, children }: { me: Me; children: React.ReactNode }) {
   const t = useTranslations("nav");
+  const tc = useTranslations("common");
   const pathname = usePathname();
   const sections = navFor(me);
   const { section, page } = locate(sections, pathname);
@@ -274,6 +275,9 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
   const setup = sections.find((s) => s.key === "setup");
   return (
     <div className="min-h-dvh lg:flex">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface-solid focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-pop focus:outline-none">
+        {tc("skipToContent")}
+      </a>
       <DesktopSidebar me={me} main={main} activeKey={section?.key} />
 
       {/* Phone top bar */}
@@ -296,7 +300,7 @@ export function AppShell({ me, children }: { me: Me; children: React.ReactNode }
         </div>
       </header>
 
-      <main className="mx-auto w-full min-w-0 max-w-[1200px] flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-10 lg:pb-10 lg:pt-7">
+      <main id="main" className="mx-auto w-full min-w-0 max-w-[1200px] flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 lg:px-10 lg:pb-10 lg:pt-7">
         <AccountBanners me={me} />
         {section && <SectionTabs section={section} />}
         <TitleShownByTabs.Provider value={titleInTabs}>{children}</TitleShownByTabs.Provider>

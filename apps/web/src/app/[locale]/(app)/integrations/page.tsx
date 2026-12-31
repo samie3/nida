@@ -26,10 +26,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmButton } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LoadError } from "@/components/ui/load-error";
 import { Field, Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { GoogleMark, GoogleTab } from "@/components/google/google-tab";
 import { SmtpErrorNote, SmtpSheet, type SmtpTestResult } from "@/components/integrations/smtp-sheet";
@@ -184,27 +185,27 @@ function ProvidersTab() {
                         {canAdmin && (
                           <div className="flex items-center gap-1">
                             {p.provider === "smtp" && (
-                              <Button size="icon" variant="ghost" className="size-8" onClick={() => sendTestEmail(k)} loading={busy === k.id} aria-label={t("smtp.sendTest")} title={t("smtp.sendTest")}>
+                              <Button size="icon" variant="ghost" className="size-10 sm:size-9" onClick={() => sendTestEmail(k)} loading={busy === k.id} aria-label={t("smtp.sendTest")} title={t("smtp.sendTest")}>
                                 {busy !== k.id && <Send />}
                               </Button>
                             )}
                             {p.test_supported && p.provider !== "smtp" && (
-                              <Button size="icon" variant="ghost" className="size-8" onClick={() => test(k)} loading={busy === k.id} aria-label={t("test")} title={t("test")}>
+                              <Button size="icon" variant="ghost" className="size-10 sm:size-9" onClick={() => test(k)} loading={busy === k.id} aria-label={t("test")} title={t("test")}>
                                 {busy !== k.id && <Zap />}
                               </Button>
                             )}
                             {k.health === "yellow" && (
-                              <Button size="icon" variant="ghost" className="size-8" aria-label={t("reset")} title={t("reset")} onClick={() => act(k.id, () => api(`/integrations/keys/${k.id}/reset`, { method: "POST" }))}>
+                              <Button size="icon" variant="ghost" className="size-10 sm:size-9" aria-label={t("reset")} title={t("reset")} onClick={() => act(k.id, () => api(`/integrations/keys/${k.id}/reset`, { method: "POST" }))}>
                                 <RotateCcw />
                               </Button>
                             )}
                             {(p.optional_fields?.length || p.config_fields.length) > 0 && (
-                              <Button size="icon" variant="ghost" className="size-8" aria-label={t("keySettings")} title={t("keySettings")} onClick={() => setEditing({ key: k, provider: p })}>
+                              <Button size="icon" variant="ghost" className="size-10 sm:size-9" aria-label={t("keySettings")} title={t("keySettings")} onClick={() => setEditing({ key: k, provider: p })}>
                                 <SlidersHorizontal />
                               </Button>
                             )}
                             <Switch checked={k.enabled} label={t("enabled")} onChange={(v) => act(k.id, () => api(`/integrations/keys/${k.id}`, { method: "PATCH", body: { enabled: v } }), v ? t("keyOn") : t("keyOff"))} />
-                            <ConfirmButton size="icon" className="size-8" aria-label={tc("delete")} onConfirm={() => act(k.id, () => api(`/integrations/keys/${k.id}`, { method: "DELETE" }), tc("deleted"))}>
+                            <ConfirmButton size="icon" className="size-10 sm:size-9" aria-label={tc("delete")} onConfirm={() => act(k.id, () => api(`/integrations/keys/${k.id}`, { method: "DELETE" }), tc("deleted"))}>
                               <Trash2 />
                             </ConfirmButton>
                           </div>
@@ -379,10 +380,10 @@ function OrderTab() {
                   {names[item.provider] && names[item.provider].keys === 0 && item.enabled && <Badge tone="warning">{t("noKeyShort")}</Badge>}
                   {canAdmin && (
                     <>
-                      <Button size="icon" variant="ghost" className="size-8" disabled={i === 0} onClick={() => move(cap, i, -1)} aria-label={t("moveUp")}>
+                      <Button size="icon" variant="ghost" className="size-10 sm:size-9" disabled={i === 0} onClick={() => move(cap, i, -1)} aria-label={t("moveUp")}>
                         <ArrowUp />
                       </Button>
-                      <Button size="icon" variant="ghost" className="size-8" disabled={i === data[cap].length - 1} onClick={() => move(cap, i, 1)} aria-label={t("moveDown")}>
+                      <Button size="icon" variant="ghost" className="size-10 sm:size-9" disabled={i === data[cap].length - 1} onClick={() => move(cap, i, 1)} aria-label={t("moveDown")}>
                         <ArrowDown />
                       </Button>
                       <Switch checked={item.enabled} onChange={(v) => toggle(cap, i, v)} label={t("enabled")} />
@@ -407,7 +408,7 @@ function UsageTab() {
   const t = useTranslations("integrations");
   const f = useFormat();
   const [days, setDays] = React.useState("30");
-  const { data, loading } = useApi<Usage>(`/integrations/usage?days=${days}`);
+  const { data, loading, error, reload } = useApi<Usage>(`/integrations/usage?days=${days}`);
   const providers = useApi<Provider[]>("/integrations/providers").data ?? [];
   const nameOf = useProviderName();
   const usd = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(n);
@@ -438,14 +439,16 @@ function UsageTab() {
         </Card>
       </div>
       <Card>
-        {loading && !data ? (
+        {error && !data ? (
+          <LoadError onRetry={reload} />
+        ) : loading && !data ? (
           <div className="p-6">
             <Skeleton className="h-32" />
           </div>
         ) : !data?.items.length ? (
           <EmptyState icon={BarChart3} title={t("usage.emptyTitle")} description={t("usage.emptyBody")} />
         ) : (
-          <table className="data-table w-full text-sm">
+          <div className="overflow-x-auto"><table className="data-table w-full min-w-[560px] text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-subtle">
                 <th className="text-start">{t("usage.provider")}</th>
@@ -476,7 +479,7 @@ function UsageTab() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Card>
     </div>
@@ -537,7 +540,7 @@ function IntegrationsInner() {
 
 export default function IntegrationsPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <IntegrationsInner />
     </React.Suspense>
   );

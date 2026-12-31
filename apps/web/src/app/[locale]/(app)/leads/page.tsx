@@ -1,5 +1,6 @@
 "use client";
 import { Ban, ChevronLeft, ChevronRight, KanbanSquare, List, Plus, Search, ShieldCheck, Upload, Users, X } from "lucide-react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -10,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LoadError } from "@/components/ui/load-error";
 import { FixHint, useOpenParam } from "@/components/ui/fix-hint";
 import { Field, Input, Select } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
@@ -26,7 +28,7 @@ const PAGE_SIZE = 25;
 
 export default function LeadsPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <LeadsInner />
     </React.Suspense>
   );
@@ -72,7 +74,7 @@ function LeadsInner() {
   if (tag) params.set("tag_id", tag);
   if (consent) params.set("consent", consent);
   if (noPhone) params.set("has_phone", "false");
-  const { data, loading } = useApi<ContactPage>(`/contacts?${params}`);
+  const { data, loading, error, reload } = useApi<ContactPage>(`/contacts?${params}`);
   const stages = useApi<Stage[]>("/pipeline/stages").data ?? [];
   const tags = useApi<Tag[]>("/tags").data ?? [];
   const stageById = Object.fromEntries(stages.map((s) => [s.id, s]));
@@ -182,7 +184,9 @@ function LeadsInner() {
       </div>
 
       <Card className="overflow-hidden">
-        {loading && !data ? (
+        {error && !data ? (
+          <LoadError onRetry={reload} />
+        ) : loading && !data ? (
           <div className="flex flex-col gap-0 divide-y divide-[var(--border)]">
             {Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="flex items-center gap-4 px-5 py-4">

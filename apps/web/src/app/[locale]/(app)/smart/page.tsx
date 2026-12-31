@@ -147,7 +147,7 @@ function SmartInner() {
 
 export default function SmartPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <SmartInner />
     </React.Suspense>
   );

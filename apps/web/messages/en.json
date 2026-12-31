@@ -11,6 +11,8 @@
     "add": "Add",
     "close": "Close",
     "search": "Search",
+    "loadError": "Couldn't load this right now.",
+    "skipToContent": "Skip to content",
     "retry": "Try again",
     "loading": "Loading…",
     "optional": "Optional",

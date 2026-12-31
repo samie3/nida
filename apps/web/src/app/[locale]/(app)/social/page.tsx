@@ -11,6 +11,7 @@ import { SocialTab } from "@/components/settings/social";
 import { useCan } from "@/components/shell/me-context";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { LoadError } from "@/components/ui/load-error";
 import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
@@ -39,7 +40,7 @@ function SocialInner() {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
-  const { data, reload } = useApi<SocialOverview>("/social/overview");
+  const { data, error, reload } = useApi<SocialOverview>("/social/overview");
   const tab = (TABS.includes(params.get("tab") as Tab) ? params.get("tab") : "inbox") as Tab;
   const go = React.useCallback((v: Tab) => router.replace(`${pathname}?tab=${v}`, { scroll: false }), [router, pathname]);
 
@@ -85,7 +86,9 @@ function SocialInner() {
       <div className="mb-5">
         <Tabs label={t("title")} value={tab} onChange={go} items={TABS.map((v) => ({ value: v, label: t(`tabs.${v}`), icon: ICONS[v] }))} />
       </div>
-      {!data ? (
+      {error && !data ? (
+        <LoadError onRetry={reload} />
+      ) : !data ? (
         <Card className="p-6">
           <SkeletonRows rows={4} />
         </Card>
@@ -110,7 +113,7 @@ function SocialInner() {
 
 export default function SocialPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <SocialInner />
     </React.Suspense>
   );

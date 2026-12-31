@@ -1,5 +1,6 @@
 "use client";
 import { Check, CheckCircle2, CreditCard, FlaskConical, Loader2, Receipt, XCircle } from "lucide-react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -417,7 +418,7 @@ function ErrorRow({ onRetry }: { onRetry: () => void }) {
 
 export default function BillingPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <BillingInner />
     </React.Suspense>
   );

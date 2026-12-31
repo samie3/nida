@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
+import { LoadError } from "@/components/ui/load-error";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
@@ -157,7 +158,7 @@ function SlotPicker({
 }) {
   const t = useTranslations("calendar");
   const tf = useTimeFmt();
-  const { data, loading } = useApi<{ slots: Slot[] }>(enabled ? `/calendar/slots?start=${day}&days=1` : null);
+  const { data, loading, error, reload } = useApi<{ slots: Slot[] }>(enabled ? `/calendar/slots?start=${day}&days=1` : null);
   return (
     <>
       <Field label={t("day")} htmlFor={`${idPrefix}-day`}>
@@ -165,7 +166,9 @@ function SlotPicker({
       </Field>
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium">{t("freeTimes")}</p>
-        {loading && !data ? (
+        {error && !data ? (
+          <button type="button" onClick={reload} className="rounded-xl bg-surface-muted p-3 text-start text-sm text-accent hover:underline">{t("loadError")}</button>
+        ) : loading && !data ? (
           <SkeletonRows rows={2} />
         ) : !data?.slots.length ? (
           <p className="rounded-xl bg-surface-muted p-3 text-sm text-muted">{t("noSlots")}</p>
@@ -608,7 +611,7 @@ export default function CalendarPage() {
         </Badge>
       </Card>
       {error && !data ? (
-        <Card className="p-6 text-sm text-danger">{t("loadError")}</Card>
+        <LoadError onRetry={reload} />
       ) : loading && !data ? (
         <Card className="p-6">
           <SkeletonRows rows={5} />

@@ -1,5 +1,6 @@
 "use client";
 import { Bot, ChevronLeft, Languages, Plus, PowerOff, RefreshCw, Sparkles } from "lucide-react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { ROLES, type Agent } from "@/components/agents/types";
@@ -22,7 +23,7 @@ import { useApi } from "@/lib/use-api";
 
 export default function AgentStudioPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <AgentStudioInner />
     </React.Suspense>
   );

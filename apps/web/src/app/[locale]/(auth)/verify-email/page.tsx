@@ -1,5 +1,6 @@
 "use client";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -45,7 +46,7 @@ function Verify() {
 
 export default function VerifyEmailPage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <Verify />
     </React.Suspense>
   );

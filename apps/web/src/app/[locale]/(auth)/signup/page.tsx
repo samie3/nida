@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { pageMeta } from "@/components/site/seo";
@@ -12,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 
 export default function SignupPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<SkeletonRows rows={3} />}>
       <SignupForm />
     </Suspense>
   );

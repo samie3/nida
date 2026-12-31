@@ -1,5 +1,6 @@
 "use client";
 import { BookOpenText, Building2, MessageSquareQuote, Package, UsersRound } from "lucide-react";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import * as React from "react";
@@ -41,7 +42,7 @@ function WorkspaceInner() {
 
 export default function WorkspacePage() {
   return (
-    <React.Suspense>
+    <React.Suspense fallback={<SkeletonRows rows={3} />}>
       <WorkspaceInner />
     </React.Suspense>
   );
