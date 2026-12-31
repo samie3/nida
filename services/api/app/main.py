@@ -163,10 +163,12 @@ def _feature_routers():
         inbox,
         integrations,
         internal,
+        internal_billing,
         internal_calls,
         internal_google,
         internal_phase3,
         internal_smart,
+        internal_social,
         internal_usage,
         knowledge,
         lines,
@@ -219,6 +221,8 @@ def _feature_routers():
     modules += [google, internal_google]
     # Phase 4: smart upgrades (best time, A/B, reactivation, research, sparring, coaching, shadow, meters).
     modules += [smart, internal_smart]
+    # Scheduled billing (sweep + renewal invoices) and social polling (X DMs/mentions) for the jobs worker.
+    modules += [internal_billing, internal_social]
     # WhatsApp linked by QR (wa-bridge sidecar): user endpoints + bridge -> API callbacks.
     # Two-way sync between the PC copy and the online copy.
     from app.routers import sync, whatsapp_qr

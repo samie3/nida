@@ -243,6 +243,16 @@ async def smart_daily(ctx: dict) -> dict:
     return await _call_api(ctx, "/internal/smart/daily")
 
 
+async def billing_tick(ctx: dict) -> dict:
+    """Daily: ended trials/periods are marked, then renewal invoices + pay links go out."""
+    return await _call_api(ctx, "/internal/billing/tick", timeout=600.0)
+
+
+async def social_tick(ctx: dict) -> dict:
+    """Every few minutes: poll X for new DMs/mentions (the API enforces its 90 s per-account limit)."""
+    return await _call_api(ctx, "/internal/social/tick")
+
+
 async def probe_voice_worker(transport: httpx.AsyncBaseTransport | None = None) -> dict:
     """What the watchdog needs from the voice-worker. Never raises: a dead worker is a finding."""
     base = os.environ.get("VOICE_WORKER_URL", "http://voice-worker:8100").rstrip("/")
@@ -341,6 +351,8 @@ class WorkerSettings:
         google_backup,
         smart_tick,
         smart_daily,
+        billing_tick,
+        social_tick,
         watchdog_tick,
         sync_tick,
         online_keepalive,
@@ -379,6 +391,9 @@ class WorkerSettings:
         # Phase 4: smart upgrades (the API decides what is due).
         cron(smart_tick, minute=set(range(2, 60, 5)), second={20}, timeout=280, max_tries=1),
         cron(smart_daily, minute={7}, second={40}, timeout=900, max_tries=1),
+        # Billing sweep + renewal invoices once a day; X polling every 3 minutes (offset seconds).
+        cron(billing_tick, minute={3}, second={30}, timeout=600, max_tries=1),
+        cron(social_tick, minute=set(range(0, 60, 3)), second={15}, timeout=280, max_tries=1),
         # 3.14 self-healing watchdog (offset so it never starts with the dialer tick).
         cron(watchdog_tick, minute=_minutes(WATCHDOG_SECONDS), second={25}, timeout=50, max_tries=1),
         # Two-way sync with the online copy (PC side) and keeping the online copy awake.
