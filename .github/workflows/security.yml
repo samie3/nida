@@ -26,8 +26,12 @@ jobs:
       - name: Audit every service requirements file
         run: |
           pip install pip-audit
-          for req in services/api/requirements.txt services/jobs/requirements.txt services/voice-worker/requirements.txt services/simbox/requirements.txt; do
-            if [ -f "$req" ]; then echo "== $req"; pip-audit -r "$req" --strict; fi
+          # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow ImageMath div/mod hardware exception.
+          # No fixed Pillow release exists yet (13.0.0 is latest and still listed last_affected),
+          # and Nida never uses ImageMath (no PIL.ImageMath import in api/voice-worker), so this is
+          # ignored until upstream ships a fix; Dependabot will surface the fixed release.
+          for req in services/api/requirements.txt services/jobs/requirements.txt services/voice-worker/requirements.txt services/simbox/requirements-dev.txt; do
+            if [ -f "$req" ]; then echo "== $req"; pip-audit -r "$req" --strict --ignore-vuln GHSA-rr9w-vmjp-9cg9; fi
           done
 
   npm-audit:
