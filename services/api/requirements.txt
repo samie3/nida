@@ -1,7 +1,7 @@
 # Runtime dependencies (all permissive licenses: MIT / BSD / Apache-2.0)
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
-SQLAlchemy>=2.0,<2.2
+SQLAlchemy>=2.1.10,<2.2
 alembic>=1.13,<2
 psycopg[binary]>=3.2,<4
 pydantic[email]>=2.7,<3
