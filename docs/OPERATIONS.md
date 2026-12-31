@@ -43,12 +43,15 @@ files). Back up the database every day and the folders every week.
 ```
 mkdir backups -Force
 $d = Get-Date -Format yyyy-MM-dd
-docker compose exec -T db pg_dump -U nida -d nida -Fc -f /tmp/nida.dump
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/nida.dump'
 docker compose cp db:/tmp/nida.dump backups/nida-$d.dump
 docker compose run --rm -v ${PWD}/backups:/backup --entrypoint tar api czf /backup/files-$d.tgz /data/recordings /data/uploads
 ```
 (The dump is written inside the container and then copied out, because PowerShell's `>` can damage binary
-files. On macOS/Linux use `d=$(date +%F)` instead of the `$d = ...` line.)
+files. On macOS/Linux use `d=$(date +%F)` instead of the `$d = ...` line. The `sh -c` form reads the
+database user/name from the container's own environment, so it also works if you changed them in `.env`.
+This manual one-off naming (`nida-DATE.dump`) is separate from `scripts/backup.sh`, which writes
+`db_TIMESTAMP.dump` / `files_TIMESTAMP.tgz` — both restore the same way below.)
 
 Also keep a copy of your **`.env`** file in a safe place: without `ENCRYPTION_KEY` the saved API keys cannot be
 read. Copy the `backups` folder to a USB disk or a cloud drive.
@@ -59,7 +62,7 @@ read. Copy the `backups` folder to a USB disk or a cloud drive.
 3. Load the backup (replace the date):
    ```
    docker compose cp backups/nida-2026-12-12.dump db:/tmp/restore.dump
-   docker compose exec -T db pg_restore -U nida -d nida --clean --if-exists /tmp/restore.dump
+   docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner /tmp/restore.dump'
    ```
 4. Put the files back:
    ```

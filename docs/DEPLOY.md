@@ -106,7 +106,7 @@ cd /opt/nida && bash scripts/backup.sh
 15 4 * * * cd /opt/nida && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T api python -m app.cli billing-sweep >> backups/billing.log 2>&1
 20 4 * * * cd /opt/nida && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T api python -m app.cli billing-renew >> backups/billing.log 2>&1
 ```
-(The first line is the backup, kept 14 days; set `BACKUP_KEEP_DAYS=30` in `.env` to keep more. The other two end finished trials and send renewal invoices each night.)
+(The first line is the backup. How long backups are kept is `BACKUP_KEEP_DAYS` in `.env` (the template sets 30 days; if the variable is absent the script keeps 14 days). The other two lines end finished trials and send renewal invoices each night.)
 
 **Encrypt the backups (recommended):** add a long passphrase to `.env` (never to git):
 ```
@@ -138,6 +138,7 @@ Then:
 ```bash
 cd /opt/nida
 C="docker compose -f docker-compose.yml -f docker-compose.prod.yml"
+$C up -d db   # make sure the database is running before restoring into it
 $C stop web api jobs voice-worker
 $C exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < backups/db_2026-12-18_0330.dump
 $C start api && $C exec -T api tar -C /data -xzf - < backups/files_2026-12-18_0330.tgz
@@ -278,4 +279,3 @@ works the same way: `bash scripts/migrate-db.sh backups/online_db_DATE.dump "NEW
   `peer_unreachable` = the online copy is down or asleep (it retries), `bad_token` = the two `SYNC_TOKEN`
   values differ, `schema_mismatch` = one copy runs an older version (update both), `first_copy_needed` =
   step 4 above.
-

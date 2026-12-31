@@ -783,7 +783,13 @@ def handle_meta_payload(db, org: Org, payload: dict) -> dict:
 
 @router.post("/webhooks/social/meta/{org_id}", include_in_schema=False)
 async def meta_events(org_id: uuid.UUID, request: Request) -> dict:
-    raw = await request.body()
+    # Bounded read before signature checks (same 1 MB cap as the WhatsApp webhook):
+    # accumulate the stream and abort as soon as the cap is exceeded.
+    raw = b""
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > 1_000_000:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "too_large")
     db, org = _org_db(org_id)
     try:
         acc = engine.get_account(db, "instagram")

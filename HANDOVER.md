@@ -1,10 +1,19 @@
 # HANDOVER — where Nida stands today
 
-_Last updated: 2026-12-28 (Riyadh time). Written in plain words for the owner and for the next AI._
+_Last updated: 2026-12-31 (Riyadh time). Written in plain words for the owner and for the next AI._
 
 ## Read first
 1. [docs/WORLD_CLASS_CHECKLIST.md](docs/WORLD_CLASS_CHECKLIST.md): what is left for a world-class release, by priority
 2. [docs/MASTER_CHECKLIST.md](docs/MASTER_CHECKLIST.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/DEVELOPER_HANDOFF.md](docs/DEVELOPER_HANDOFF.md)
+
+## 2026-12-31: body-size caps + test/doc fixes (full takeover audit)
+
+- **Oversized bodies refused early (413), never buffered unbounded:** JSON bodies over 2 MB in the NUL-scan middleware (`services/api/app/main.py`, streamed with early abort + bounded replay), the social Meta webhook over 1 MB before signature checks (`routers/social.py`, same cap as WhatsApp), and voice-clone samples over 10 MB both at the upload route and inside `VoiceCloner.upload_sample` (`voice_cloner.py`). Regression tests: `services/api/tests/test_body_limits.py`.
+- **Calendar sync test made timezone-proof:** `test_two_way_sync_moves_cancels_and_mirrors` now compares instants (`datetime.fromisoformat(...) == local(...)`) instead of assuming UTC rendering — the old string-prefix assert failed on any server whose Postgres session renders `+03:00` (this was the one real API failure found locally).
+- **Pillow floor:** `pillow>=12` added to API and voice-worker requirements (pip-audit CVE-2026-137940 affected older transitive builds; 13.0.0 is current and clean at the floor).
+- **Localized breadcrumb label** on sector pages (`nav.breadcrumb` in ar/en site messages; was hard-coded English).
+- **Restore docs fixed:** `docs/DEPLOY.md` now starts `db` before `pg_restore`; `docs/OPERATIONS.md` reads `POSTGRES_USER`/`POSTGRES_DB` from the container instead of hard-coding `nida`/`nida`, and notes the manual vs `backup.sh` file naming. Backup retention text now matches `BACKUP_KEEP_DAYS` (template: 30 days).
+- **Verified locally:** API targeted suites green (body limits, input hardening, Google sync, social); web lint + typecheck + 109/109 tests + production build green; ruff check/format clean. **Known CI issue (pre-existing):** GitHub Actions logs for runs on `main` return `BlobNotFound` (expired log blobs), so the exact failing CI step cannot be read back; locally every job's commands pass at this commit, so re-run CI after this push and read the fresh logs if it still fails.
 
 ## 2026-12-28: P0 safety fixes (branch `fix/p0-safety`)
 

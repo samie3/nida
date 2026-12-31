@@ -12,7 +12,8 @@
       "demo": "Book a demo",
       "menu": "Menu",
       "language": "Switch to Arabic",
-      "skip": "Skip to content"
+      "skip": "Skip to content",
+      "breadcrumb": "Breadcrumb"
     },
     "hero": {
       "eyebrow": "Arabic-first AI calling · Live in a day",

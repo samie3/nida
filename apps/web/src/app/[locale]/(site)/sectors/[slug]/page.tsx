@@ -55,7 +55,7 @@ export default async function SectorPage({ params }: Props) {
         <div className="hero-glow pointer-events-none absolute inset-0" aria-hidden />
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-14 sm:px-8 sm:pt-20 lg:grid-cols-[1.15fr_1fr]">
           <div className="flex flex-col items-start gap-5 animate-slide-up">
-            <nav aria-label="breadcrumb" className="text-sm text-muted">
+            <nav aria-label={t("nav.breadcrumb")} className="text-sm text-muted">
               <Link href="/welcome#sectors" className="hover:text-fg">
                 {t("nav.sectors")}
               </Link>

@@ -432,6 +432,8 @@ class VoiceCloner:
             raise ValueError("Voice name matches a blocked/rejected voice provider")
         if not audio_bytes or len(audio_bytes) < 512:
             raise ValueError("Audio sample is empty or too short")
+        if len(audio_bytes) > 10 * 1024 * 1024:
+            raise ValueError("Audio sample is too large (max 10 MB)")
 
         samples, sr = _decode_audio_to_mono_pcm(audio_bytes, filename=filename)
         samples = _trim_and_normalize(samples, sr)
@@ -613,7 +615,11 @@ def register_voice_clone_routes(app: Any, cloner: VoiceCloner, prefix: str = "/a
                 file_obj = form.get("file") or form.get("audio")
                 if file_obj is None:
                     return JSONResponse({"ok": False, "error": "missing_file"}, status_code=400)
-                audio_bytes = await file_obj.read()
+                # Bounded read (same 10 MB sample cap as routers/voice.py): read one byte past
+                # the cap so an oversized upload is refused instead of exhausting memory.
+                audio_bytes = await file_obj.read(10 * 1024 * 1024 + 1)
+                if len(audio_bytes) > 10 * 1024 * 1024:
+                    return JSONResponse({"ok": False, "error": "file_too_large"}, status_code=413)
                 filename = getattr(file_obj, "filename", "sample.wav") or "sample.wav"
                 name = str(form.get("name") or Path(filename).stem)
                 dialect = str(form.get("dialect") or "saudi")

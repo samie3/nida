@@ -282,7 +282,8 @@ def test_two_way_sync_moves_cancels_and_mirrors(client, fake_g, at):
     assert stats == {"created": 1, "updated": 1, "canceled": 0}
     rows = {x["title"]: x for x in c.get("/calendar/meetings", params={"start": MON_9.isoformat()}).json()}
     moved = next(x for x in rows.values() if x["id"] == m["id"])
-    assert moved["starts_at"].startswith("2026-12-15T11:00")  # 14:00 Riyadh = 11:00 UTC
+    # 14:00 Riyadh must be the same instant whatever offset the server renders (UTC or +03:00).
+    assert datetime.fromisoformat(moved["starts_at"]) == local(2026, 12, 15, 14)
     assert rows["Team lunch"]["booked_by"] == "google" and rows["Team lunch"]["provider"] == "google"
     # Cancelled in Google → canceled here.
     fake_g.events[ev["id"]]["status"] = "cancelled"

@@ -52,7 +52,20 @@ def create_app() -> FastAPI:
             return JSONResponse({"detail": "invalid_characters"}, status_code=400)
         ctype = request.headers.get("content-type", "")
         if request.method in ("POST", "PUT", "PATCH") and "json" in ctype:
-            body = await request.body()
+            # Bounded scan: never buffer an unbounded body just to look for NULs.
+            # Bodies over the cap are refused here; legitimate JSON in this API is far smaller.
+            try:
+                declared = int(request.headers.get("content-length") or 0)
+            except ValueError:
+                declared = 0
+            if declared > 2_000_000:
+                return JSONResponse({"detail": "too_large"}, status_code=413)
+            body = b""
+            async for chunk in request.stream():
+                body += chunk
+                if len(body) > 2_000_000:
+                    return JSONResponse({"detail": "too_large"}, status_code=413)
+            request._body = body  # replay the bounded body for downstream handlers
             if b"\x00" in body or b"\\u0000" in body.lower():
                 return JSONResponse({"detail": "invalid_characters"}, status_code=400)
         return await call_next(request)
