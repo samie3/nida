@@ -45,7 +45,7 @@ def test_catalog_lists_voice_providers(org):
     assert "groq" not in cat and "openrouter" not in cat
     assert cat["gemini"]["stock_voices"] and cat["azure"]["stock_voices"][0]["id"].startswith("ar-SA")
     assert cat["elevenlabs"]["can_clone"] and not cat["azure"]["can_clone"]
-    assert cat["silma"]["preview"] is True and cat["silma"]["can_preview"] is False
+    assert cat["silma"]["preview"] is False and cat["silma"]["can_preview"] is True
 
 
 def test_preview_uses_provider_keys_with_rotation(org, monkeypatch):
@@ -72,16 +72,65 @@ def test_preview_uses_provider_keys_with_rotation(org, monkeypatch):
     assert [x[1] for x in calls] == ["el-key-1", "el-key-2"]
 
 
-def test_preview_unsupported_provider_is_honest(org, monkeypatch):
-    def fake_tts(provider, key, config, text, voice, speed):
-        raise ProviderError("unsupported", "no api yet")
+def test_silma_preview_uses_official_api(org):
+    import json
 
-    monkeypatch.setattr(voice_router, "TTS_CALL", fake_tts)
+    import httpx
+
+    from app.key_manager import calls
+
+    sent = []
+
+    def handler(request):
+        sent.append(request)
+        assert request.url == "https://api.silma.ai/tts/v2/generate"
+        assert request.headers["apiKey"] == "silma-key-123"
+        return httpx.Response(200, content=wav(0.1), headers={"content-type": "audio/wav"})
+
     _key(org, "silma", "silma-key-123")
-    c = login("owner@a.com")
-    r = c.post("/voice/preview", json={"provider": "silma", "voice_id": "x"})
-    assert r.status_code == 501 and r.json()["detail"] == "provider_preview_unsupported"
+    old = calls.TRANSPORT
+    calls.TRANSPORT = httpx.MockTransport(handler)
+    try:
+        c = login("owner@a.com")
+        r = c.post(
+            "/voice/preview",
+            json={"provider": "silma", "voice_id": "noura", "text": "أهلًا", "speed": 1.8},
+        )
+    finally:
+        calls.TRANSPORT = old
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+    payload = json.loads(sent[0].content)
+    assert payload == {
+        "model_id": "silma-tts-v2-ksa",
+        "text": "أهلًا",
+        "voice_id": "noura",
+        "speech_rate": 1.4,
+        "response_format": "wav",
+    }
     assert c.post("/voice/preview", json={"provider": "groq", "voice_id": "x"}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("body", "content_type"),
+    [(b"not a wav", "audio/wav"), (wav(0.1)[:-8], "audio/wav"), (wav(0.1), "application/json")],
+)
+def test_silma_preview_rejects_invalid_audio_response(org, monkeypatch, body, content_type):
+    import httpx
+
+    from app.key_manager import calls
+
+    def handler(request):
+        return httpx.Response(200, content=body, headers={"content-type": content_type})
+
+    _key(org, "silma", "silma-key-123")
+    monkeypatch.setattr(calls, "TRANSPORT", httpx.MockTransport(handler))
+    response = login("owner@a.com").post(
+        "/voice/preview",
+        json={"provider": "silma", "voice_id": "noura", "text": "أهلًا"},
+    )
+
+    assert response.status_code == 503
+    assert response.headers["content-type"].startswith("application/json")
 
 
 def test_offline_mode_previews_without_any_key(org, monkeypatch):

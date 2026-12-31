@@ -173,14 +173,15 @@ class ConversationEngine:
         fallback_voices = dict(self.voice.get("fallback_voices") or {})
         first = self.voice.get("tts_provider") or ""
         if first:
-            chain.append((first, self.voice.get("tts_voice") or self.p.stock_voices.get(first, "")))
+            voice = self.voice.get("tts_voice") or self.p.stock_voices.get(first, "")
+            chain.append((first, voice))
         for provider in list(self.agent.get("tts_order") or []) + list(fallback_voices):
             if any(provider == p for p, _ in chain):
                 continue
             v = fallback_voices.get(provider) or self.p.stock_voices.get(provider, "")
-            if v:
+            if v or provider == "silma":
                 chain.append((provider, v))
-        return [(p, v) for p, v in chain if v]
+        return [(p, v) for p, v in chain if v or p == "silma"]
 
     def _llm_order(self) -> list[str] | None:
         order = list(self.agent.get("llm_order") or [])

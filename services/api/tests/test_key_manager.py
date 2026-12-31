@@ -250,3 +250,19 @@ def test_adapter_test_call_classifies_http_errors():
     with pytest.raises(ProviderError) as e:
         adapter_test_key("silma", "anything-123")
     assert e.value.kind == "unsupported"
+
+
+def test_minimax_key_test_uses_read_only_models_endpoint_and_silma_test_stays_unsupported():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json={"object": "list", "data": []})
+
+    adapter_test_key("minimax", "minimax-key", transport=httpx.MockTransport(handler))
+    assert str(requests[0].url) == "https://api.minimax.io/v1/models"
+    assert requests[0].method == "GET"
+    assert requests[0].headers["authorization"] == "Bearer minimax-key"
+    with pytest.raises(ProviderError) as e:
+        adapter_test_key("silma", "silma-key")
+    assert e.value.kind == "unsupported"

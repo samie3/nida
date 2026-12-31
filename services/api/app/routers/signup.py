@@ -5,7 +5,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -19,7 +19,7 @@ from app.provisioning import create_org, create_user
 from app.ratelimit import RateLimiter
 from app.routers.auth import _me, _set_session
 from app.schemas import MeOut, PasswordMixin, clean
-from app.sector_templates import SECTORS
+from app.sector_templates import get_pack
 from app.text import Text
 
 router = APIRouter(prefix="/auth", tags=["signup"])
@@ -32,18 +32,11 @@ class SignupIn(PasswordMixin):
     org_name: Text = Field(min_length=1, max_length=200)
     full_name: Text = Field(min_length=1, max_length=200)
     email: EmailStr
-    sector: str = Field(default="", max_length=64)
+    sector: str = Field(default="", max_length=64, pattern=r"^(?:[a-z0-9][a-z0-9_-]{1,63})?$")
     locale: str = Field(default="ar", pattern="^(ar|en)$")
     accept_terms: bool
     # Honeypot: a hidden field real people never fill in.
     website: str = Field(default="", max_length=200)
-
-    @field_validator("sector")
-    @classmethod
-    def _known_sector(cls, v: str) -> str:
-        if v and v not in SECTORS:
-            raise ValueError("unknown_sector")
-        return v
 
 
 class VerifyIn(BaseModel):
@@ -95,6 +88,8 @@ def signup(body: SignupIn, request: Request, response: Response) -> MeOut:
     if not body.accept_terms:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "terms_required")
     with SessionLocal() as db:
+        if body.sector and get_pack(db, body.sector) is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown_sector")
         email = body.email.strip().lower()
         if db.execute(select(User.id).where(User.email == email)).first():
             raise HTTPException(status.HTTP_409_CONFLICT, "email_taken")

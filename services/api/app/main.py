@@ -176,6 +176,7 @@ def _feature_routers():
         platform,
         public,
         reports,
+        sector_packs,
         settings,
         signup,
         smart,
@@ -191,6 +192,7 @@ def _feature_routers():
     modules = [
         auth,
         platform,
+        sector_packs,
         users,
         settings,
         workspace,

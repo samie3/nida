@@ -78,12 +78,12 @@ def test_providers_catalogue_and_usage():
         "minimax",
         "azure",
     }
-    assert cat["silma"]["stub"] is True and cat["silma"]["test_supported"] is False
+    assert cat["silma"]["stub"] is False and cat["silma"]["test_supported"] is False
     assert cat["gemini"]["health"] == "unknown"
     assert c.get("/integrations/usage").json()["total_calls"] == 0
 
 
-def test_test_button_for_stub_provider_is_honest():
+def test_test_button_without_safe_check_is_honest():
     make_org("Org A", "owner@a.com")
     c = login("owner@a.com")
     kid = c.post("/integrations/keys", json={"provider": "silma", "key": "silma-key-123456"}).json()["id"]

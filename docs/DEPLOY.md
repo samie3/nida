@@ -68,8 +68,10 @@ This creates `.env` with long random passwords and keys, and switches on the pro
 Optional, in `.env` (open it with `nano .env`, save with Ctrl+O, Enter, exit with Ctrl+X):
 - **Emails** (verification links, invoices): `MAILER=smtp` and the `SMTP_...` lines from your email provider.
 - **Payments**: `BILLING_PROVIDER=moyasar` (or `tap` / `stripe`) and its keys.
-- **SIM Box in another building**: `AUDIOSOCKET_BIND=` this server's Tailscale address (`100.x.y.z`),
-  see `docs/TAILSCALE_SETUP.md`. Leave it as `127.0.0.1` otherwise.
+- **SIM Box in another building while API + voice-worker stay on this server**: bind AudioSocket to this
+  server's Tailscale address (`AUDIOSOCKET_BIND=100.x.y.z`) and keep it tailnet-only. This is a different
+  topology from the Windows SIM Box + voice-worker PC with remote API/web; use `docs/TAILSCALE_SETUP.md`
+  and `deploy/tailscale/` for that split instead (it does not publish AudioSocket 9092).
 
 ## 6. Start Nida (one command)
 ```bash
@@ -90,8 +92,8 @@ Create the first login: the login page says **"Create the first account"**. This
 
 ### What is open to the internet
 Only **ports 80 and 443** (the web site, through the Caddy web server that handles HTTPS). The database,
-Redis and the internal services are never reachable from outside. The SIM Box audio port (9092) only
-listens on the private address in `AUDIOSOCKET_BIND`.
+Redis and the internal services are never reachable from outside. In this single-host topology, the SIM Box
+audio port (9092) only listens on the private address in `AUDIOSOCKET_BIND`.
 
 If your provider has a firewall screen, allow only: **22** (SSH), **80**, **443**.
 

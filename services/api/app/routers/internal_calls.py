@@ -409,7 +409,7 @@ class TransferIn(BaseModel):
 
 @router.post("/calls/{call_id}/transfer")
 def transfer(call_id: uuid.UUID, body: TransferIn) -> dict:
-    """The agent wants a human. Returns who to dial; the SIM Box bridges the call after the AI leaves."""
+    """Select and record an eligible human target; this endpoint does not dial or bridge a call."""
     db, org, call = _call_session(call_id)
     with db:
         q = select(TeamMember).where(TeamMember.accepts_transfers.is_(True), TeamMember.phone != "")

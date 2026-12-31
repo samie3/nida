@@ -11,6 +11,7 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { api, ApiError } from "@/lib/api";
 
 const MIN_PASSWORD = 10;
+type SectorOption = { key: string; name: string };
 
 export function SignupForm() {
   const t = useTranslations("signup");
@@ -25,6 +26,27 @@ export function SignupForm() {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErr, setFieldErr] = React.useState<Record<string, string>>({});
+  const [sectors, setSectors] = React.useState<SectorOption[]>(() => ALL_SECTORS.map((key) => ({ key, name: to.has(key) ? to(key) : key })));
+  const [selectedSector, setSelectedSector] = React.useState(preSector);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/public/sectors?locale=${encodeURIComponent(locale)}`, { headers: { Accept: "application/json" } })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("sector_catalog_unavailable");
+        return (await res.json()) as SectorOption[];
+      })
+      .then((rows) => {
+        if (!cancelled) {
+          setSectors(rows);
+          setSelectedSector((current) => (rows.some((row) => row.key === current) ? current : (rows.some((row) => row.key === preSector) ? preSector : "")));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [locale, preSector]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -121,11 +143,11 @@ export function SignupForm() {
             </div>
           </Field>
           <Field label={t("sector")} htmlFor="sector" hint={t("sectorHint")}>
-            <Select id="sector" name="sector" defaultValue={ALL_SECTORS.includes(preSector as never) ? preSector : ""}>
+            <Select id="sector" name="sector" value={selectedSector} onChange={(e) => setSelectedSector(e.target.value)}>
               <option value="">{t("choose")}</option>
-              {ALL_SECTORS.map((s) => (
-                <option key={s} value={s}>
-                  {to(s)}
+              {sectors.map((sector) => (
+                <option key={sector.key} value={sector.key}>
+                  {sector.name}
                 </option>
               ))}
             </Select>

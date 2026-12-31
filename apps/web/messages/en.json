@@ -196,6 +196,7 @@
     "plan_exists": "A plan with this code already exists.",
     "plan_not_found": "This plan doesn't exist.",
     "unknown_sector": "Pick your business type from the list.",
+    "sector_pack_exists": "A sector pack with this key already exists.",
     "unknown_metric": "This metric isn't known.",
     "email_not_verified": "Confirm your email first, then complete the payment.",
     "payment_provider_unavailable": "Payments aren't available right now. Try again shortly.",

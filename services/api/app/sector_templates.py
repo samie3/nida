@@ -9,6 +9,10 @@ service: {"name", "description", "price": float|None, "faqs": [{"q", "a"}]} (tex
 instruction: {"kind": goal|must_say|must_not_say, "title": {ar,en}, "body": {ar,en}}
 """
 
+from sqlalchemy import select
+
+from app.models import SectorPack
+
 
 def _b(ar: str, en: str) -> dict[str, str]:
     return {"ar": ar, "en": en}
@@ -412,6 +416,26 @@ SECTORS: dict[str, dict] = {
 }
 
 
-def summary(locale: str) -> list[dict]:
+def get_pack(db, key: str, *, active_only: bool = True) -> dict | None:
+    """Resolve an admin override/custom pack, falling back to the unchanged built-in defaults."""
+    if db is not None:
+        row = db.execute(select(SectorPack).where(SectorPack.key == key)).scalar_one_or_none()
+        if row is not None:
+            return row.pack if (row.is_active or not active_only) else None
+    return SECTORS.get(key)
+
+
+def catalog(db=None, *, include_inactive: bool = False) -> list[dict]:
+    """Return built-ins plus database overrides and custom packs for public/admin consumers."""
+    packs = {key: {"pack": value, "is_active": True, "built_in": True} for key, value in SECTORS.items()}
+    if db is not None:
+        for row in db.execute(select(SectorPack).order_by(SectorPack.key)).scalars():
+            packs[row.key] = {"pack": row.pack, "is_active": row.is_active, "built_in": row.key in SECTORS}
+    if not include_inactive:
+        packs = {key: value for key, value in packs.items() if value["is_active"]}
+    return [{"key": key, **value} for key, value in packs.items()]
+
+
+def summary(locale: str, db=None) -> list[dict]:
     lang = "ar" if locale == "ar" else "en"
-    return [{"key": k, "name": v["name"][lang]} for k, v in SECTORS.items()]
+    return [{"key": row["key"], "name": row["pack"]["name"][lang]} for row in catalog(db)]

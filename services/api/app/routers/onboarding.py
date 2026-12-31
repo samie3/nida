@@ -12,7 +12,7 @@ from app.audit import audit
 from app.deps import CanAdmin, CanView, TenantContext
 from app.models import BusinessProfile, Instruction, ProductService
 from app.schemas import clean
-from app.sector_templates import SECTORS, summary
+from app.sector_templates import get_pack, summary
 from app.text import Text
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
@@ -53,7 +53,7 @@ def _state(ctx: TenantContext) -> dict:
         "step": ob.get("step", "sector"),
         "sector": ctx.org.sector,
         "completed": ctx.org.onboarding_completed_at is not None,
-        "sectors": summary(lang),
+        "sectors": summary(lang, ctx.db),
         "business": {
             "name": prof.name,
             "phone": prof.phone,
@@ -82,7 +82,7 @@ def get_state(ctx: TenantContext = CanView) -> dict:
 def apply_sector(db, org, sector: str) -> None:
     """Add a sector's example services + instructions. Choosing again swaps the examples it added
     (never the company's own items). `db` must be scoped to `org` or be a plain session for it."""
-    pack = SECTORS.get(sector)
+    pack = get_pack(db, sector)
     if pack is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "unknown_sector")
     lang = "ar" if org.locale == "ar" else "en"

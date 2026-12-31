@@ -1,5 +1,5 @@
 "use client";
-import { Building2, CreditCard, Inbox, LayoutDashboard, Settings2, ShieldAlert, Tags } from "lucide-react";
+import { Building2, CreditCard, Inbox, LayoutDashboard, Settings2, ShieldAlert, Tags, Layers3 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { DemosTab } from "@/components/console/demos";
@@ -8,14 +8,15 @@ import { OverviewTab } from "@/components/console/overview";
 import { PaymentsTab } from "@/components/console/payments";
 import { PlansTab } from "@/components/console/plans";
 import { SettingsTab } from "@/components/console/settings";
+import { SectorPacksTab } from "@/components/console/sector-packs";
 import { useMe } from "@/components/shell/me-context";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Tabs } from "@/components/ui/tabs";
 
-type Tab = "overview" | "orgs" | "plans" | "demos" | "payments" | "settings";
-const ICONS = { overview: LayoutDashboard, orgs: Building2, plans: Tags, demos: Inbox, payments: CreditCard, settings: Settings2 };
+type Tab = "overview" | "orgs" | "plans" | "sectors" | "demos" | "payments" | "settings";
+const ICONS = { overview: LayoutDashboard, orgs: Building2, plans: Tags, sectors: Layers3, demos: Inbox, payments: CreditCard, settings: Settings2 };
 
 /** Platform owner console: every company, plans, demo requests, payment log, system health. */
 export default function ConsolePage() {
@@ -48,6 +49,7 @@ export default function ConsolePage() {
       {tab === "overview" && <OverviewTab />}
       {tab === "orgs" && <OrgsTab />}
       {tab === "plans" && <PlansTab />}
+      {tab === "sectors" && <SectorPacksTab />}
       {tab === "demos" && <DemosTab />}
       {tab === "payments" && <PaymentsTab />}
       {tab === "settings" && <SettingsTab />}

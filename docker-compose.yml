@@ -4,7 +4,8 @@
 
 name: nida
 
-# Every service restarts by itself after a crash or a reboot, and keeps its logs small (3 x 10 MB).
+# Services use a restart policy when the Docker daemon is running, and keep logs small (3 x 10 MB).
+# This does not order Windows Docker Desktop startup after Tailscale assigns a host bind IP.
 x-restart: &restart
   restart: unless-stopped
   logging:

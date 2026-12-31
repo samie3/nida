@@ -1,11 +1,12 @@
 """Streaming text-to-speech: every provider returns raw 16-bit mono PCM at the requested rate.
 
-Cartesia, ElevenLabs, OpenAI, Azure and Fish stream; Gemini and MiniMax return the clip at once.
-SILMA has no public API yet (registered as a preview).
+Cartesia, ElevenLabs, OpenAI, Azure and Fish stream; Gemini, MiniMax and SILMA return the clip at once.
 """
 
 import base64
+import io
 import re
+import wave
 from collections.abc import AsyncIterator
 from xml.sax.saxutils import escape
 
@@ -22,7 +23,11 @@ DEFAULT_MODEL = {
     "minimax": "speech-02-turbo",
 }
 # Voices that exist for every account (used when an agent has no voice chosen for a fallback provider).
-STOCK_DEFAULT_VOICE = {"azure": "ar-SA-ZariyahNeural", "openai": "alloy", "gemini": "Kore"}
+STOCK_DEFAULT_VOICE = {
+    "azure": "ar-SA-ZariyahNeural",
+    "openai": "alloy",
+    "gemini": "Kore",
+}
 EL_RATES = {16000, 22050, 24000, 44100}
 ARABIC = re.compile(r"[\u0600-\u06FF]")
 # Voices that take a spoken-style instruction get a Saudi / Gulf accent for Arabic text by default
@@ -72,8 +77,9 @@ async def synthesize(
 ) -> AsyncIterator[bytes]:
     config = config or {}
     model = config.get("tts_model") or DEFAULT_MODEL.get(provider, "")
-    voice = voice or STOCK_DEFAULT_VOICE.get(provider, "")
-    if not voice:
+    if provider != "silma":
+        voice = voice or STOCK_DEFAULT_VOICE.get(provider, "")
+    if not voice and provider != "silma":
         raise ProviderError("bad_request", "no voice selected for this provider")
     try:
         async with client(30.0) as c:
@@ -193,6 +199,54 @@ async def synthesize(
                 if not audio:
                     raise ProviderError("server", "no audio")
                 yield bytes.fromhex(audio)
+            elif provider == "silma":
+                if len(text) > 1000:
+                    raise ProviderError("bad_request", "SILMA text must be at most 1000 characters")
+                model_id = config.get("tts_model") or (
+                    "silma-tts-v2-ksa" if ARABIC.search(text) else "silma-tts-v2-english"
+                )
+                voice = voice or ("noura" if ARABIC.search(text) else "james")
+                r = await c.post(
+                    "https://api.silma.ai/tts/v2/generate",
+                    headers={"apiKey": key, "Accept": "audio/wav, application/json"},
+                    json={
+                        "model_id": model_id,
+                        "text": text,
+                        "voice_id": voice,
+                        "speech_rate": max(0.7, min(1.4, speed)),
+                        "response_format": "wav",
+                    },
+                )
+                await check(r)
+                content_type = r.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                if content_type != "audio/wav":
+                    raise ProviderError("server", "unexpected audio content type")
+                try:
+                    with wave.open(io.BytesIO(r.content), "rb") as audio_file:
+                        if (
+                            audio_file.getnchannels() != 1
+                            or audio_file.getsampwidth() != 2
+                            or audio_file.getcomptype() != "NONE"
+                        ):
+                            raise ProviderError("server", "unexpected audio format")
+                        rate = audio_file.getframerate()
+                        frames = audio_file.getnframes()
+                        pcm = audio_file.readframes(frames)
+                        if len(pcm) != frames * 2:
+                            raise ProviderError("server", "invalid audio")
+                except ProviderError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - malformed provider WAVs must not escape unchecked
+                    raise ProviderError("server", "invalid audio") from exc
+                if rate <= 0 or not pcm:
+                    raise ProviderError("server", "no audio")
+                try:
+                    output = resample(pcm, rate, sample_rate)
+                except Exception as exc:  # noqa: BLE001 - malformed audio must remain a provider failure
+                    raise ProviderError("server", "invalid audio") from exc
+                if not output:
+                    raise ProviderError("server", "no audio")
+                yield output
             elif provider == "gemini":
                 r = await c.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",

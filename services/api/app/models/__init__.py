@@ -53,6 +53,7 @@ from app.models.phase3 import (
     Task,
 )
 from app.models.platform import PlatformSetting
+from app.models.sector_pack import SectorPack
 from app.models.simbox import SimBox, SimBoxPairing
 from app.models.smart import (
     AbAssignment,
@@ -97,6 +98,7 @@ __all__ = [
     "SocialSettings",
     "SimBox",
     "SimBoxPairing",
+    "SectorPack",
     "SyncState",
     "SyncTombstone",
     "PhoneSettings",

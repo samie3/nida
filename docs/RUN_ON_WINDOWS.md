@@ -88,3 +88,7 @@ Running on your PC is for trying Nida and for the office. To give customers a re
 - **"password authentication failed" in `docker compose logs api`** → `.env` was re-created after the first
   start. Put the old one back (`.env.bak`), or for a fresh start without data: `docker compose down -v`.
 - **The health page shows something red** → run `docker compose logs --tail 100` and send the output to your engineer/AI.
+
+## Advanced: SIM Box/voice-worker on this PC, API/web elsewhere
+
+For the split Tailscale setup, follow [`TAILSCALE_SETUP.md`](TAILSCALE_SETUP.md) after Docker Desktop and the project are ready. It covers the required shared secrets, one-time SIM Box pairing, exact remote API settings, tailnet-only ports, and boot/start ordering. In this mode, do **not** use the normal `docker compose up -d` command above or the generated `install-simbox` start command; start only `simbox` and `voice-worker` with the split Compose override from that guide. The API host must itself be able to reach this PC over Tailscale. Docker Desktop restart policies do not wait for the Windows Tailscale interface or automatically run a Compose command.

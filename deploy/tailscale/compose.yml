@@ -1,0 +1,45 @@
+# Split deployment for a PC that owns the USB modem + voice-worker, with API/web on another host.
+# Requires Docker Compose v2.24.4+ for !override (same minimum as docker-compose.prod.yml).
+# Apply after docker-compose.yml on the PC; on a production API host also load remote.yml last.
+# See docs/TAILSCALE_SETUP.md for the two-host commands and required environment values.
+services:
+  # The remote API must call the PC's private worker endpoint. The browser receives a separate
+  # HTTPS/WSS Tailscale Serve URL; do not expose the worker directly on a public interface.
+  api:
+    environment:
+      VOICE_WORKER_URL: http://${TAILSCALE_PC_IP:?Set TAILSCALE_PC_IP to the PC's Tailscale IPv4}:8101
+      VOICE_WORKER_PUBLIC_URL: ${VOICE_WORKER_PUBLIC_URL:?Set VOICE_WORKER_PUBLIC_URL to the PC's Tailscale Serve WSS URL}
+      SIMBOX_SMS_URL: http://${TAILSCALE_PC_IP}:8089
+
+  jobs:
+    environment:
+      VOICE_WORKER_URL: http://${TAILSCALE_PC_IP:?Set TAILSCALE_PC_IP to the PC's Tailscale IPv4}:8101
+
+  voice-worker:
+    # Do not start on the remote API/web host as part of the normal stack. On the PC, explicitly
+    # select this profile (and simbox) in the documented command.
+    profiles: ["tailscale-pc"]
+    environment:
+      API_INTERNAL_URL: ${REMOTE_API_URL:?Set REMOTE_API_URL to the API host's tailnet URL, including port 8000}
+      SIMBOX_ARI_URL: http://simbox:8088/ari
+      TICKET_STORE: redis
+    # Its API is remote; use the local Redis for single-use ticket tracking even if .env says memory.
+    depends_on: !override
+      redis: { condition: service_healthy }
+    # 8100 on loopback is the local target for `tailscale serve`; 8101 is reachable only on this
+    # PC's Tailscale interface by the remote API/jobs host. AudioSocket 9092 remains Docker-only.
+    ports: !override
+      - "127.0.0.1:8100:8100"
+      - "${TAILSCALE_PC_IP:?Set TAILSCALE_PC_IP to the PC's Tailscale IPv4}:8101:8100"
+
+  simbox:
+    environment:
+      API_INTERNAL_URL: ${REMOTE_API_URL:?Set REMOTE_API_URL to the API host's tailnet URL, including port 8000}
+      SIMBOX_API_URL: ${REMOTE_API_URL}
+      NIDA_API_HTTP: ${REMOTE_API_URL}
+      NIDA_VOICE_HOST: voice-worker:9092
+      NIDA_VOICE_HTTP: http://voice-worker:8100
+    # Only the token-protected SMS/modem-control gateway is published, only on the PC's tailnet IP.
+    # ARI 8088 stays on Docker's private bridge; AudioSocket 9092 is never host-published.
+    ports: !override
+      - "${TAILSCALE_PC_IP:?Set TAILSCALE_PC_IP to the PC's Tailscale IPv4}:8089:8089"

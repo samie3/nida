@@ -39,7 +39,8 @@ def plans():
 
 @router.get("/sectors")
 def sectors(locale: str = "ar"):
-    return summary(locale)
+    with SessionLocal() as db:
+        return summary(locale, db)
 
 
 @router.get("/config")

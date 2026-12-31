@@ -62,6 +62,35 @@ STOCK_VOICES: dict[str, list[dict]] = {
         {"id": "ar-SA-HamedNeural", "name": "Hamed (ar-SA)", "language": "ar-SA", "gender": "male"},
         # [ALL5-UPGRADE] removed robotic Zariyah
     ],
+    "silma": [
+        {
+            "id": v,
+            "name": v.title(),
+            "language": "en" if v in ("james", "emma", "isabella", "oliver") else "ar",
+        }
+        for v in (
+            "james",
+            "emma",
+            "isabella",
+            "oliver",
+            "abdulaziz",
+            "fahd",
+            "layla",
+            "maryam",
+            "nouf",
+            "noura",
+            "omar",
+            "reema",
+            "yusuf",
+            "khalid",
+            "salwa",
+            "saja",
+            "sultan",
+            "salman",
+            "sulaiman",
+            "salim",
+        )
+    ],
 }
 CLONE_PROVIDERS = ("elevenlabs", "cartesia", "fish")
 
@@ -327,6 +356,48 @@ def tts_once(
         if not audio_hex:
             raise ProviderError("server", "no audio")
         return bytes.fromhex(audio_hex), "audio/mpeg"
+    if provider == "silma":
+        if len(text) > 1000:
+            raise ProviderError("bad_request", "SILMA text must be at most 1000 characters")
+        model_id = config.get("tts_model") or (
+            "silma-tts-v2-ksa" if ARABIC.search(text) else "silma-tts-v2-english"
+        )
+        voice = voice or ("noura" if ARABIC.search(text) else "james")
+        r = _send(
+            lambda c: c.post(
+                "https://api.silma.ai/tts/v2/generate",
+                headers={"apiKey": key, "Accept": "audio/wav, application/json"},
+                json={
+                    "model_id": model_id,
+                    "text": text,
+                    "voice_id": voice,
+                    "speech_rate": max(0.7, min(1.4, speed)),
+                    "response_format": "wav",
+                },
+            )
+        )
+        content_type = r.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "audio/wav":
+            raise ProviderError("server", "unexpected audio content type")
+        try:
+            with wave.open(io.BytesIO(r.content), "rb") as audio_file:
+                if (
+                    audio_file.getnchannels() != 1
+                    or audio_file.getsampwidth() != 2
+                    or audio_file.getcomptype() != "NONE"
+                ):
+                    raise ProviderError("server", "unexpected audio format")
+                if audio_file.getframerate() <= 0 or audio_file.getnframes() <= 0:
+                    raise ProviderError("server", "no audio")
+                frames = audio_file.getnframes()
+                pcm = audio_file.readframes(frames)
+                if len(pcm) != frames * 2:
+                    raise ProviderError("server", "invalid audio")
+        except ProviderError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - malformed provider WAVs must not escape unchecked
+            raise ProviderError("server", "invalid audio") from exc
+        return r.content, "audio/wav"
     if provider == "azure":
         region = config.get("region", "").strip()
         if not region or not region.replace("-", "").isalnum():
@@ -348,7 +419,6 @@ def tts_once(
             )
         )
         return r.content, "audio/mpeg"
-    # SILMA: no public API yet (registered as a preview so keys can be stored and ordered).
     raise ProviderError("unsupported", f"{provider} preview is not available yet")
 
 

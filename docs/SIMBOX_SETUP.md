@@ -103,10 +103,7 @@ docker compose exec simbox asterisk -rx "channel originate Quectel/quectel0/05XX
 7. [ ] **Busy vs no answer** ⚠️ (untested on hardware): call a number that rejects the call → the call shows **Busy**; a number that just rings → **No answer**. This uses the `[nida-hangup]` dialplan handler; if both still show "No answer", send the AI the Asterisk console output of one call.
 
 ## Step 8 — Production (SIM Box at the office, Nida in the cloud)
-- Install **Tailscale** on both machines (free, private network, no open ports).
-- On the Nida server `.env`: `AUDIOSOCKET_BIND=<Nida server Tailscale IP>`, and `SIMBOX_ARI_URL=http://<SIM Box Tailscale IP>:8088/ari`.
-- On the SIM Box: run only the simbox service with `NIDA_VOICE_HOST=<server Tailscale IP>:9092`, `NIDA_VOICE_HTTP=http://<server Tailscale IP>:8100` and `API_INTERNAL_URL=http://<server Tailscale IP>:8000`, and change the ARI port line in docker-compose to the SIM Box's Tailscale IP.
-- ⚠️ UNVERIFIED: this split setup needs ports 8000/8100 reachable on the Tailscale IP of the server (they are bound to 127.0.0.1 by default). The AI will add a ready-made `docker-compose.simbox.yml` for this when you get there.
+For the supported split layout (SIM Box **and voice-worker on the Windows PC**, API/web on a separate tailnet-reachable host), follow [`TAILSCALE_SETUP.md`](TAILSCALE_SETUP.md). Its override keeps ARI 8088 and AudioSocket 9092 on the PC's Docker network and publishes only worker HTTP 8101 and the token-protected SMS gateway 8089 on the PC's Tailscale interface. Do not use the older cross-host `AUDIOSOCKET_BIND` recipe for this colocated PC topology.
 
 ## Step 9 — Line protection (automatic; nothing to install)
 These run by themselves once the box reports in. You find them on the **Phones** screen.

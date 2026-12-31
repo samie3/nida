@@ -1,0 +1,13 @@
+# Production-only companion for deploy/tailscale/compose.yml.
+# Load after docker-compose.prod.yml; API port 8000 is tailnet-only, not a public interface.
+# Caddy's public /api proxy intentionally blocks /internal; PC services use this private direct API URL.
+services:
+  api:
+    ports: !override
+      - "${TAILSCALE_API_IP:?Set TAILSCALE_API_IP to the API host's Tailscale IPv4}:8000:8000"
+
+  # The production Caddy config normally depends on a same-host worker. In split mode the browser
+  # gets the worker's direct Tailscale Serve URL from the API, so don't auto-start a remote worker.
+  caddy:
+    depends_on: !override
+      web: { condition: service_healthy }

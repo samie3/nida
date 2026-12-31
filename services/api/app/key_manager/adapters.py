@@ -146,17 +146,24 @@ PROVIDERS: dict[str, ProviderInfo] = {
             test=_azure_test,
             config_fields=("region",),
         ),
-        # MiniMax has real TTS calls (step 1.5) but no side-effect-free "test key" call: the first
-        # real call reports health. SILMA has no public API yet: keys are stored, calls are a stub.
+        # MiniMax's documented models endpoint is a cheap, non-generative key test.
         ProviderInfo(
             "minimax",
             "MiniMax",
             ("tts",),
-            "https://www.minimax.io",
+            "https://platform.minimax.io/docs/api-reference/models/openai/list-models",
+            test=_get("https://api.minimax.io/v1/models", headers=_bearer),
             config_fields=("group_id",),
             optional_fields=("tts_model",),
         ),
-        ProviderInfo("silma", "SILMA (Arabic TTS)", ("tts",), "https://silma.ai", note="stub"),
+        ProviderInfo(
+            "silma",
+            "SILMA (Arabic TTS)",
+            ("tts",),
+            "https://dev.silma.ai/apis/silma-tts-api-2/docs",
+            optional_fields=("tts_model",),
+            note="TTS is available; key tests would generate billable audio",
+        ),
         # Phase 3 messaging. The key is the secret (access token / SMTP password); the rest is config.
         ProviderInfo(
             "whatsapp_cloud",

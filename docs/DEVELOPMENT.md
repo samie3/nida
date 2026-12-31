@@ -54,8 +54,11 @@ The API container runs `alembic upgrade head` on every start.
 enabled keys by priority, skipping keys in cooldown. 429 / 5xx / timeout / rejected key → cooldown (60s, 120s,
 240s… max 15 min; `Retry-After` respected; rejected keys 6 h) and the next key/provider is tried. A 4xx
 "bad request" stops immediately. Every attempt is logged in `usage_costs`. `arun` is the async twin with a timeout.
-Adapters (`adapters.py`) declare capabilities and a cheap read-only "test key" call. MiniMax and SILMA are
-registered but marked `stub` (no public test endpoint yet).
+Adapters (`adapters.py`) declare capabilities and a cheap read-only "test key" call. SILMA's TTS adapter is
+implemented in the API preview route and voice-worker using the documented v2 `/generate` WAV endpoint;
+mocked contract tests cover requests, language-specific stock voices, the 1,000-character cap and malformed
+audio responses. SILMA has no side-effect-free key-test endpoint, so the dashboard's key-test button remains
+unsupported. No billable live-key call has been made; do a real preview only after an owner supplies a key.
 
 ## Voice worker (services/voice-worker)
 - Run locally: `cd services/voice-worker && pip install -r requirements-dev.txt && INTERNAL_API_TOKEN=… API_INTERNAL_URL=http://localhost:8000 CORS_ORIGINS=http://localhost:3000 uvicorn voice_worker.main:app --port 8100 --no-access-log`.

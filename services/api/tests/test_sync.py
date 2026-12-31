@@ -13,7 +13,7 @@ from sqlalchemy.engine import make_url
 
 from app.config import get_settings
 from app.db import SessionLocal, get_engine
-from app.models import Base, Contact
+from app.models import Base, Contact, SectorPack
 from app.sync import engine as se
 from app.sync import runner
 from app.tenancy import scope_session
@@ -184,6 +184,63 @@ def test_a_delete_travels_as_a_tombstone_and_blocks_stale_copies(peer):
     with get_engine().begin() as c:
         mine = c.execute(text("SELECT deleted_at FROM sync_tombstones WHERE row_id=:i"), {"i": cid}).scalar()
     assert at == mine
+
+
+def test_sector_pack_edits_sync_and_deletes_leave_tombstones(peer):
+    source = SectorPack(
+        key="sync-sector",
+        pack={"name": {"ar": "قطاع", "en": "Sector"}, "tone": {"ar": "هادئ", "en": "Calm"}},
+    )
+    with SessionLocal() as db:
+        db.add(source)
+        db.commit()
+        sector_id = source.id
+    assert "sector_packs" in se.table_map()
+
+    with get_engine().begin() as conn:
+        se.ensure_triggers(conn)
+    with peer.begin() as conn:
+        se.ensure_triggers(conn)
+
+    copied = copy_all(get_engine(), peer)
+    assert copied["errors"] == 0
+    with peer.begin() as conn:
+        row = conn.execute(text("SELECT key, pack FROM sector_packs WHERE id = :id"), {"id": sector_id}).one()
+    assert row.key == "sync-sector" and row.pack["name"]["en"] == "Sector"
+
+    with SessionLocal() as db:
+        changed = db.get(SectorPack, sector_id)
+        changed.pack = {"name": {"ar": "تعديل", "en": "Edited"}, "tone": {"ar": "هادئ", "en": "Calm"}}
+        db.commit()
+    copy_all(get_engine(), peer)
+    with peer.begin() as conn:
+        changed_pack = conn.execute(
+            text("SELECT pack FROM sector_packs WHERE id = :id"), {"id": sector_id}
+        ).scalar_one()
+    assert changed_pack["name"]["en"] == "Edited"
+
+    conflict_row = {
+        "id": str(uuid.uuid4()),
+        "key": "sync-sector",
+        "pack": changed_pack,
+        "is_active": True,
+        "created_at": datetime.now(UTC).isoformat(),
+        "updated_at": (datetime.now(UTC) + timedelta(minutes=1)).isoformat(),
+    }
+    with peer.begin() as conn:
+        conflict = se.apply_changes(conn, {"sector_packs": [conflict_row]}, [])
+    assert conflict["conflicts"] == 1 and conflict["errors"] == 0
+
+    with SessionLocal() as db:
+        db.delete(db.get(SectorPack, sector_id))
+        db.commit()
+    assert (
+        count(get_engine(), "sync_tombstones", "table_name='sector_packs' AND row_id=:id", id=sector_id) == 1
+    )
+    deleted = copy_all(get_engine(), peer)
+    assert deleted["deleted"] == 1
+    assert count(peer, "sector_packs", "id=:id", id=sector_id) == 0
+    assert count(peer, "sync_tombstones", "table_name='sector_packs' AND row_id=:id", id=sector_id) == 1
 
 
 def test_an_edit_made_after_the_delete_wins(peer):

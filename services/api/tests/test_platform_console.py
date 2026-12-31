@@ -10,7 +10,7 @@ from app.db import SessionLocal
 from app.main import create_app
 from app.models import AuditLog, Role
 from tests.helpers import add_user, login, make_org
-from tests.phase5 import signup_verified
+from tests.phase5 import signup, signup_verified
 
 FAKE_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -180,3 +180,126 @@ def test_payments_log_visible_to_owner_only(root):
     events = root.get("/platform/payments").json()
     assert events[0]["outcome"] == "paid" and events[0]["provider"] == "fake"
     assert root.get("/platform/overview").json()["mrr"] == 29900
+
+
+def test_sector_pack_crud_and_custom_signup_catalog(root):
+    defaults = {row["key"]: row for row in root.get("/platform/sector-packs").json()}
+    assert defaults["clinic"]["pack"]["name"] == {"ar": "عيادة", "en": "Clinic"}
+    assert len(defaults["clinic"]["pack"]["services"]) == 3
+    assert defaults["clinic"]["built_in"] is True and defaults["clinic"]["is_active"] is True
+
+    pack = {
+        "name": {"ar": "صالون", "en": "Salon"},
+        "tone": {"ar": "ودود", "en": "Friendly"},
+        "services": [
+            {
+                "name": {"ar": "قص شعر", "en": "Haircut"},
+                "description": {"ar": "قص وتصفيف", "en": "Cut and style"},
+                "price": 85,
+                "faqs": [
+                    {"q": {"ar": "كم السعر؟", "en": "How much?"}, "a": {"ar": "٨٥ ريالًا", "en": "SAR 85"}}
+                ],
+            }
+        ],
+        "instructions": [
+            {
+                "kind": "goal",
+                "title": {"ar": "الهدف", "en": "Goal"},
+                "body": {"ar": "احجز موعدًا", "en": "Book an appointment"},
+            }
+        ],
+    }
+    created = root.post("/platform/sector-packs", json={"key": "salon", "pack": pack})
+    assert created.status_code == 201, created.text
+    assert created.json()["built_in"] is False
+    assert root.post("/platform/sector-packs", json={"key": "salon", "pack": pack}).status_code == 409
+    public = {
+        row["key"]: row["name"] for row in TestClient(create_app()).get("/public/sectors?locale=en").json()
+    }
+    assert public["salon"] == "Salon"
+
+    company, response = signup("salon@x.sa", "Salon Co", sector="salon", locale="en")
+    assert response.status_code == 201, response.text
+    state = company.get("/onboarding").json()
+    assert state["sector"] == "salon" and state["services"][0]["name"] == "Haircut"
+    assert state["instructions"][0]["title"] == "Goal"
+
+    updated_pack = pack | {"tone": {"ar": "راقي", "en": "Polished"}}
+    saved = root.put("/platform/sector-packs/salon", json={"pack": updated_pack}).json()
+    assert saved["pack"]["tone"]["en"] == "Polished"
+    with SessionLocal() as db:
+        actions = {a.action for a in db.query(AuditLog).all()}
+    assert "platform.sector_pack_created" in actions
+
+    assert root.delete("/platform/sector-packs/salon").status_code == 204
+    assert "salon" not in {
+        row["key"] for row in TestClient(create_app()).get("/public/sectors?locale=en").json()
+    }
+    _, inactive = signup("inactive@x.sa", "Inactive", sector="salon", locale="en")
+    assert inactive.status_code == 422 and inactive.json()["detail"] == "unknown_sector"
+
+
+def test_builtin_clinic_and_hospital_privacy_defaults_remain(root):
+    for sector, email in (("clinic", "clinic-default@x.sa"), ("hospital", "hospital-default@x.sa")):
+        client, response = signup(email, sector.title(), sector=sector, locale="en")
+        assert response.status_code == 201, response.text
+        privacy = client.get("/privacy/settings").json()
+        assert privacy["sensitive_mode"] is True and privacy["recording_enabled"] is False
+
+
+def test_sector_pack_validation_rejects_bad_keys_and_content(root):
+    assert root.post("/platform/sector-packs", json={"key": "Bad Key", "pack": {}}).status_code == 422
+    bad = {
+        "key": "invalid-pack",
+        "pack": {"name": {"ar": "", "en": "Invalid"}, "tone": {"ar": "A", "en": "B"}},
+    }
+    assert root.post("/platform/sector-packs", json=bad).status_code == 422
+    bad["pack"] = {
+        "name": {"ar": "صحيح", "en": "Valid"},
+        "tone": {"ar": "هادئ", "en": "Calm"},
+        "services": [
+            {
+                "name": {"ar": "خدمة", "en": "Service"},
+                "description": {"ar": "وصف", "en": "Description"},
+                "price": -1,
+            }
+        ],
+    }
+    assert root.post("/platform/sector-packs", json=bad).status_code == 422
+
+
+def test_sector_override_is_localized_and_disabled_builtin_cannot_be_selected(root):
+    builtins = {row["key"]: row for row in root.get("/platform/sector-packs").json()}
+    clinic = builtins["clinic"]["pack"]
+    clinic["name"] = {"ar": "عيادة مخصصة", "en": "Custom clinic"}
+    clinic["services"][0]["name"] = {"ar": "كشف مخصص", "en": "Custom consultation"}
+    clinic["instructions"][0]["title"] = {"ar": "هدف مخصص", "en": "Custom goal"}
+
+    updated = root.put("/platform/sector-packs/clinic", json={"pack": clinic, "is_active": True})
+    assert updated.status_code == 200
+    assert updated.json()["built_in"] is True
+    sectors_en = {
+        row["key"]: row["name"] for row in TestClient(create_app()).get("/public/sectors?locale=en").json()
+    }
+    sectors_ar = {
+        row["key"]: row["name"] for row in TestClient(create_app()).get("/public/sectors?locale=ar").json()
+    }
+    assert sectors_en["clinic"] == "Custom clinic" and sectors_ar["clinic"] == "عيادة مخصصة"
+
+    arabic, response = signup("clinic-ar@x.sa", "Clinic Arabic", sector="clinic", locale="ar")
+    english, response_en = signup("clinic-en@x.sa", "Clinic English", sector="clinic", locale="en")
+    assert response.status_code == response_en.status_code == 201
+    arabic_state = arabic.get("/onboarding").json()
+    english_state = english.get("/onboarding").json()
+    assert arabic_state["services"][0]["name"] == "كشف مخصص"
+    assert arabic_state["instructions"][0]["title"] == "هدف مخصص"
+    assert english_state["services"][0]["name"] == "Custom consultation"
+    assert set(row["id"] for row in arabic_state["services"]).isdisjoint(
+        row["id"] for row in english_state["services"]
+    )
+
+    disabled = root.put("/platform/sector-packs/clinic", json={"pack": clinic, "is_active": False})
+    assert disabled.status_code == 200 and disabled.json()["is_active"] is False
+    assert "clinic" not in {row["key"] for row in TestClient(create_app()).get("/public/sectors").json()}
+    _, rejected = signup("clinic-off@x.sa", "Clinic Off", sector="clinic", locale="en")
+    assert rejected.status_code == 422 and rejected.json()["detail"] == "unknown_sector"

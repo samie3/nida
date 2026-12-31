@@ -13,7 +13,7 @@
 #     API refuses to start with placeholder secrets.
 #   * Data lives in named volumes (database, redis, uploads, recordings, certificates) that survive
 #     updates. Backup: bash scripts/backup.sh (docs/DEPLOY.md, "Backups").
-# Needs Docker Compose v2.24 or newer (for "!reset" / "!override").
+# Needs Docker Compose v2.24.4 or newer (for "!override"; also supports "!reset").
 
 x-prod-env: &prod-env
   APP_ENV: production

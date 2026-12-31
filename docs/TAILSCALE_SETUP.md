@@ -1,90 +1,106 @@
-# Use Nida from your phone or another computer (Tailscale)
+# Split Nida deployment over Tailscale
 
-Tailscale makes a small **private network** between your own devices. Your phone and your laptop can then open
-Nida on your Windows PC as if they were in the same room, from anywhere, **without opening your router** and
-without putting Nida on the public internet. It is free for personal use (up to 100 devices).
+Use this when the **EC25 SIM Box and voice-worker run on a Windows PC**, while the **Nida API and web app run on another host**. Tailscale provides private reachability between the two hosts; it does not make a managed public host (for example, Render) a tailnet member automatically.
 
-Time needed: about 15 minutes.
+The API host needs TCP **8101** (voice-worker HTTP) and **8089** (SIM Box SMS/modem-control gateway) on the PC. The PC needs TCP **8000** (direct FastAPI calls, including `/internal/*`) on the API host. Browser voice uses Tailscale Serve on TCP **8443**. AudioSocket **9092** and ARI **8088** stay on the PC's Docker-only network and are not published to the host.
 
----
+## 1. Join the PC, API host, and browser devices to the same tailnet
 
-## 1. Install Tailscale on the Windows PC that runs Nida
-1. Open https://tailscale.com/download/windows and download the installer.
-2. Run it. Click **Log in** and sign in with Google, Microsoft or Apple (use the same account on every device).
-3. A small Tailscale icon appears near the clock. Right-click it: it should say **Connected**.
-4. Right-click the icon again → **This device** shows a name (for example `office-pc`) and an address that
-   starts with `100.` (for example `100.101.102.103`). Write both down.
+1. Install Tailscale on the Windows PC from [tailscale.com/download/windows](https://tailscale.com/download/windows). Sign in, verify **Connected**, and enable **Run unattended** and **Launch at startup** in Preferences.
+2. Install and sign in to Tailscale on the API host as well. It must be able to route to the PC's `100.x.x.x` Tailscale address, and the PC must be able to route to the API host. A hosted platform that cannot join or route into this tailnet cannot run the API side of this split unchanged.
+3. Install Tailscale on each phone/laptop that will use browser voice. Those devices must be authorized in the same tailnet.
+4. Record the PC and API host Tailscale IPv4 addresses (`100.x.x.x`) and the PC MagicDNS name, e.g. `nida-pc.example-tailnet.ts.net`. In the Tailscale admin console, enable MagicDNS and HTTPS certificates.
 
-**Keep it on:** right-click the icon → **Preferences** → tick **Run unattended** (so it works even when nobody
-is logged in to Windows) and **Launch at startup**.
+### Windows boot and startup order
 
-## 2. Install Tailscale on your phone and laptop
-- **iPhone / iPad:** App Store → "Tailscale" → open → sign in with the **same account** → allow the VPN.
-- **Android:** Play Store → "Tailscale" → open → sign in with the same account → allow the VPN.
-- **Another PC or Mac:** https://tailscale.com/download → sign in with the same account.
+Tailscale's **Run unattended** mode starts the Windows Tailscale service without an interactive sign-in; it does not start Docker Desktop or this Compose project. Enable Docker Desktop's **Start Docker Desktop when you sign in** option (or arrange an equivalent managed Docker Engine startup) if containers should resume after sign-in. Compose has no dependency on a host Tailscale address: `depends_on` only orders Compose services, and a published port bound to `TAILSCALE_PC_IP` can fail if that address is not assigned yet. On each boot, confirm Docker Desktop says **Engine running**, then confirm `tailscale status` and `tailscale ip -4` show the expected connected PC address before starting/restarting the PC Compose command below. A restart policy is not a boot-time readiness check or an automatic `docker compose up` task. Automatic startup ordering has not been tested on the target Windows PC.
 
-On each device the Tailscale app should list your Nida PC (for example `office-pc`) as **Connected**.
+## 2. Set the remote API host's configuration
 
-## 3. Open Nida from the phone
-In the phone's browser open:
+Use the API host's **Tailscale IPv4** for `REMOTE_API_URL`, not the public web URL. The direct FastAPI listener is needed because the public web `/api` proxy intentionally blocks `/internal/*`. Example `.env` values on the API host:
 
-```
-http://office-pc:3000
+```dotenv
+TAILSCALE_API_IP=100.99.88.77
+TAILSCALE_PC_IP=100.101.102.103
+REMOTE_API_URL=http://100.99.88.77:8000
+VOICE_WORKER_URL=http://100.101.102.103:8101
+VOICE_WORKER_PUBLIC_URL=wss://nida-pc.example-tailnet.ts.net:8443
+SIMBOX_SMS_URL=http://100.101.102.103:8089
 ```
 
-(Use your PC's name from step 1. If the name does not work, use its `100.x.x.x` address:
-`http://100.101.102.103:3000`.)
+Keep the API host's `INTERNAL_API_TOKEN` secret; the PC voice-worker and SIM Box must use the **same exact token**. Keep the existing API `SECRET_KEY` unchanged so the worker can validate short-lived voice tickets. The PC's `CORS_ORIGINS` must include the exact public web-app origin, e.g. `https://app.example.com`.
 
-Log in as usual. To get an app icon: on iPhone tap **Share → Add to Home Screen**; on Android tap the
-**Install** banner that Nida shows (or the browser menu → **Install app**).
+If the API/web host uses this repository's production Compose stack, layer the split overrides last (Docker Compose v2.24.4 or newer):
 
-## 4. Voice test ("Talk to it") from another device (optional)
-Everything except the browser voice test works after step 3. The voice test connects to a second service, which
-only accepts addresses it knows, and browsers only allow the microphone on `https://` pages. So:
+```powershell
+# Run on the API/web host, from the repository directory, after setting its .env.
+docker compose -f docker-compose.yml -f docker-compose.prod.yml -f deploy/tailscale/compose.yml -f deploy/tailscale/remote.yml up -d --build
+```
 
-1. Do step 6 below first (it gives you an `https://…ts.net` address).
-2. Open the `.env` file in the Nida folder with Notepad and add that address to `CORS_ORIGINS`
-   (comma-separated, no spaces):
-   ```
-   CORS_ORIGINS=http://localhost:3000,https://office-pc.tail1234.ts.net
-   ```
-3. Share the voice service too (PowerShell as administrator):
-   ```
-   tailscale serve --bg --https=8443 8100
-   ```
-   and in `.env` set `VOICE_WORKER_PUBLIC_URL=wss://office-pc.tail1234.ts.net:8443`.
-4. Restart Nida: open PowerShell in the Nida folder and run `docker compose up -d`.
+`remote.yml` binds API port 8000 **only to `TAILSCALE_API_IP`** and prevents production Caddy from auto-starting a same-host worker. Public web/API traffic still uses the normal HTTPS domain; the PC uses the direct private API listener. If API/web are deployed outside Compose, bind the direct API listener to the API host's Tailscale IP on 8000 and set `VOICE_WORKER_URL`, `VOICE_WORKER_PUBLIC_URL`, and `SIMBOX_SMS_URL` on the API/jobs services. Ensure the API runtime really has tailnet routing. A public-only Render service with no tailnet route cannot call the PC; do not solve this by exposing 8000, 8101, or 8089 on a public interface.
 
-⚠️ Not yet tried on a real phone by us. If it fails, use "Talk to it" on the PC itself.
+Compose v2 merges ordinary port lists instead of replacing them, so the production and PC overlays use `!reset`/`!override` intentionally; do not remove those tags or assume a later `ports:` list clears the base mappings. The split worker overlay also forces `TICKET_STORE=redis` and uses the base `REDIS_URL`, so used-ticket claims are shared by worker copies on this PC even if its `.env` contains `TICKET_STORE=memory`. Redis loss still falls back to per-process memory in the worker; it is not a cross-process guarantee during that outage.
 
-## 5. SIM Box in another place (optional)
-If the modem box is at the office and Nida runs on another PC (or in the cloud), install Tailscale on **both**
-machines, then follow `docs/SIMBOX_SETUP.md` → "Step 8 — Production": set `AUDIOSOCKET_BIND` to the Nida
-PC's `100.x.x.x` address so the call audio only travels inside your private network.
+## 3. Prepare the Windows PC's `.env` and pair the box
 
-## 6. HTTPS address (needed for the microphone on phones)
-Tailscale can give your PC a real `https://` address that only your devices can open:
+Use the project's Windows steps to install Docker Desktop and create `.env`. On this PC's `.env`, set:
 
-1. Open https://login.tailscale.com/admin/dns → turn on **MagicDNS** and **HTTPS Certificates**.
-2. On the Nida PC, open PowerShell **as administrator** and run:
-   ```
-   tailscale serve --bg 3000
-   ```
-3. It prints an address like `https://office-pc.tail1234.ts.net`. Open it on your phone.
-4. For the voice test, add that address to `CORS_ORIGINS` (step 4).
+```dotenv
+TAILSCALE_PC_IP=100.101.102.103
+REMOTE_API_URL=http://100.99.88.77:8000
+VOICE_WORKER_PUBLIC_URL=wss://nida-pc.example-tailnet.ts.net:8443
+CORS_ORIGINS=https://app.example.com
+INTERNAL_API_TOKEN=<exactly the same secret as on the API host>
+SIMBOX_ARI_PASSWORD=<a strong unique password>
+```
 
-To stop sharing: `tailscale serve --https=443 off`.
+Generate a pairing code in the remote app under **Phones → Connect SIM Box**. Do **not** run the generated `install-simbox` command for this topology: that helper starts the regular same-host stack. Instead, pair once from PowerShell in the project directory using the API host's Tailscale address, replacing the sample IP/code:
 
-## Safety notes
-- Only devices signed in to **your** Tailscale account can reach Nida. Remove a lost phone at
-  https://login.tailscale.com/admin/machines (… → **Remove**).
-- Do **not** use `tailscale funnel` — that would put Nida on the public internet.
-- Give each team member their own Nida login (Settings → Team logins); never share yours.
+```powershell
+$api = "http://100.99.88.77:8000"
+$body = @{ code = "ABCD-2345"; hostname = $env:COMPUTERNAME; os = "windows" } | ConvertTo-Json
+$pair = Invoke-RestMethod -Method Post -Uri "$api/simbox/pair" -ContentType "application/json" -Body $body
+$pair  # copy token privately; the code is one-use
+```
 
-## If something does not work
-| What you see | What to do |
+Put the returned `token` in `SIMBOX_TOKEN`, returned `box` in `SIMBOX_BOX_NAME`, and set `SIMBOX_API_URL=http://100.99.88.77:8000` in the PC `.env`. Do not share or commit `.env`. Confirm the PC's token value matches the API host before starting services.
+
+## 4. Start the PC-only services and enable secure browser voice
+
+From the repository directory on the Windows PC, start only the SIM Box, worker, and the worker's local Redis dependency:
+
+```powershell
+docker compose -f docker-compose.yml -f deploy/tailscale/compose.yml --profile tailscale-pc --profile simbox up -d --build simbox voice-worker
+```
+
+On the PC, run PowerShell as Administrator and let Tailscale Serve provide HTTPS for the loopback-only worker port:
+
+```powershell
+tailscale serve --bg --https=8443 8100
+tailscale serve status
+```
+
+Confirm the HTTPS address matches `VOICE_WORKER_PUBLIC_URL` (use `wss://` in the API setting). The app/browser voice test will then connect directly to the worker over Tailscale. Open the remote app normally; for **Talk to it**, the browser device also has to be connected to the tailnet.
+
+Docker Desktop on Windows runs the Linux Engine in a VM and forwards published ports through its Windows backend. This Compose setup relies on Docker Desktop honoring explicit `host_ip` binds for the Windows host's Tailscale IPv4; Compose config validation cannot prove the address is assigned, that the backend can bind it on this particular machine/version, or that Windows Defender Firewall permits the backend. Test ports 8101 and 8089 from a separate authorized tailnet device after startup. Do not switch these binds to `0.0.0.0` just to make them work; any fallback must first be protected by Windows Firewall rules restricted to the intended tailnet sources and verified not reachable from LAN/public interfaces. This Windows bind behavior is not live-tested here.
+
+Check the PC services with `docker compose ps simbox voice-worker` and `docker compose logs --tail 100 simbox voice-worker`. From the PC, verify TCP 8000 reaches the API host; from the API host, verify TCP 8101 and 8089 reach the PC. In Windows PowerShell, use `Test-NetConnection 100.99.88.77 -Port 8000`, `Test-NetConnection 100.101.102.103 -Port 8101`, and repeat the last test with `-Port 8089` on the API host. Then use **Phones** in Nida to check the box reports online and perform the hardware call tests in `docs/SIMBOX_SETUP.md`.
+
+## Network and secret boundaries
+
+- Restrict tailnet ACLs to the required directions: PC to API host TCP **8000**; API host to PC TCP **8101** and **8089**; authorized voice-test devices to PC TCP **8443**. Do not permit these ports from public interfaces.
+- The production override binds API port 8000 only to the API host's Tailscale IP. On the PC, worker HTTP is loopback-only on 8100 for Tailscale Serve and binds to the PC's Tailscale IP on 8101 for API/jobs. The token-protected SMS gateway binds to the PC's Tailscale IP on 8089. ARI 8088 and AudioSocket 9092 are not host-published. This is the intended Compose model; verify actual Windows host listeners and tailnet reachability because config-only validation does not test Docker Desktop forwarding or firewall rules.
+- Never use Tailscale Funnel, router port-forwarding, or public-interface binds for 8000/8088/8089/9092. Keep `INTERNAL_API_TOKEN`, `SIMBOX_ARI_PASSWORD`, the pairing token, and `.env` private; use separate Nida logins.
+- Remove lost devices from the tailnet promptly. To disable browser voice sharing, run `tailscale serve --https=8443 off` and remove/clear `VOICE_WORKER_PUBLIC_URL` on the API host; the phone service is separate.
+
+## Troubleshooting
+
+| Symptom | Check |
 |---|---|
-| Phone browser says "can't reach" | Check both devices show **Connected** in the Tailscale app; try the `100.x.x.x` address |
-| "Talk to it" does not connect from the phone | Use the `https://…ts.net` address (step 6) and add it to `CORS_ORIGINS` (step 4) |
-| Works at home, not on mobile data | Open the Tailscale app on the phone and turn it on again |
-| PC went to sleep | Windows Settings → Power → set "Sleep" to **Never** while plugged in |
+| API cannot call the worker | API host must be a tailnet member; check `VOICE_WORKER_URL`, then test PC port 8101 from the API host. |
+| Worker cannot call the API | Check `REMOTE_API_URL` is the API host's direct Tailscale address on port 8000 (not the public `/api` proxy), and test it from the PC. |
+| Box reports offline | Check `SIMBOX_API_URL`, the shared `INTERNAL_API_TOKEN`, `SIMBOX_TOKEN`, and PC port 8089 reachability; inspect `docker compose logs simbox`. |
+| Browser voice fails or microphone is blocked | Confirm client Tailscale is on, Tailscale Serve is active on 8443, `VOICE_WORKER_PUBLIC_URL` is the matching `wss://...:8443`, and worker `CORS_ORIGINS` exactly includes the app's HTTPS origin. |
+| Service fails to bind the PC's Tailscale IP | Confirm Docker Desktop's engine is running, `tailscale status` is connected, `tailscale ip -4` matches `TAILSCALE_PC_IP`, then stop and re-run the PC Compose command. If the current Docker Desktop cannot bind that Windows interface, do not expose all interfaces without a tailnet-only Windows Firewall rule and independent reachability checks. |
+
+This split path is ready-made but still needs verification on the owner's Windows/Docker Desktop PC and real EC25 hardware; Compose merge/config was checked in this sandbox, but Docker daemon startup, Windows Tailscale-interface port binding/firewall behavior, boot ordering, Tailscale Serve reachability, direct API calls over a real tailnet, and EC25 behavior have not been live-tested here.
