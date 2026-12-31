@@ -138,6 +138,12 @@ HARD_REFUSAL_RE = re.compile(
     r"\b(?:not\s+interested|don'?t\s+call|do\s+not\s+call|stop\s+calling|remove\s+my\s+number|take\s+me\s+off|unsubscribe)\b)",
     re.IGNORECASE,
 )
+# Explicit do-not-call requests: always honoured, even when a question follows.
+DO_NOT_CALL_RE = re.compile(
+    r"(?:لا\s*تتصل|لا\s*تدق|لا\s*عاد\s*تتصل|حذف\s*رقمي|امسح\s*رقمي|شيل\s*رقمي|احذف\s*رقمي|"
+    r"\b(?:don'?t\s+call|do\s+not\s+call|stop\s+calling|remove\s+my\s+number|take\s+me\s+off|unsubscribe)\b)",
+    re.IGNORECASE,
+)
 
 SOFT_REFUSAL_RE = re.compile(
     r"(?:ما\s*أبي|ما\s*ابي|ما\s*أبغى|ما\s*ابغى|ما\s*أحتاج|ما\s*احتاج|ما\s*عندي\s*وقت|"
@@ -415,7 +421,8 @@ def evaluate_smart_disqualification(
     # 1. Not-Interested / Refusal
     if cfg.get("hangup_on_not_interested", False):
         # Same guard as the live phone line: "غير مهتم بس كم السعر؟" is a question, not a goodbye.
-        if HARD_REFUSAL_RE.search(u) and not is_continuation(u):
+        # "Don't call me" always ends the call, even with a question after it.
+        if HARD_REFUSAL_RE.search(u) and (DO_NOT_CALL_RE.search(u) or not is_continuation(u)):
             return {
                 "should_hangup": True,
                 "reason": "not_interested_hard",

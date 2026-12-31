@@ -121,3 +121,30 @@ def test_negated_want_is_not_interested_not_a_question():
         assert is_continuation(text), text
         on = {"hangup_on_not_interested": True}
         assert evaluate_turn_hangup(text, "", turn_index=2, settings=on)["should_hangup"] is False, text
+
+
+def test_do_not_call_always_ends_call_even_with_question():
+    """Explicit "don't call me" ends the call even with a following question (PR #3 hunk, adapted).
+
+    Smart hang-up stays OFF by default, so the test passes settings explicitly.
+    """
+    on = {"hangup_on_not_interested": True}
+    assert evaluate_smart_disqualification("غير مهتم بس كم السعر؟", settings=on)["should_hangup"] is False
+    assert evaluate_smart_disqualification("غير مهتم شكرا لا تتصل", settings=on)["should_hangup"] is True
+    assert (
+        evaluate_smart_disqualification("غير مهتم ولا تتصل علي مرة ثانية، كم السعر؟", settings=on)[
+            "should_hangup"
+        ]
+        is True
+    )
+    assert (
+        evaluate_smart_disqualification("not interested, don't call me again. how much?", settings=on)[
+            "should_hangup"
+        ]
+        is True
+    )
+    # Default OFF: nothing hangs up until the company turns smart hang-up on.
+    assert (
+        evaluate_smart_disqualification("غير مهتم ولا تتصل علي مرة ثانية، كم السعر؟")["should_hangup"]
+        is False
+    )
