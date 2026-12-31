@@ -15,15 +15,15 @@
 2.3 Campaigns + scheduler + caps + allowed hours + prayer-time pause + DNC. **Done when:** a 20-lead daily campaign runs itself. _Status: done (dialer + jobs worker + screens), proven on the fake line._
 2.4 After-call AI: summary, fields, score, memory, callbacks. **Done when:** "call me tomorrow" appears on tomorrow's list. _Status: done (tested)._
 
-## Phase 3, Follow-ups and CRM depth — next (not started)
-3.1 SMS + email + WhatsApp (official API) + unified Inbox.
-3.2 Automations engine (when → then).
-3.3 Google Calendar booking, Contacts/Sheets sync, Drive backup.
-3.4 Live listen / whisper / take over, warm transfer.
-3.5 Reports + daily WhatsApp summary + cost meter.
+## Phase 3, Follow-ups and CRM depth — done in software (on `main`; real-key/hardware tests pending)
+3.1 SMS + email + WhatsApp (official API) + unified Inbox. _Done (messaging channel + Inbox; WhatsApp Cloud API and QR-linked bridge)._
+3.2 Automations engine (when → then). _Done._
+3.3 Google Calendar booking, Contacts/Sheets sync, Drive backup. _Done._
+3.4 Live listen / whisper / take over, warm transfer. _Listen/take-over done; warm transfer to a human still needs the second-modem bridge (owner hardware)._
+3.5 Reports + daily WhatsApp summary + cost meter. _Done (reports + usage meter; daily summary via messaging)._
 
-## Phase 4, Smart upgrades — not started (sector template packs already exist, used at sign-up)
-Enrichment, pre-call research, voice-note follow-ups, sparring, self-coaching, A/B scripts, best time to call, SIM reputation, reactivation, sector template packs.
+## Phase 4, Smart upgrades — done in software (on `main`; sector template packs already existed, used at sign-up)
+Enrichment, pre-call research, voice-note follow-ups, sparring, self-coaching, A/B scripts, best time to call, SIM reputation, reactivation, sector template packs. _All built and tested with pretend providers; real-key test pending._
 
 ## Phase 5, Sell it — mostly done (on `main` since 2026-12-11)
 Landing page, plans and billing (Moyasar/Tap/Stripe), onboarding wizard, platform-owner console: _done, tested with a pretend payment provider; real payment keys need the owner (CR)._ Still to do: staging → production, security review, docs for customers.

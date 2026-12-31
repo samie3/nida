@@ -125,5 +125,6 @@ web 72 tests, build green.
 
 ## 10. Blocked on the owner
 AI provider keys · EC25 modem + SIM · WhatsApp QR scan · Meta and X developer keys · Google OAuth client ·
-payment provider account · CR / CST legal registration · final product name · support email · GitHub Actions billing
-(CI is not running; run the gates by hand).
+payment provider account · CR / CST legal registration · final product name · support email.
+GitHub Actions CI is running again (green on `main` since 2026-12-31; see HANDOVER.md) — the earlier
+"CI is not running" note is stale. Still run the gates by hand before a release you care about.

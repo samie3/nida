@@ -82,6 +82,44 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  wa-bridge:
+    name: wa-bridge (node tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/wa-bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/wa-bridge/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  render:
+    name: "Render artifact (build deploy/render/Dockerfile + shellcheck)"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck the Render start script
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck deploy/render/start.sh
+      - name: "Build the exact Render image (multi-stage: web + wa-bridge + venvs)"
+        run: docker build -f deploy/render/Dockerfile -t nida-render-ci .
+      - name: "Blueprint sanity (valid YAML, ENCRYPTION_KEY pinned sync:false)"
+        run: |
+          python3 -c "
+          import yaml
+          d = yaml.safe_load(open('render.yaml'))
+          envs = {e['key']: e for e in d['services'][0]['envVars']}
+          assert envs['ENCRYPTION_KEY'].get('sync') is False, 'ENCRYPTION_KEY must be sync: false'
+          assert envs['SECRET_KEY'].get('generateValue') is True
+          print('render.yaml ok')
+          "
+
   stack:
     name: Docker stack (build every image, compose up, smoke test)
     runs-on: ubuntu-latest

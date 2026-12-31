@@ -132,3 +132,29 @@ Use Tailscale (private, no open router ports): `docs/TAILSCALE_SETUP.md`.
 - `COOKIE_SECURE=true` when Nida is served over `https://`.
 - Ports 8000, 8100, 8200 and 8088 are bound to `127.0.0.1` (this PC only) on purpose. Keep them that way.
 - Keep Windows, Docker Desktop and Nida (`git pull`) up to date.
+
+### Rotating secrets (read this before changing any key)
+The stored provider keys (AI, email, social, payment) are encrypted with `ENCRYPTION_KEY`. On the
+online (Render) copy, `deploy/render/start.sh` derives that key from `SECRET_KEY` when
+`ENCRYPTION_KEY` is not set — so **rotating `SECRET_KEY` alone silently changes the encryption key
+and every saved provider key becomes unreadable** ("Could not decrypt secret"). `render.yaml` now
+declares `ENCRYPTION_KEY` explicitly (`sync: false`) so the online copy should carry its own value.
+
+| Secret | Safe to rotate? | What breaks if done carelessly |
+|---|---|---|
+| `INTERNAL_API_TOKEN` | Yes, any time | Workers/bridge stop until the same new value is set on the API, voice-worker, jobs and SIM Box reporter. Internal endpoints answer 503 while it is empty. |
+| `SECRET_KEY` | Only together with the step below | Logins/sessions are signed with it (everyone is logged out). On Render it also feeds the derived `ENCRYPTION_KEY` — see below. |
+| `ENCRYPTION_KEY` | Only with re-entry of saved keys | Every encrypted key in the database (provider keys, add-on secrets, OAuth tokens) becomes undecryptable. There is no recovery without the old value. |
+
+Safe order on Render:
+1. Note the current `SECRET_KEY`, then run `python deploy/render/derive_key.py` with it set — that
+   prints the Fernet key the copy is actually using today.
+2. Set `ENCRYPTION_KEY` in the Render dashboard to exactly that printed value, and deploy. Confirm
+   the Integrations screen still shows the saved keys working.
+3. Only now may you rotate `SECRET_KEY` (regenerate it in the dashboard). The explicit
+   `ENCRYPTION_KEY` keeps decrypting the stored keys; users just log in again.
+4. On your own PC (`.env`), `ENCRYPTION_KEY` is a real Fernet key from `scripts/gen-env.sh`. Rotating
+   it there needs the same care: keep the old value until every saved key has been re-entered, or
+   decrypt-and-re-encrypt with a small script while both values are known.
+Never commit a filled `.env`, and keep a password-manager copy of `SECRET_KEY` + `ENCRYPTION_KEY`
+together with the database backup — the backup alone cannot recover the saved keys without them.
